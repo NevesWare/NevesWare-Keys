@@ -487,4 +487,128 @@
       });
     }
   };
+
+  /* ============================== Catálogo de códigos de barras ============================== */
+  const CATS = ['Alimentos', 'Bebidas', 'Laticínios', 'Carnes', 'Hortifruti', 'Padaria', 'Congelados', 'Limpeza', 'Higiene', 'Medicamentos', 'Cosméticos', 'Pet', 'Outros'];
+  const SRC = { off: 'Open Food Facts', cosmos: 'Cosmos', user: 'Usuário' };
+  const cst = { q: '', cat: '' };
+  function editSheet(row, onDone) {
+    const isNew = !row;
+    row = row || { barcode: '', name: '', brand: '', size: '', category: '' };
+    ui.sheet({
+      title: isNew ? 'Novo produto no catálogo' : 'Editar produto',
+      body: `
+        <div class="field"><label>Código de barras</label><div class="input"><input name="barcode" inputmode="numeric" maxlength="14" value="${u.esc(row.barcode)}" ${isNew ? '' : 'readonly'} placeholder="Ex.: 7891000100103"></div></div>
+        <div class="field"><label>Nome do produto</label><div class="input"><input name="name" maxlength="160" value="${u.esc(row.name)}" placeholder="Ex.: Leite Integral Italac 1L"></div></div>
+        <div class="row2">
+          <div class="field"><label>Marca</label><div class="input"><input name="brand" maxlength="80" value="${u.esc(row.brand || '')}"></div></div>
+          <div class="field"><label>Gramatura</label><div class="input"><input name="size" maxlength="30" value="${u.esc(row.size || '')}" placeholder="1L, 500g"></div></div>
+        </div>
+        <div class="field"><label>Categoria</label><div class="input" style="padding-right:12px"><select name="category"><option value="">Sem categoria</option>${CATS.map(c => `<option ${c === row.category ? 'selected' : ''}>${c}</option>`).join('')}</select></div></div>
+        ${isNew ? '' : `<p class="hint">Fonte: ${u.esc(SRC[row.source] || row.source || '—')} · usado ${row.hits || 0}× · atualizado ${dt(row.updated_at)}</p>`}`,
+      foot: isNew ? `<button class="btn primary block" data-save>${I('check', 18)}Adicionar</button>`
+        : `<div class="btn-row"><button class="btn danger sm" data-del style="flex:.5">${I('trash', 18)}</button><button class="btn primary" data-save>${I('check', 18)}Salvar</button></div>`,
+      onMount(el, ctl) {
+        const v = n => ctl.$(`[name="${n}"]`).value.trim();
+        el.addEventListener('click', async e => {
+          if (e.target.closest('[data-save]')) {
+            const data = { barcode: v('barcode').replace(/\D/g, ''), name: v('name'), brand: v('brand'), size: v('size'), category: ctl.$('[name="category"]').value };
+            if (!/^\d{6,14}$/.test(data.barcode)) return ui.toast('Código de barras inválido (6 a 14 números)', { type: 'warn' });
+            if (!data.name) return ui.toast('Informe o nome', { type: 'warn' });
+            try { await api.catalogSave(data, isNew); ctl.close(); ui.toast(isNew ? 'Produto adicionado' : 'Produto salvo', { type: 'ok' }); onDone && onDone(); }
+            catch (er) { ui.toast(/duplicate|23505/.test(er.message || er.code || '') ? 'Esse código já existe no catálogo' : api.msg(er), { type: 'err' }); }
+          }
+          if (e.target.closest('[data-del]')) {
+            const ok = await ui.confirm({ title: 'Apagar do catálogo?', message: `“${u.esc(row.name)}” deixa de ser preenchido automaticamente no app.`, confirm: 'Apagar', danger: true });
+            if (!ok) return;
+            try { await api.catalogDelete(row.barcode); ctl.close(); ui.toast('Produto apagado', { icon: 'trash' }); onDone && onDone(); } catch (er) { ui.toast(api.msg(er), { type: 'err' }); }
+          }
+        });
+      }
+    });
+  }
+
+  S.catalog = {
+    tab: 'catalog',
+    render() {
+      return `<header class="topbar"><div class="grow"><p class="eyebrow">Códigos de barras</p><h1 class="h1">Catálogo</h1></div>
+          <button class="icon-btn glass" data-new aria-label="Adicionar">${I('plus')}</button>
+          <button class="icon-btn glass" data-refresh aria-label="Atualizar">${I('refresh')}</button></header>
+        <div class="scroll" data-body>${ui.skeleton(4)}</div>`;
+    },
+    mount(root) {
+      const body = root.querySelector('[data-body]');
+      let from = 0, done = false, busy = false, seq = 0, statsHtml = '';
+      const row = p => `<button class="cat-row glass-lite" data-code="${u.esc(p.barcode)}">
+          ${p.image_url ? `<img src="${u.esc(p.image_url)}" alt="" loading="lazy">` : `<span class="ci0">${u.esc(u.initials(p.name))}</span>`}
+          <span class="ct"><b>${u.esc(p.name)}</b><small class="num">${u.esc(p.barcode)}${p.size ? ' · ' + u.esc(p.size) : ''} · ${u.esc(p.category || 'sem categoria')}</small></span>
+          <span class="src-tag">${p.source === 'user' ? 'usuário' : p.source === 'cosmos' ? 'cosmos' : 'OFF'}</span></button>`;
+      let rowsCache = {};
+      const loadList = async (reset) => {
+        if (busy && !reset) return;
+        const box = body.querySelector('[data-rows]'), totalEl = body.querySelector('[data-found]');
+        if (!box) return;
+        if (reset) { from = 0; done = false; box.innerHTML = ui.skeleton(6); rowsCache = {}; }
+        if (done) return;
+        busy = true; const my = ++seq;
+        try {
+          const r = await api.catalogPage({ q: cst.q, cat: cst.cat, from, size: 50 });
+          if (my !== seq) return;
+          if (reset) box.innerHTML = '';
+          r.rows.forEach(p => { rowsCache[p.barcode] = p; });
+          box.insertAdjacentHTML('beforeend', r.rows.map(row).join(''));
+          from += r.rows.length; done = r.rows.length < 50 || from >= r.total;
+          totalEl.textContent = r.total.toLocaleString('pt-BR') + (cst.q || cst.cat ? ' encontrados' : ' produtos');
+          if (!from) box.innerHTML = '<p class="hint" style="text-align:center;padding:20px">Nada encontrado.</p>';
+          box.querySelectorAll('img').forEach(im => { if (!im.dataset.b) { im.dataset.b = 1; im.addEventListener('error', () => { im.style.visibility = 'hidden'; }); } });
+        } catch (e) { if (reset) err(box, e); } finally { busy = false; }
+      };
+      const load = async () => {
+        try {
+          const st = await api.catalogStats();
+          const maxC = Math.max(1, ...st.by_category.map(c => c.n));
+          const sd = st.seed || {};
+          const pct = sd.total ? Math.round(sd.done / sd.total * 100) : 100;
+          statsHtml = `
+            <div class="kpis stagger">
+              <div class="kpi glass-lite" style="--tc:#7c5cff"><span class="ti">${I('scan', 18)}</span><b class="num">${Number(st.total).toLocaleString('pt-BR')}</b><span>Produtos</span><small>+${st.today} nas últimas 24h</small></div>
+              <div class="kpi glass-lite" style="--tc:#10b981"><span class="ti">${I('user', 18)}</span><b class="num">${st.users}</b><span>Cadastrados por usuários</span></div>
+            </div>
+            <div class="group-label">Importação automática</div>
+            <div class="card glass-lite">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                <div><b>${sd.pending ? 'Em andamento' : 'Concluída'} · ${pct}%</b><br><small class="muted">${sd.done} de ${sd.total} tarefas · última atividade ${ago(sd.last)}${sd.errors ? ' · ' + sd.errors + ' com erro' : ''}</small></div>
+                <button class="btn ghost sm" data-resume ${sd.pending ? '' : 'disabled'}>${I('refresh', 16)}Retomar</button></div>
+              <div style="height:8px;border-radius:4px;background:var(--glass-3);margin-top:12px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:var(--accent)"></i></div>
+            </div>
+            <div class="group-label">Por categoria</div>
+            <div class="card glass-lite cat-bars">${st.by_category.map(c => `<div class="cb"><span>${u.esc(c.category)}</span><i style="width:${Math.max(2, c.n / maxC * 100)}%"></i><b class="num">${c.n}</b></div>`).join('')}</div>
+            ${st.top && st.top.length ? `<div class="group-label">Mais escaneados</div><div class="rows glass-lite">${st.top.map(t => `<div class="row static"><span class="ct"><b>${u.esc(t.name)}</b><small class="faint num">${u.esc(t.barcode)}</small></span><span class="cv num">${t.hits}×</span></div>`).join('')}</div>` : ''}`;
+          body.innerHTML = statsHtml + `
+            <div class="group-label" style="display:flex;justify-content:space-between"><span>Produtos</span><span data-found></span></div>
+            <label class="search glass" style="margin-bottom:10px">${I('search', 20)}<input data-q type="search" placeholder="Nome, marca ou código…" value="${u.esc(cst.q)}"></label>
+            <div class="chips-x">${['', ...CATS, 'Sem categoria'].map(c => `<button class="glass-lite ${cst.cat === c ? 'on' : ''}" data-cat="${u.esc(c)}">${c || 'Todas'}</button>`).join('')}</div>
+            <div data-rows></div>`;
+          const q = body.querySelector('[data-q]');
+          q.addEventListener('input', u.debounce(() => { cst.q = q.value.trim(); loadList(true); }, 350));
+          loadList(true);
+        } catch (e) { err(body, e); }
+      };
+      load();
+      body.addEventListener('scroll', () => { if (body.scrollTop + body.clientHeight > body.scrollHeight - 500) loadList(false); }, { passive: true });
+      root.addEventListener('click', async e => {
+        const t = e.target.closest('[data-refresh],[data-retry],[data-new],[data-resume],[data-cat],[data-code]');
+        if (!t) return;
+        ui.tap();
+        if (t.dataset.refresh != null || t.dataset.retry != null) { body.innerHTML = ui.skeleton(4); return load(); }
+        if (t.dataset.new != null) return editSheet(null, () => load());
+        if (t.dataset.resume != null) {
+          try { await api.catalogResume(); ui.toast('Importação retomada em segundo plano', { type: 'ok', icon: 'refresh' }); } catch (er) { ui.toast(api.msg(er), { type: 'err' }); }
+          return;
+        }
+        if (t.dataset.cat != null) { cst.cat = t.dataset.cat; body.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === t)); return loadList(true); }
+        if (t.dataset.code) return editSheet(rowsCache[t.dataset.code] || null, () => loadList(true));
+      });
+    }
+  };
 })();

@@ -185,7 +185,8 @@
   const ICONS = [['default', 'Padrão'], ['dark', 'Escuro'], ['light', 'Claro'], ['coca', 'Coca'], ['riosul', 'Rio Sul']];
   const ANIMS = [['reduzida', 'Reduzida'], ['suave', 'Suave'], ['deslizar', 'Deslizar'], ['desvanecer', 'Desvanecer'], ['zoom', 'Zoom'], ['subir', 'Subir'], ['nenhuma', 'Nenhuma']];
   /* Rascunho da aparência: muda na hora para você ver, e só fica valendo ao tocar em Salvar */
-  const AP_KEYS = ['theme', 'accent', 'blur', 'bg', 'compact', 'haptics', 'fullscreen', 'anim'];
+  const FX_ICON = { auto: '✨', nenhum: '⊘', bolhas: '◯', brilhos: '✦', neve: '❄', estrelas: '☄', coracoes: '♥' };
+  const AP_KEYS = ['theme', 'accent', 'blur', 'bg', 'compact', 'haptics', 'fullscreen', 'anim', 'fxBg', 'fxTouch', 'fxCelebrate'];
   const AP = { active: false, snap: '', icon: 'default', iconSaved: 'default' };
   const apSnap = () => JSON.stringify(AP_KEYS.map(k => s.settings[k]));
   const apDirty = () => apSnap() !== AP.snap || AP.icon !== AP.iconSaved;
@@ -204,32 +205,35 @@
     if (top) top.disabled = !apDirty();
   }
   function apDiscard() {
-    try { JSON.parse(AP.snap).forEach((v, i) => { s.settings[AP_KEYS[i]] = v; }); } catch (e) { /* */ }
-    s.saveSettings(); s.applyAppearance();
+    s.cancelDraft();          // volta exatamente ao que estava gravado
+    s.beginDraft(AP_KEYS);    // continua na tela, em modo rascunho
+    AP.snap = apSnap();
     AP.icon = AP.iconSaved;
   }
   async function apSave() {
     if (iconChanged() && RS.native.isApp) {
       const ok = await ui.confirm({ title: 'Salvar e trocar o ícone?', message: 'O app vai <b>fechar e abrir de novo</b> já com o ícone novo na tela inicial. Seus dados e a aparência ficam salvos.', confirm: 'Salvar e reabrir', icon: 'sparkle' });
       if (!ok) return false;
-      s.saveSettings();
+      s.commitDraft();
       ui.loading('Aplicando o novo ícone', 'O app vai reabrir…');
       await u.sleep(900);
       AP.active = false;
       if (!RS.native.applyIconAndRestart(AP.icon, JSON.stringify(s.settings))) { ui.toast('Não foi possível trocar o ícone', { type: 'err' }); }
       return true;
     }
-    s.saveSettings();
+    s.commitDraft();
+    s.beginDraft(AP_KEYS);    // segue na tela: próximas mudanças de novo só com Salvar
     AP.snap = apSnap(); AP.iconSaved = AP.icon;
     ui.toast('Aparência salva', { type: 'ok', icon: 'check' });
+    if (RS.fx) RS.fx.burst(innerWidth / 2, innerHeight / 3);
     return true;
   }
   async function apLeave() {
-    if (!apDirty()) { AP.active = false; return true; }
+    if (!apDirty()) { AP.active = false; s.cancelDraft(); return true; }
     const v = await ui.dialog({ title: 'Salvar a aparência?', message: 'Você mudou a aparência' + (iconChanged() ? ' e o ícone' : '') + '. Quer salvar antes de sair?', icon: 'sparkle',
       buttons: [{ label: 'Descartar', value: 'discard' }, { label: 'Salvar', value: 'save', style: 'primary' }, { label: 'Continuar', value: null, cancel: true }] });
-    if (v === 'discard') { apDiscard(); AP.active = false; return true; }
-    if (v === 'save') { const ok = await apSave(); if (ok && !iconChanged()) AP.active = false; return ok && AP.active === false; }
+    if (v === 'discard') { s.cancelDraft(); AP.icon = AP.iconSaved; AP.active = false; return true; }
+    if (v === 'save') { const ok = await apSave(); if (ok && !iconChanged()) { AP.active = false; s.cancelDraft(); } return ok && AP.active === false; }
     return false;
   }
   RS.screens['settings.appearance'] = {
@@ -237,7 +241,7 @@
     bar: false,
     render() {
       const st = s.settings;
-      if (!AP.active) { AP.active = true; AP.snap = apSnap(); AP.iconSaved = RS.native.appIcon() || 'default'; AP.icon = AP.iconSaved; }
+      if (!AP.active) { AP.active = true; AP.snap = apSnap(); AP.iconSaved = RS.native.appIcon() || 'default'; AP.icon = AP.iconSaved; s.beginDraft(AP_KEYS); }
       const curIcon = AP.icon;
       return sub('Aparência', `
         <div class="group-label" style="margin-top:4px">Tema</div>
@@ -248,6 +252,15 @@
         <div class="group-label">Animação das telas</div>
         <div class="anim-pick">${ANIMS.map(([k, l]) => `<button class="glass-lite ${(st.anim || 'reduzida') === k ? 'on' : ''}" data-anim-pick="${k}"><span class="ap"><i></i></span>${l}</button>`).join('')}</div>
         <p class="hint">Escolha e toque em <b>Salvar</b>. <b>Reduzida</b> é a padrão (mais leve e sem piscar). ${s.compatInfo().noTransitions ? '<br>⚠️ Com o <b>modo compatibilidade</b> ligado, o app usa sempre a Reduzida.' : ''}</p>
+
+        <div class="group-label">Efeitos · fundo</div>
+        <div class="fx-pick">${RS.FX_BG.map(([k, l]) => `<button class="glass-lite ${(st.fxBg || 'auto') === k ? 'on' : ''}" data-fxbg="${k}"><span class="fxp">${FX_ICON[k]}</span>${l}</button>`).join('')}</div>
+        <div class="group-label">Efeitos · ao tocar</div>
+        <div class="seg">${RS.FX_TOUCH.map(([k, l]) => `<button class="${(st.fxTouch || 'onda') === k ? 'on' : ''}" data-fxtouch="${k}">${l}</button>`).join('')}</div>
+        <div class="group glass-lite" style="margin-top:10px">
+          ${toggle('fxCelebrate', 'sparkle', '#ec4899', 'Comemoração', 'Partículas ao salvar, criar loja e concluir a ronda')}
+        </div>
+        ${s.compatInfo().lite ? '<p class="hint">⚠️ Com o modo compatibilidade ligado, os efeitos de fundo ficam desligados para não pesar.</p>' : ''}
 
         <div class="group-label">Ícone do app</div>
         <div class="icon-picker">${ICONS.map(([k, l]) => `<button class="icon-opt ${curIcon === k ? 'on' : ''}" data-icon="${k}"><img src="img/icon-${k}.png" alt=""><span>${l}</span></button>`).join('')}</div>
@@ -287,7 +300,7 @@
         </div>
         <div style="height:90px"></div>`, `<button class="btn primary sm" data-ap="save" data-top-save ${apDirty() ? '' : 'disabled'} style="min-width:92px">${I('check', 16)}Salvar</button>`) + saveBar();
     },
-    onBack() { if (!apDirty()) { AP.active = false; return false; } apLeave().then(ok => { if (ok) RS.app.back(); }); return true; },
+    onBack() { if (!apDirty()) { AP.active = false; s.cancelDraft(); return false; } apLeave().then(ok => { if (ok) RS.app.back(); }); return true; },
     unmount() { if (this._offAp) this._offAp(); },
     mount(root) {
       root.addEventListener('click', e => {
@@ -316,6 +329,19 @@
           updSaveBar(root);
           ui.toast('Animação “' + an.textContent.trim() + '” — toque em Salvar', { icon: 'sparkle' });
           return;
+        }
+        const fb = e.target.closest('[data-fxbg]');
+        if (fb) {
+          ui.tap(); s.set('fxBg', fb.dataset.fxbg); RS.fx.preview();
+          root.querySelectorAll('[data-fxbg]').forEach(x => x.classList.toggle('on', x === fb));
+          updSaveBar(root); return;
+        }
+        const ft = e.target.closest('[data-fxtouch]');
+        if (ft) {
+          ui.tap(); s.set('fxTouch', ft.dataset.fxtouch);
+          root.querySelectorAll('[data-fxtouch]').forEach(x => x.classList.toggle('on', x === ft));
+          if (ft.dataset.fxtouch === 'brilho') { const r = ft.getBoundingClientRect(); RS.fx.tap(r.left + r.width / 2, r.top + r.height / 2); }
+          updSaveBar(root); return;
         }
         const ap = e.target.closest('[data-ap]');
         if (ap) {

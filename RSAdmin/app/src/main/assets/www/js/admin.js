@@ -5,10 +5,11 @@
   const TABS = [
     { id: 'dash', label: 'Painel', icon: 'home' },
     { id: 'accounts', label: 'Contas', icon: 'user' },
+    { id: 'catalog', label: 'Catálogo', icon: 'scan' },
     { id: 'releases', label: 'Versões', icon: 'package' },
     { id: 'settings', label: 'Ajustes', icon: 'sliders' }
   ];
-  const IDX = { dash: 0, accounts: 1, releases: 2, settings: 3 };
+  const IDX = { dash: 0, accounts: 1, catalog: 2, releases: 3, settings: 4 };
 
   // estado mínimo usado pelos componentes compartilhados (ui.js)
   RS.store = { settings: { haptics: true, a11y: { reduceMotion: false } }, isDark: () => RS.admin.theme() === 'dark' };
@@ -42,9 +43,12 @@
     const old = curView;
     if (old) old.removeAttribute('id');
     view.id = 'view';
-    const anim = { forward: ['v-in-right', 'v-out-left'], back: ['v-in-left', 'v-out-right'], fade: ['v-in-fade', 'v-out-fade'] }[dir];
-    if (anim) { view.classList.add(anim[0]); if (old) { old.classList.add(anim[1]); setTimeout(() => old.remove(), 440); } setTimeout(() => view.classList.remove(anim[0]), 500); }
-    else if (old) old.remove();
+    // sem pisca: a tela antiga sai na hora (nunca duas telas transparentes juntas, nem opacidade
+    // animada em telas com vidro fosco) e a nova só desliza um pouco
+    Array.from(stage.children).forEach(v => { if (v !== old) v.remove(); });
+    if (old) old.remove();
+    const rc = { forward: 'r-in-right', back: 'r-in-left', fade: 'r-in-up' }[dir];
+    if (rc) { view.classList.add(rc); setTimeout(() => view.classList.remove(rc), 260); }
     stage.appendChild(view);
     curView = view; curScreen = scr;
     if (scr.mount) scr.mount(view, current.params || {});

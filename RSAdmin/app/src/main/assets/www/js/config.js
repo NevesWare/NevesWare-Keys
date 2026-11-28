@@ -3,8 +3,8 @@ window.RS = window.RS || {};
 RS.screens = {};
 RS.config = {
   appName: 'RS Admin',
-  version: '1.2.0',
-  versionCode: 3,
+  version: '1.3.0',
+  versionCode: 4,
   studio: 'FlowLabs Studio',
   year: new Date().getFullYear(),
   /* Mesmo projeto Supabase do RS Stock. A chave publicável é pública; o que protege os dados

@@ -64,3 +64,27 @@
 .apk-grid b { display: block; font-size: .86rem; color: var(--text); word-break: break-all; }
 .w-err, .w-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; font-size: .78rem; line-height: 1.4; }
 .w-err { color: var(--c-danger); } .w-warn { color: var(--c-mid); }
+
+/* sem pisca: entrada curta só com transform */
+.view.r-in-right { animation: rIn .22s cubic-bezier(.2,.8,.2,1) both; --rx: 10px; --ry: 0px; }
+.view.r-in-left { animation: rIn .22s cubic-bezier(.2,.8,.2,1) both; --rx: -10px; --ry: 0px; }
+.view.r-in-up { animation: rIn .22s cubic-bezier(.2,.8,.2,1) both; --rx: 0px; --ry: 8px; }
+@keyframes rIn { from { transform: translate3d(var(--rx), var(--ry), 0); } to { transform: none; } }
+.view { will-change: transform; }
+.view.r-in-right .stagger > *, .view.r-in-left .stagger > *, .view.r-in-up .stagger > * { animation: none; }
+.stagger > * { animation-name: riseT !important; }
+@keyframes riseT { from { transform: translate3d(0, 10px, 0); } to { transform: none; } }
+.dialog.glass, .toast.glass, .loading-card.glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* catálogo */
+.cat-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 16px; margin-bottom: 8px; }
+.cat-row img, .cat-row .ci0 { width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0; object-fit: contain; background: #fff; display: grid; place-items: center; font-weight: 800; font-size: .8rem; color: #555; }
+.cat-row .ct { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cat-row .ct b { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-row .ct small { font-size: .72rem; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.src-tag { font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 2px 6px; border-radius: 6px; background: rgba(var(--accent-rgb), .16); color: var(--accent); flex-shrink: 0; }
+.cat-bars .cb { display: grid; grid-template-columns: 110px 1fr 54px; gap: 8px; align-items: center; font-size: .78rem; margin: 6px 0; }
+.cat-bars .cb i { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
+.cat-bars .cb b { text-align: right; font-weight: 700; }
+.chips-x { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+.chips-x button { flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 16px; font-size: .76rem; font-weight: 650; color: var(--text-2); }
+.chips-x button.on { background: var(--accent); color: #fff; }

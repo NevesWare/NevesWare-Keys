@@ -269,6 +269,9 @@
   const RIPPLE = '.btn,.cell,.tile,.item,.chip,.fmt,.stat,.quick button,.hb,.day,.icon-btn,.keypad button,.theme-card,.xopt';
   document.addEventListener('pointerdown', e => {
     if (s.settings.a11y.reduceMotion) return;
+    const touch = s.settings.fxTouch || 'onda';
+    if (touch === 'nenhum') return;
+    if (touch === 'brilho') { if (e.target.closest(RIPPLE) && RS.fx) RS.fx.tap(e.clientX, e.clientY); return; }
     const el = e.target.closest(RIPPLE);
     if (!el || el.classList.contains('static')) return;
     const r = el.getBoundingClientRect();

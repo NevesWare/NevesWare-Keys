@@ -1455,3 +1455,28 @@ svg { flex-shrink: 0; }
 .cl-item { display: flex; align-items: center; gap: 12px; }
 .cl-img { width: 42px; height: 42px; border-radius: 12px; object-fit: contain; background: #fff; flex-shrink: 0; }
 .credits3d { overflow-y: auto; justify-content: safe center; padding-bottom: 12px; }
+
+/* ===================== 2.9 — efeitos escolhíveis ===================== */
+#bubbles.on { display: block !important; }
+#bubbles i { position: absolute; pointer-events: none; will-change: transform; }
+#bubbles[data-fx="bolhas"] i { bottom: -30px; border-radius: 50%; border: 1.5px solid rgba(var(--accent-rgb), .4); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(255,255,255,.12) 60%, transparent 70%); animation: fizz linear infinite; }
+#bubbles[data-fx="brilhos"] i { border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--accent-2), 0 0 2px #fff; animation: twinkle ease-in-out infinite; }
+#bubbles[data-fx="neve"] i { top: -12px; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 0 6px rgba(255,255,255,.6); animation: snow linear infinite; }
+:root[data-theme="light"] #bubbles[data-fx="neve"] i, :root[data-theme="coca"] #bubbles[data-fx="neve"] i, :root[data-theme="riosul"] #bubbles[data-fx="neve"] i { background: rgba(var(--accent-rgb), .45); box-shadow: none; }
+#bubbles[data-fx="estrelas"] i { border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff, -18px -6px 10px -4px rgba(255,255,255,.5); animation: comet linear infinite; }
+:root[data-theme="light"] #bubbles[data-fx="estrelas"] i, :root[data-theme="coca"] #bubbles[data-fx="estrelas"] i, :root[data-theme="riosul"] #bubbles[data-fx="estrelas"] i { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#bubbles[data-fx="coracoes"] i { bottom: -30px; width: auto !important; height: auto !important; font-style: normal; line-height: 1; color: rgba(var(--accent-rgb), .55); animation: hearts linear infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes snow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(30px, 110vh, 0); } }
+@keyframes comet { 0% { opacity: 0; transform: translate3d(0, 0, 0); } 10% { opacity: 1; } 60% { opacity: 0; transform: translate3d(140px, 60px, 0); } 100% { opacity: 0; transform: translate3d(140px, 60px, 0); } }
+@keyframes hearts { from { transform: translate3d(0, 0, 0) rotate(-10deg); opacity: .9; } to { transform: translate3d(20px, -110vh, 0) rotate(15deg); opacity: .2; } }
+.fx-spray { position: fixed; inset: 0; pointer-events: none; z-index: 70; }
+.fx-spray i { position: absolute; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px rgba(var(--accent-rgb), .7); transition-property: transform, opacity; transition-timing-function: cubic-bezier(.2,.8,.2,1); }
+.fx-spray i:nth-child(3n) { background: var(--accent-2); }
+.fx-spray i:nth-child(4n) { background: #fff; }
+.fx-spray i.h { background: none !important; box-shadow: none; color: var(--accent); font-style: normal; font-size: 14px; line-height: 1; }
+/* seletor de efeitos */
+.fx-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fx-pick button { border-radius: 16px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: .72rem; font-weight: 650; color: var(--text-2); border: 2px solid transparent; }
+.fx-pick button.on { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), .12); }
+.fx-pick .fxp { width: 46px; height: 34px; border-radius: 9px; background: var(--glass-3); position: relative; overflow: hidden; font-size: 15px; display: grid; place-items: center; }

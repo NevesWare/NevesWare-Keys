@@ -58,6 +58,23 @@
     async signOut() { await db.auth.signOut(); },
 
     stats: async () => must(await db.rpc('admin_stats')),
+    /* Catálogo de códigos de barras */
+    catalogStats: async () => must(await db.rpc('admin_catalog_stats')),
+    catalogResume: async () => must(await db.rpc('admin_catalog_resume')),
+    async catalogPage({ q = '', cat = '', from = 0, size = 50 } = {}) {
+      const clean = String(q || '').replace(/[,()%*]/g, ' ').trim();
+      let qb = db.from('catalog').select('barcode,name,brand,size,category,image_url,source,hits,updated_at', { count: 'exact' }).order('name').range(from, from + size - 1);
+      if (clean) qb = /^\d+$/.test(clean) ? qb.like('barcode', clean + '%') : qb.or(`name.ilike.%${clean}%,brand.ilike.%${clean}%`);
+      if (cat) qb = cat === 'Sem categoria' ? qb.eq('category', '') : qb.eq('category', cat);
+      const r = await qb; if (r.error) throw r.error;
+      return { rows: r.data || [], total: r.count || 0 };
+    },
+    async catalogSave(row, isNew) {
+      const data = { barcode: row.barcode, name: row.name, brand: row.brand || '', size: row.size || '', category: row.category || '', updated_at: new Date().toISOString() };
+      const r = isNew ? await db.from('catalog').insert(Object.assign({ source: 'user' }, data)) : await db.from('catalog').update(data).eq('barcode', row.barcode);
+      if (r.error) throw r.error; return true;
+    },
+    async catalogDelete(code) { const r = await db.from('catalog').delete().eq('barcode', code); if (r.error) throw r.error; return true; },
     accounts: async () => must(await db.rpc('admin_accounts')),
     updateStats: async () => must(await db.rpc('admin_update_stats')),
 

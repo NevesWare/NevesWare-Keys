@@ -13,6 +13,9 @@
     blur: 24,
     bg: 'aurora',             // 'aurora' | 'gradient' | 'solid'
     compact: false,
+    fxBg: 'auto',             // efeito de fundo: auto | nenhum | bolhas | brilhos | neve | estrelas | coracoes
+    fxTouch: 'onda',          // efeito ao tocar: onda | brilho | nenhum
+    fxCelebrate: true,        // explosão de partículas ao salvar/criar
     anim: 'reduzida',         // estilo das transições: reduzida | suave | deslizar | desvanecer | zoom | subir | nenhuma
     animV: 2,
     haptics: true,
@@ -241,14 +244,32 @@
     emit(what) { Array.from(listeners).forEach(fn => { if (!listeners.has(fn)) return; try { fn(what); } catch (e) { console.error(e); } }); },
 
     /* ----- Configurações ----- */
-    saveSettings() { localStorage.setItem(SKEY, JSON.stringify(this.settings)); },
+    saveSettings() {
+      // rascunho da Aparência: o que está sendo testado não é gravado até tocar em Salvar
+      let out = this.settings;
+      if (this._draft) { out = Object.assign({}, this.settings); this._draft.keys.forEach(k => { out[k] = this._draft.base[k]; }); }
+      localStorage.setItem(SKEY, JSON.stringify(out));
+    },
+    beginDraft(keys) {
+      if (this._draft) return;
+      const base = {}; keys.forEach(k => { base[k] = JSON.parse(JSON.stringify(this.settings[k] === undefined ? null : this.settings[k])); });
+      this._draft = { keys, base };
+    },
+    commitDraft() { this._draft = null; this.saveSettings(); },
+    cancelDraft() {
+      if (!this._draft) return;
+      const d = this._draft; this._draft = null;
+      d.keys.forEach(k => { this.settings[k] = d.base[k]; });
+      this.saveSettings(); this.applyAppearance(); this.emit('settings');
+    },
+    hasDraft() { return !!this._draft; },
     set(path, value) {
       const keys = path.split('.');
       let o = this.settings;
       for (let i = 0; i < keys.length - 1; i++) o = o[keys[i]];
       o[keys[keys.length - 1]] = value;
       this.saveSettings();
-      if (/^(theme|accent|blur|bg|compact|a11y|fullscreen|compat|anim)/.test(path)) this.applyAppearance();
+      if (/^(theme|accent|blur|bg|compact|a11y|fullscreen|compat|anim|fx)/.test(path)) this.applyAppearance();
       if (/^notif/.test(path)) this.syncNative();
       this.emit('settings');
     },
