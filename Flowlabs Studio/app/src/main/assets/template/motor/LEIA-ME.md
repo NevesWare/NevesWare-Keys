@@ -1,0 +1,137 @@
+# Projeto FlowLabs Studio
+
+Este projeto roda no motor **Flow** (`js/flow.js`) dentro de um WebView (HTML/CSS/JS + Canvas), offline.
+Ele é editado no celular pelo FlowLabs Studio **e** por IA (Claude) via zip.
+
+## Regras para a IA que for editar este projeto
+
+1. Devolva **sempre o projeto inteiro** em um zip, com o `flow.json` na raiz do zip (ou dentro de uma única pasta).
+2. **Não renomeie nem remova** o motor `js/flow.js`. (Para atualizar o motor, use o botão do Studio.)
+3. Use **só caminhos relativos**. Sem npm, sem CDN, sem passo de build. Bibliotecas vão em `js/lib/`.
+4. Para lançar uma atualização do app, **aumente `versaoCodigo`** no `flow.json` (e mude `versao`).
+5. Telas de apps são **XML** em `telas/*.xml` (listadas em `flow.json` → `"telas"`). O Designer do Studio
+   lê e escreve esses arquivos: o que você mudar no XML aparece no visual e vice-versa. Lógica é **código**:
+   `js/app.js` (apps) e `scripts/*.js` (jogos).
+6. Mantenha o `flow.json` válido. Campos extras são preservados pelo Studio.
+
+## flow.json
+
+| campo | exemplo | o que é |
+|---|---|---|
+| nome | "Meu App" | nome que aparece no celular |
+| pacote | "com.seunome.meuapp" | id único do app (não pode ser com.flowlabs.studio) |
+| versao | "1.0" | versão em texto |
+| versaoCodigo | 1 | número inteiro; aumente a cada atualização |
+| inicio | "index.html" | página inicial |
+| orientacao | "retrato" \| "paisagem" \| "auto" | |
+| telaCheia | false | esconde barras do sistema |
+| corBarra | "#6C5CE7" | cor da barra de status |
+| tipo | "app" \| "jogo" | modelo do projeto |
+| telas | ["telas/inicio.xml"] | (apps) arquivos das telas |
+| telaInicial | "inicio" | (apps) primeira tela |
+| cena | "cenas/principal.json" | (jogos) cena inicial |
+
+## Estrutura
+
+```
+flow.json          configuração
+icon.png           ícone (512x512)
+index.html         página inicial
+css/estilo.css     estilos
+js/flow.js         MOTOR (não renomear/remover)
+js/app.js          seu código
+telas/*.xml        (apps) telas (Designer: Design | Dividir | Codigo)
+cenas/*.json       (jogos) cenas (editor de cena)
+scripts/*.js       (jogos) scripts em JS
+img/  sons/        imagens e sons
+```
+
+## Motor — funções nativas
+
+```js
+Flow.toast('Olá');            Flow.vibrar(40);
+Flow.salvar('chave', valor);  Flow.ler('chave', padrao);  Flow.remover('chave');
+Flow.compartilhar('texto');   Flow.abrirLink('https://...');
+Flow.info();                  // {nome, pacote, versao, android, modelo, preview}
+Flow.sair();                  Flow.aoVoltar(function(){ return true; /* tratou */ });
+Flow.arquivo('dados.txt');    Flow.json('dados.json');   // lê arquivos do projeto
+```
+
+## Telas (apps)
+
+HTML a mão:
+```html
+<section data-tela="inicio"> ... <button data-ir="config">Config</button> </section>
+<section data-tela="config"> ... <button data-voltar>Voltar</button> </section>
+```
+```js
+Flow.tela('config');  Flow.voltarTela();  Flow.telaAtual();
+Flow.telas.config = { abrir: function(){}, fechar: function(){} };
+```
+O botão voltar do Android volta entre as telas.
+
+### telas/*.xml (Designer)
+
+```xml
+<Tela nome="inicio" titulo="Início" fundo="#F4F3FB">
+  <Barra id="barra" titulo="Meu App"/>
+  <Coluna id="conteudo" preenchimento="16" espaco="12">
+    <Texto id="titulo" texto="Olá" estilo="titulo"/>
+    <Campo id="nome" rotulo="Nome" dica="Digite"/>
+    <Botao id="ok" texto="Entrar" aoTocar="ir:sobre"/>
+    <Lista id="lista"><Item titulo="A" subtitulo="..."/></Lista>
+    <Abas id="abas"><Aba titulo="Um"> ... </Aba><Aba titulo="Dois"> ... </Aba></Abas>
+  </Coluna>
+  <Menu id="menu"><Item texto="Início" icone="🏠" tela="inicio"/></Menu>
+</Tela>
+```
+Tags: `Coluna, Linha, Cartao, Texto, Botao, Imagem, Campo, Interruptor, Lista(Item), Abas(Aba), Menu(Item), Barra, Espaco, Divisor, Html`.
+Atributos comuns: `largura, altura, margem, preenchimento, fundo ("vidro" = glass), cor, tamanhoFonte, negrito,
+alinharTexto, raio, borda, sombra, opacidade, peso, espaco, alinhar, distribuir, rolavel, visivel, estiloCss, classe`.
+`aoTocar`: `ir:tela | voltar | toast:texto | link:url | vibrar:40 | compartilhar:texto | sair | js:codigo`.
+Tema: variáveis `--flow-primaria`, `--flow-fundo`, `--flow-superficie`, `--flow-texto`, `--flow-raio` em `css/estilo.css`.
+
+Código:
+```js
+Flow.ui.texto('id', 'novo');  Flow.ui.valor('campo');  Flow.ui.mostrar('id', false);
+Flow.ui.lista('lista', [{titulo:'A', subtitulo:'...'}]);  Flow.ui.adicionarItem('lista', {titulo:'B'});
+Flow.ui.estilo('id', 'fundo', '#f00');  Flow.ui.aba('abas', 1);
+Flow.ao('toque:id', fn);  Flow.ao('mudou:id', fn);  Flow.ao('item:lista', function(i, item){});
+Flow.ao('tela:nome', fn); Flow.ao('iniciar', fn);
+```
+
+## Jogos 2D
+
+```js
+Flow.jogo.iniciar();                 // usa flow.json "cena"
+Flow.jogo.encontrar('Jogador');      Flow.jogo.todos('tag');
+Flow.jogo.criar('Moeda', x, y);      Flow.jogo.destruir(obj);
+Flow.jogo.mudarCena('cenas/fase2.json');  Flow.jogo.reiniciar();
+Flow.jogo.camera  {x, y, zoom, seguir}    Flow.jogo.var (variáveis globais)
+Flow.entrada.eixoX / eixoY (joystick/setas), .botao('A'), .pressionou('A'), .toque {ativo,x,y}, .acel {x,y,z}
+Flow.som.tocar('sons/pulo.mp3');     Flow.som.musica('sons/tema.mp3');
+```
+
+Script (`scripts/x.js`, componente `{"tipo":"script","arquivo":"scripts/x.js","nome":"x"}`):
+```js
+Flow.script('x', {
+  iniciar: function (obj, jogo) {},
+  atualizar: function (obj, jogo, dt) { obj.vx = Flow.entrada.eixoX * 200; },
+  aoColidir: function (obj, outro, jogo) {},
+  aoSeparar: function (obj, outro, jogo) {},
+  aoTocar: function (obj, toque, jogo) {}
+});
+```
+Objeto: `x, y, rotacao (graus), escalaX, escalaY, vx, vy, noChao, visivel, dados, comps.<tipo>`,
+`componente(tipo), tocarAnimacao(nome), texto(t), tocarSom(), impulso(x,y), destruir()`.
+
+Componentes: `sprite {imagem, cor, largura, altura, forma, raio, inverterX}`,
+`colisor {forma: caixa|circulo, largura, altura, raio, gatilho, plataforma, deslocX, deslocY}`,
+`fisica {corpo: dinamico|estatico|cinematico, massa, gravidade, atrito, quique, fixarRotacao}`,
+`script {arquivo, nome}`, `animacao {imagem, colunas, linhas, anims:{nome:{quadros:[0,1],fps,loop}}, inicial}`,
+`som {arquivo, tocarAoIniciar, loop, volume}`, `texto {texto, tamanho, cor, fixoNaTela}`,
+`particulas {taxa, vida, velocidade, espalhamento, direcao, cor, tamanho, gravidade}`,
+`tilemap {imagem, tamanho, largura, altura, dados:[...], solido, solidos:[ids], cores:[...]}`,
+`malha {forma: cubo|esfera|plano, cor}` (3D, fase 4, precisa de js/lib/three.min.js).
+
+Cena: `{nome, fundo, resolucao:{largura,altura}, gravidade:[x,y], camera:{x,y,zoom,seguir,limites}, controles:{joystick, botoes:["A","B"]}, pixelado, dimensao: "2d"|"3d", objetos:[...]}`.

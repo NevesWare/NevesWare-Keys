@@ -1,0 +1,100 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.flowlabs.studio">
+
+    <!-- Permissoes do motor (ficam nos apps gerados) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
+    <!-- Permissoes so do Studio (o compilador remove dos apps gerados) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme"
+        android:hardwareAccelerated="true"
+        android:requestLegacyExternalStorage="true"
+        android:usesCleartextTraffic="true"
+        android:resizeableActivity="false">
+
+        <!-- Nomes completos: o pacote do app gerado muda, as classes nao -->
+        <activity
+            android:name="com.flowlabs.studio.MainActivity"
+            android:label="@string/app_name"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <activity android:name="com.flowlabs.studio.ProjectActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name="com.flowlabs.studio.EditorActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.flowlabs.studio.VisualActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.flowlabs.studio.PreviewActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.flowlabs.studio.ConfigActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.flowlabs.studio.BuildActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTop"/>
+        <activity android:name="com.flowlabs.studio.ImagemActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name="com.flowlabs.studio.PastaActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <!-- Receber zip de outros apps (Claude, Downloads...). O compilador remove dos apps gerados. -->
+        <activity android:name="com.flowlabs.studio.ImportarActivity"
+            android:label="Abrir com FlowLabs"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/x-zip"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/x-zip"/>
+            </intent-filter>
+        </activity>
+
+        <activity android:name="com.flowlabs.studio.PlayerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:windowSoftInputMode="adjustResize"/>
+
+        <!-- So do Studio: o compilador remove este provider dos apps gerados -->
+        <provider
+            android:name="com.flowlabs.studio.ArquivoProvider"
+            android:authorities="com.flowlabs.studio.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
+
+        <meta-data
+          android:name="android.max_aspect"
+          android:value="4.0"/>
+
+    </application>
+
+</manifest>

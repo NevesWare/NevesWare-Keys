@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Tela nome="sobre" titulo="Sobre">
+  <Barra id="barraSobre" titulo="Sobre" voltar="true"/>
+  <Coluna id="conteudoSobre" preenchimento="20" espaco="12" alinhar="centro">
+    <Texto id="txtSobre" texto="Feito com o FlowLabs Studio" estilo="subtitulo" alinharTexto="centro"/>
+    <Texto id="txtContador" texto="Toques: 0" alinharTexto="centro"/>
+    <Botao id="btnContar" texto="Contar +1"/>
+    <Botao id="btnInfo" texto="Info do aparelho" variante="texto"/>
+  </Coluna>
+</Tela>

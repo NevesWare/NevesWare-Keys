@@ -1,0 +1,16 @@
+{
+  "nome": "Meu App",
+  "pacote": "com.flowlabs.meuapp",
+  "versao": "1.0",
+  "versaoCodigo": 1,
+  "inicio": "index.html",
+  "orientacao": "retrato",
+  "telaCheia": false,
+  "corBarra": "#6C5CE7",
+  "tipo": "app",
+  "telas": [
+    "telas/inicio.xml",
+    "telas/sobre.xml"
+  ],
+  "telaInicial": "inicio"
+}

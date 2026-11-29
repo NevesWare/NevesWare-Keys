@@ -1,0 +1,206 @@
+package com.flowlabs.studio;
+
+import android.content.Context;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Um projeto do Studio: uma pasta com flow.json na raiz. */
+public class Projeto {
+
+    public File pasta;
+    public JSONObject json;
+
+    public String nome = "Meu App";
+    public String pacote = "com.flowlabs.meuapp";
+    public String versao = "1.0";
+    public int versaoCodigo = 1;
+    public String inicio = "index.html";
+    public String orientacao = "retrato";
+    public boolean telaCheia = false;
+    public String corBarra = "#0B0820";
+    public String tipo = "app";
+
+    /** false = pasta qualquer (projeto do AIDE/Android ou pasta solta), sem flow.json. */
+    public boolean flow = true;
+    /** Para projetos Android: pasta do modulo (onde fica src/main ou AndroidManifest.xml). */
+    public File manifesto;
+
+    /** Abre qualquer pasta: projeto FlowLabs (flow.json), projeto Android (AIDE) ou pasta simples. */
+    public static Projeto abrirQualquer(File pasta) {
+        Projeto p = abrir(pasta);
+        if (p != null) return p;
+        if (pasta == null || !pasta.isDirectory()) return null;
+        p = new Projeto();
+        p.pasta = pasta;
+        p.flow = false;
+        p.nome = pasta.getName();
+        p.manifesto = acharManifesto(pasta);
+        p.tipo = p.manifesto != null ? "android" : "pasta";
+        p.versao = "";
+        p.pacote = "";
+        if (p.manifesto != null) {
+            String m = Arq.lerTextoOu(p.manifesto, "");
+            java.util.regex.Matcher k = java.util.regex.Pattern.compile("package=\"([^\"]+)\"").matcher(m);
+            if (k.find()) p.pacote = k.group(1);
+            File g = new File(p.manifesto.getParentFile().getParentFile().getParentFile(), "build.gradle");
+            String gr = Arq.lerTextoOu(g, "");
+            k = java.util.regex.Pattern.compile("applicationId\\s+[\"']([^\"']+)").matcher(gr);
+            if (k.find()) p.pacote = k.group(1);
+            k = java.util.regex.Pattern.compile("versionName\\s+[\"']([^\"']+)").matcher(gr);
+            if (k.find()) p.versao = k.group(1);
+        }
+        return p;
+    }
+
+    /** Procura o AndroidManifest.xml (app/src/main, src/main ou raiz). */
+    public static File acharManifesto(File pasta) {
+        String[] c = {"app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml", "AndroidManifest.xml"};
+        for (String s : c) { File f = new File(pasta, s); if (f.isFile()) return f; }
+        File[] fs = pasta.listFiles();
+        if (fs != null) for (File d : fs) {
+            if (!d.isDirectory() || d.getName().startsWith(".")) continue;
+            File f = new File(d, "src/main/AndroidManifest.xml");
+            if (f.isFile()) return f;
+        }
+        return null;
+    }
+
+    public boolean ehAndroid() { return "android".equals(tipo); }
+
+    /** Pasta res/ do modulo Android (ou null). */
+    public File pastaRes() {
+        if (manifesto == null) return null;
+        File r = new File(manifesto.getParentFile(), "res");
+        return r.isDirectory() ? r : null;
+    }
+
+    public String descricao() {
+        if (!flow) return ehAndroid() ? "Projeto Android (AIDE)" + (versao.length() > 0 ? " · v" + versao : "") : "Pasta";
+        return (ehJogo() ? "Jogo" : "Aplicativo") + " · v" + versao + " (" + versaoCodigo + ")";
+    }
+
+    public static Projeto abrir(File pasta) {
+        File fj = new File(pasta, "flow.json");
+        if (!fj.isFile()) return null;
+        Projeto p = new Projeto();
+        p.pasta = pasta;
+        try {
+            p.json = new JSONObject(Arq.lerTexto(fj));
+        } catch (Throwable t) {
+            p.json = new JSONObject();
+        }
+        p.lerCampos();
+        return p;
+    }
+
+    public static Projeto deTexto(String texto) {
+        Projeto p = new Projeto();
+        try { p.json = new JSONObject(texto); } catch (Throwable t) { p.json = new JSONObject(); }
+        p.lerCampos();
+        return p;
+    }
+
+    void lerCampos() {
+        JSONObject j = json;
+        nome = j.optString("nome", nome);
+        pacote = j.optString("pacote", pacote);
+        versao = j.optString("versao", versao);
+        versaoCodigo = j.optInt("versaoCodigo", versaoCodigo);
+        inicio = j.optString("inicio", inicio);
+        orientacao = j.optString("orientacao", orientacao);
+        telaCheia = j.optBoolean("telaCheia", telaCheia);
+        corBarra = j.optString("corBarra", corBarra);
+        tipo = j.optString("tipo", tipo);
+    }
+
+    public boolean ehJogo() { return "jogo".equals(tipo); }
+
+    /** Salva os campos no flow.json mantendo qualquer campo extra que a IA tenha colocado. */
+    public void salvar() throws Exception {
+        if (json == null) json = new JSONObject();
+        json.put("nome", nome);
+        json.put("pacote", pacote);
+        json.put("versao", versao);
+        json.put("versaoCodigo", versaoCodigo);
+        json.put("inicio", inicio);
+        json.put("orientacao", orientacao);
+        json.put("telaCheia", telaCheia);
+        json.put("corBarra", corBarra);
+        json.put("tipo", tipo);
+        Arq.escreverTexto(new File(pasta, "flow.json"), json.toString(2));
+    }
+
+    public File arquivo(String rel) { return new File(pasta, rel); }
+
+    public File icone() {
+        File f = new File(pasta, "icon.png");
+        return f.isFile() ? f : null;
+    }
+
+    // ---------- lista de projetos ----------
+
+    public static List<Projeto> todos(Context c) {
+        List<Projeto> l = new ArrayList<Projeto>();
+        File[] fs = Arq.projetos(c).listFiles();
+        if (fs == null) return l;
+        for (File f : fs) {
+            if (!f.isDirectory() || f.getName().startsWith(".")) continue;
+            Projeto p = abrir(f);
+            if (p != null) l.add(p);
+        }
+        java.util.Collections.sort(l, new java.util.Comparator<Projeto>() {
+            public int compare(Projeto a, Projeto b) {
+                long x = a.pasta.lastModified(), y = b.pasta.lastModified();
+                File fa = new File(a.pasta, "flow.json"), fb = new File(b.pasta, "flow.json");
+                x = Math.max(x, fa.lastModified());
+                y = Math.max(y, fb.lastModified());
+                return x == y ? 0 : (x > y ? -1 : 1);
+            }
+        });
+        return l;
+    }
+
+    /** Cria um projeto novo a partir do modelo (app ou jogo) que fica nos assets. */
+    public static Projeto criar(Context c, String nome, String tipo) throws Exception {
+        File destino = Arq.livre(Arq.projetos(c), Arq.nomeSeguro(nome));
+        String modelo = "jogo".equals(tipo) ? "template/jogo" : "template/app";
+        Arq.copiarAsset(c.getAssets(), modelo, destino);
+        Arq.copiarAsset(c.getAssets(), "template/motor/flow.js", new File(destino, "js/flow.js"));
+        Arq.copiarAsset(c.getAssets(), "template/motor/LEIA-ME.md", new File(destino, "LEIA-ME.md"));
+        Arq.copiarAsset(c.getAssets(), "template/motor/icon.png", new File(destino, "icon.png"));
+        Projeto p = abrir(destino);
+        if (p == null) throw new Exception("Modelo sem flow.json");
+        p.nome = nome;
+        p.tipo = "jogo".equals(tipo) ? "jogo" : "app";
+        p.pacote = pacoteDe(nome);
+        p.versao = "1.0";
+        p.versaoCodigo = 1;
+        p.salvar();
+        return p;
+    }
+
+    /** Atualiza o js/flow.js do projeto com o motor que vem no Studio. */
+    public void atualizarMotor(Context c) throws Exception {
+        Arq.copiarAsset(c.getAssets(), "template/motor/flow.js", new File(pasta, "js/flow.js"));
+        Arq.copiarAsset(c.getAssets(), "template/motor/LEIA-ME.md", new File(pasta, "LEIA-ME.md"));
+    }
+
+    public static String pacoteDe(String nome) {
+        String s = Normalizer.normalize(nome, Normalizer.Form.NFD).replaceAll("[^\\p{ASCII}]", "");
+        s = s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (s.length() == 0) s = "app";
+        if (Character.isDigit(s.charAt(0))) s = "a" + s;
+        if (s.length() > 30) s = s.substring(0, 30);
+        return "com.flowlabs." + s;
+    }
+
+    public static boolean pacoteValido(String p) {
+        return p != null && p.matches("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+") && !p.equals("com.flowlabs.studio");
+    }
+}

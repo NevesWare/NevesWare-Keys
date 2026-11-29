@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Designer</title>
+  <link rel="stylesheet" href="comum.css">
+  <style>
+    #palco { position: absolute; left: 0; right: 0; top: calc(var(--topo) + 60px); bottom: 84px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #moldura { position: relative; width: 360px; height: 720px; border-radius: 34px; padding: 8px; background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+      border: 1px solid var(--borda); box-shadow: 0 30px 80px rgba(0,0,0,.5); transform-origin: center center; flex: none; }
+    #tela { position: relative; width: 100%; height: 100%; border-radius: 27px; overflow: hidden; background: #fff; color: #111; }
+    #tela .rolagem { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; }
+    #tela .rolagem > * { flex: 1 0 auto; }
+    #tela section.flow-tela { display: flex !important; min-height: 100%; animation: none; }
+    #tela [data-k] { cursor: pointer; }
+    #sel { position: absolute; pointer-events: none; border: 2px solid var(--roxo); border-radius: 6px; z-index: 5; transition: all .12s; display: none; }
+    #sel b { position: absolute; left: -2px; top: -22px; background: var(--roxo); color: #fff; font: 500 11px sans-serif; padding: 3px 8px; border-radius: 8px 8px 8px 0; white-space: nowrap; }
+    #alvo { position: absolute; pointer-events: none; z-index: 6; display: none; background: var(--azul); border-radius: 3px; box-shadow: 0 0 12px var(--azul); }
+    #alvoCaixa { position: absolute; pointer-events: none; z-index: 5; display: none; border: 2px dashed var(--azul); border-radius: 8px; background: rgba(79,195,247,.08); }
+    #fantasma { position: fixed; z-index: 80; pointer-events: none; padding: 10px 14px; border-radius: 16px; display: none; transform: translate(-50%, -130%); gap: 8px; align-items: center; }
+    #fantasma svg { width: 18px; height: 18px; }
+    #codigoArea { position: absolute; left: 8px; right: 8px; bottom: 60px; top: calc(var(--topo) + 60px); display: none; flex-direction: column; }
+    #codigoArea .ec { flex: 1; }
+    #simbolos { position: absolute; left: 8px; right: 8px; bottom: 8px; display: none; }
+    #erroXml { display: none; margin-bottom: 6px; padding: 8px 12px; border-radius: 14px; background: rgba(255,92,122,.18); border: 1px solid rgba(255,92,122,.5); color: #ffd0d8; font-size: 12px; }
+    #maisFlutuante { position: absolute; right: 14px; top: calc(var(--topo) + 70px); z-index: 21; display: none; }
+    body.m-dividir #palco { bottom: 52%; }
+    body.m-dividir #codigoArea { display: flex; top: 49%; }
+    body.m-dividir #simbolos, body.m-codigo #simbolos { display: block; }
+    body.m-dividir .base, body.m-codigo .base { display: none; }
+    body.m-dividir #maisFlutuante { display: block; }
+    body.m-codigo #palco { display: none; }
+    body.m-codigo #codigoArea { display: flex; }
+    .modos { display: flex; padding: 3px; border-radius: 16px; background: var(--vidro); border: 1px solid var(--borda); flex: none; }
+    .modos span { padding: 6px 9px; border-radius: 12px; font-size: 12px; color: var(--texto2); cursor: pointer; }
+    .modos span.on { background: rgba(139,124,255,.4); color: #fff; }
+    .arv .lista-it { padding: 7px 8px; }
+    .arv .tipo { font-size: 10px; color: var(--texto3); }
+  </style>
+</head>
+<body class="m-design">
+  <datalist id="medidas"><option value="auto"><option value="cheia"><option value="50%"></datalist>
+  <datalist id="medidasAnd"><option value="match_parent"><option value="wrap_content"><option value="0dp"><option value="48dp"><option value="100dp"></datalist>
+  <div class="topo" id="topo"></div>
+  <div id="palco"><div id="moldura"><div id="tela"><div class="rolagem" id="rolagem"></div></div><div id="sel"><b></b></div><div id="alvo"></div><div id="alvoCaixa"></div></div></div>
+  <div id="maisFlutuante"></div>
+  <div id="codigoArea"><div id="erroXml"></div></div>
+  <div id="simbolos" class="vidro-escuro"></div>
+  <div class="gaveta esq vidro-escuro" id="gArvore"><div class="cab"><b>Arvore de componentes</b></div><div class="corpo" id="arvore"></div></div>
+  <div class="gaveta dir vidro-escuro" id="gProps"><div class="cab"><b id="propsTit">Atributos</b></div><div class="corpo" id="props"></div></div>
+  <div class="base vidro-escuro" id="base"></div>
+  <div id="fantasma" class="vidro-escuro"></div>
+  <script src="../template/motor/flow.js"></script>
+  <script src="comum.js"></script>
+  <script src="codigo.js"></script>
+  <script src="android.js"></script>
+  <script src="designer.js"></script>
+</body>
+</html>

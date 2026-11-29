@@ -1,0 +1,12 @@
+{
+  "nome": "Meu Jogo",
+  "pacote": "com.flowlabs.meujogo",
+  "versao": "1.0",
+  "versaoCodigo": 1,
+  "inicio": "index.html",
+  "orientacao": "retrato",
+  "telaCheia": true,
+  "corBarra": "#000000",
+  "tipo": "jogo",
+  "cena": "cenas/principal.json"
+}

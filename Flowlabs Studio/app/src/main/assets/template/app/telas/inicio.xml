@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tela "inicio". Edite aqui (codigo) ou no Designer (visual): os dois mudam este arquivo. -->
+<Tela nome="inicio" titulo="Inicio">
+  <Barra id="barraInicio" titulo="Meu App"/>
+  <Coluna id="conteudo" preenchimento="16" espaco="14">
+    <Cartao id="cartaoOla" espaco="10">
+      <Texto id="txtTitulo" texto="Ola!" estilo="titulo"/>
+      <Texto id="txtVezes" texto="..." estilo="legenda"/>
+      <Campo id="campoNome" rotulo="Seu nome" dica="Digite aqui"/>
+      <Botao id="btnOla" texto="Cumprimentar"/>
+    </Cartao>
+    <Texto id="txtTarefas" texto="Tarefas" estilo="subtitulo"/>
+    <Lista id="listaTarefas">
+      <Item titulo="Abrir o Designer" subtitulo="Design, Dividir ou Codigo"/>
+      <Item titulo="Escrever o codigo" subtitulo="js/app.js"/>
+      <Item titulo="Compilar o APK" subtitulo="Direto no celular"/>
+    </Lista>
+    <Botao id="btnSobre" texto="Sobre" variante="contorno" aoTocar="ir:sobre"/>
+  </Coluna>
+</Tela>
