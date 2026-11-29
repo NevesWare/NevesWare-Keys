@@ -894,7 +894,8 @@
     this.id = def.id || ('o' + (proxId++));
     this.nome = def.nome || this.id;
     this.tag = def.tag || '';
-    this.x = num(def.x); this.y = num(def.y);
+    this.x = num(def.x); this.y = num(def.y); this.z = num(def.z); this.vz = 0;
+    this.escalaZ = def.escalaZ == null ? 1 : num(def.escalaZ, 1);
     this.rotacao = num(def.rotacao);
     this.escalaX = def.escalaX == null ? 1 : num(def.escalaX, 1);
     this.escalaY = def.escalaY == null ? 1 : num(def.escalaY, 1);
@@ -1110,7 +1111,8 @@
     cada(cena.objetos || [], function (d) { if (d.ativo !== false) jogo.objetos.push(criarObjeto(d)); });
     ordenar();
     jogo.carregando = false;
-    if (cena.dimensao === '3d' && Flow.jogo3d) Flow.jogo3d.montar(cena, jogo);
+    if (Flow.jogo3d.cv) Flow.jogo3d.cv.style.display = cena.dimensao === '3d' ? 'block' : 'none';
+    if (cena.dimensao === '3d') { Flow.jogo3d._camIni = false; Flow.jogo3d.montar(cena, jogo); }
     cada(jogo.objetos.slice(), function (o) { cada(o.scripts, function (s) { if (s.def.iniciar) chamar(s, 'iniciar', [o, jogo]); }); });
     Flow.emitir('cena', cena.nome || jogo._caminho);
   }
@@ -1291,7 +1293,7 @@
       if (!o.ativo) continue;
       for (var s = 0; s < o.scripts.length; s++) if (o.scripts[s].def.atualizar) chamar(o.scripts[s], 'atualizar', [o, jogo, dt]);
     }
-    fisica(dt);
+    if (jogo.cena.dimensao === '3d') fisica3d(dt); else fisica(dt);
     for (i = 0; i < objs.length; i++) {
       o = objs[i];
       animar(o, dt);
@@ -1636,44 +1638,159 @@
   }
 
   // ===================================================================
-  // 3D (fase 4): usa THREE (js/lib/three.min.js) se estiver no projeto.
-  // Componente {"tipo":"malha","forma":"cubo|esfera|plano","cor":"#hex","largura","altura","profundidade"}
-  // Objetos 3D usam x, y, z, rotacao (Y), e o mesmo sistema de scripts.
+  // 3D: usa THREE (js/lib/three.min.js). Cena com "dimensao": "3d".
+  // Coordenadas em metros: x (direita), y (frente, o "chao" do editor), z (altura).
+  // Componente {"tipo":"malha","forma":"cubo|esfera|cilindro|plano","cor","largura","profundidade","altura","imagem"}
+  // camera3d: {"seguir":"Jogador","distancia":9,"altura":6,"x","y","z"}   luz: {"cor","intensidade","sombras":true}
+  // Fisica 3D simples: gravidade em z, caixas, pulo (obj.noChao), gatilhos -> aoColidir/aoSeparar.
   // ===================================================================
+  function dims3(o) {
+    var m = o.comps.malha || {}, c = o.comps.colisor || {};
+    var sx = Math.abs(o.escalaX == null ? 1 : o.escalaX), sy = Math.abs(o.escalaY == null ? 1 : o.escalaY), sz = Math.abs(o.escalaZ == null ? 1 : o.escalaZ);
+    var w = num(c.largura, num(m.largura, 1)) * sx, d = num(c.profundidade, num(m.profundidade, m.forma === 'plano' ? 10 : 1)) * sy;
+    var h = m.forma === 'plano' && c.altura == null ? 0.1 : num(c.altura, num(m.altura, 1)) * sz;
+    if (m.forma === 'esfera' && c.largura == null) { d = w; h = w; }
+    return { x0: o.x - w / 2, x1: o.x + w / 2, y0: o.y - d / 2, y1: o.y + d / 2, z0: o.z - h / 2, z1: o.z + h / 2 };
+  }
+  var EPS3 = 1e-4;
+  function sobre3(a, b) { return a.x0 < b.x1 - EPS3 && a.x1 > b.x0 + EPS3 && a.y0 < b.y1 - EPS3 && a.y1 > b.y0 + EPS3 && a.z0 < b.z1 - EPS3 && a.z1 > b.z0 + EPS3; }
+  function fisica3d(dt) {
+    var objs = jogo.objetos, solidos = [], dinam = [], todos = [];
+    cada(objs, function (o) {
+      if (!o.ativo) return;
+      if (o.z == null) o.z = num(o.def.z);
+      if (o.vz == null) o.vz = 0;
+      var f = o.comps.fisica, col = o.comps.colisor;
+      if (f && (f.corpo || 'dinamico') === 'dinamico') dinam.push(o);
+      else if (o.vx || o.vy || o.vz) { o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; }
+      if (col) { todos.push(o); if (!col.gatilho && !(f && (f.corpo || 'dinamico') === 'dinamico')) solidos.push(o); }
+    });
+    var g = jogo.cena.gravidade3d == null ? 22 : num(jogo.cena.gravidade3d);
+    cada(dinam, function (o) {
+      var f = o.comps.fisica, solido = o.comps.colisor && !o.comps.colisor.gatilho;
+      o.vz -= g * (f.gravidade == null ? 1 : num(f.gravidade, 1)) * dt;
+      o.noChao = false;
+      var eixos = [['x', 'vx'], ['y', 'vy'], ['z', 'vz']];
+      for (var e = 0; e < 3; e++) {
+        var k = eixos[e][0], vk = eixos[e][1];
+        var antes = solido ? solidos.map(function (sd) { return sobre3(dims3(o), dims3(sd)); }) : null;
+        o[k] += o[vk] * dt;
+        if (!solido) continue;
+        for (var i = 0; i < solidos.length; i++) {
+          var A = dims3(o), B = dims3(solidos[i]);
+          if (antes[i] || !sobre3(A, B)) continue; // so resolve o que este eixo causou
+          var a0 = A[k + '0'], a1 = A[k + '1'], b0 = B[k + '0'], b1 = B[k + '1'];
+          var desl = (a0 + a1) / 2 < (b0 + b1) / 2 ? b0 - a1 : b1 - a0;
+          o[k] += desl;
+          if (k === 'z' && desl > 0) o.noChao = true;
+          if ((desl > 0 && o[vk] < 0) || (desl < 0 && o[vk] > 0)) o[vk] = -o[vk] * num(f.quique, 0);
+        }
+      }
+      if (o.noChao) { var atr = f.atrito == null ? 0.2 : num(f.atrito); o.vx *= Math.max(0, 1 - atr * 6 * dt); o.vy *= Math.max(0, 1 - atr * 6 * dt); }
+    });
+    var pares = {}, ant = jogo._pares || {};
+    for (var i = 0; i < todos.length; i++) for (var j = i + 1; j < todos.length; j++) {
+      var p = todos[i], q = todos[j];
+      if (!p.scripts.length && !q.scripts.length) continue;
+      if (!sobre3(dims3(p), dims3(q))) {
+        var P = dims3(p), Q = dims3(q);
+        var enc = P.x0 <= Q.x1 && P.x1 >= Q.x0 && P.y0 <= Q.y1 && P.y1 >= Q.y0 && (Math.abs(P.z0 - Q.z1) < 0.02 || Math.abs(P.z1 - Q.z0) < 0.02);
+        if (!enc) continue;
+      }
+      var k2 = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id;
+      pares[k2] = [p, q];
+      if (!ant[k2]) { contato(p, q, 'aoColidir'); contato(q, p, 'aoColidir'); }
+    }
+    for (var kk in ant) if (ant.hasOwnProperty(kk) && !pares[kk]) { contato(ant[kk][0], ant[kk][1], 'aoSeparar'); contato(ant[kk][1], ant[kk][0], 'aoSeparar'); }
+    jogo._pares = pares;
+  }
+  jogo._fisica3d = fisica3d;
+
   Flow.jogo3d = {
     ativo: false,
     montar: function (cena, j) {
       var T = G.THREE;
-      if (!T) { console.warn('Cena 3D: coloque js/lib/three.min.js no projeto e inclua no index.html. Usando 2D.'); this.ativo = false; return; }
+      if (!T) { console.error('Cena 3D: falta js/lib/three.min.js no index.html @ index.html:1'); this.ativo = false; return; }
       this.ativo = true;
-      var r = this.r || (this.r = new T.WebGLRenderer({ canvas: canvas, antialias: true }));
-      r.setPixelRatio(dpr);
+      if (!this.cv) {
+        this.cv = doc.createElement('canvas');
+        this.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
+        raiz.insertBefore(this.cv, canvas);
+        this.r = new T.WebGLRenderer({ canvas: this.cv, antialias: true });
+        this.r.shadowMap.enabled = true;
+        this.r.shadowMap.type = T.PCFSoftShadowMap;
+      }
+      this.r.setPixelRatio(dpr);
       var s = this.s = new T.Scene();
       s.background = new T.Color(cena.fundo || '#101018');
-      var cam = this.cam = new T.PerspectiveCamera(60, 1, 0.1, 5000);
-      var c3 = cena.camera3d || { x: 0, y: 5, z: 10 };
-      cam.position.set(num(c3.x), num(c3.y, 5), num(c3.z, 10));
-      cam.lookAt(0, 0, 0);
-      s.add(new T.AmbientLight(0xffffff, 0.5));
-      var luz = new T.DirectionalLight(0xffffff, 0.8); luz.position.set(5, 10, 7); s.add(luz);
-      cada(j.objetos, function (o) {
-        var m = o.comps.malha; if (!m) return;
-        var geo = m.forma === 'esfera' ? new T.SphereGeometry(num(m.largura, 1) / 2, 24, 16)
-          : m.forma === 'plano' ? new T.PlaneGeometry(num(m.largura, 10), num(m.profundidade, 10))
-          : new T.BoxGeometry(num(m.largura, 1), num(m.altura, 1), num(m.profundidade, 1));
-        var mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color: m.cor || '#8b7cff' }));
-        if (m.forma === 'plano') mesh.rotation.x = -Math.PI / 2;
-        o._mesh = mesh;
-        o.z = num(o.def.z);
-        s.add(mesh);
-      });
+      if (cena.neblina) s.fog = new T.Fog(cena.fundo || '#101018', num(cena.neblina, 30) * 0.4, num(cena.neblina, 30));
+      this.cam = new T.PerspectiveCamera(num((cena.camera3d || {}).campo, 60), 1, 0.1, 2000);
+      var luz = cena.luz || {};
+      s.add(new T.HemisphereLight(0xffffff, 0x444466, num(luz.ambiente, 0.55)));
+      var sol = new T.DirectionalLight(luz.cor || 0xffffff, num(luz.intensidade, 0.9));
+      sol.position.set(8, 20, 10);
+      if (luz.sombras !== false) {
+        sol.castShadow = true;
+        sol.shadow.mapSize.set(1024, 1024);
+        var sc = sol.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 80;
+      }
+      s.add(sol); s.add(sol.target);
+      this.sol = sol;
+      var self = this;
+      cada(j.objetos, function (o) { self.criarMalha(o); });
+    },
+    criarMalha: function (o) {
+      var T = G.THREE, m = o.comps.malha;
+      if (o.z == null) o.z = num(o.def.z);
+      if (o.vz == null) o.vz = 0;
+      if (!m || !T) return;
+      var w = num(m.largura, 1), d = num(m.profundidade, m.forma === 'plano' ? 10 : 1), h = num(m.altura, 1);
+      var geo = m.forma === 'esfera' ? new T.SphereGeometry(w / 2, 28, 18)
+        : m.forma === 'cilindro' ? new T.CylinderGeometry(w / 2, w / 2, h, 24)
+        : m.forma === 'plano' ? new T.PlaneGeometry(w, d)
+        : new T.BoxGeometry(w, h, d);
+      var mat = new T.MeshStandardMaterial({ color: m.cor || '#8b7cff', roughness: num(m.aspereza, 0.6), metalness: num(m.metal, 0.05) });
+      if (m.imagem) { var tx = new T.TextureLoader().load((Flow._baseImagens || '') + m.imagem); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(num(m.repetir, 1), num(m.repetir, 1)); mat.map = tx; }
+      var mesh = new T.Mesh(geo, mat);
+      mesh.castShadow = m.forma !== 'plano';
+      mesh.receiveShadow = true;
+      if (m.forma === 'plano') mesh.rotation.x = -Math.PI / 2;
+      o._mesh = mesh;
+      this.s.add(mesh);
     },
     desenhar: function (j) {
-      var r = this.r, w = canvas.width / dpr, h = canvas.height / dpr;
-      r.setSize(w, h, false);
+      var self = this, w = canvas.width / dpr, h = canvas.height / dpr;
+      this.r.setSize(w, h, false);
       this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-      cada(j.objetos, function (o) { if (o._mesh) { o._mesh.position.set(o.x, o.y, o.z || 0); o._mesh.rotation.y = (o.rotacao || 0) * RAD; } });
-      r.render(this.s, this.cam);
+      cada(j.objetos, function (o) {
+        if (!o._mesh && o.comps.malha) self.criarMalha(o);
+        if (!o._mesh) return;
+        var m = o.comps.malha;
+        o._mesh.visible = o.ativo && o.visivel;
+        o._mesh.position.set(o.x, o.z, o.y);
+        if (m.forma !== 'plano') o._mesh.rotation.y = -(o.rotacao || 0) * RAD;
+        o._mesh.scale.set(o.escalaX == null ? 1 : o.escalaX, o.escalaZ == null ? 1 : o.escalaZ, o.escalaY == null ? 1 : o.escalaY);
+      });
+      // objetos destruidos saem da cena 3D
+      this.s.children.slice().forEach(function (c) { if (c.isMesh && !j.objetos.some(function (o) { return o._mesh === c; })) self.s.remove(c); });
+      var c3 = j.cena.camera3d || {}, alvo = c3.seguir ? j.encontrar(c3.seguir) : null;
+      var ax = alvo ? alvo.x : num(c3.alvoX), ay = alvo ? alvo.y : num(c3.alvoY), az = alvo ? alvo.z : 0;
+      var dist = num(c3.distancia, 9), alt = num(c3.altura, 6);
+      var cx = c3.x != null && !alvo ? num(c3.x) : ax, cy = c3.y != null && !alvo ? num(c3.y) + dist : ay + dist, cz = c3.z != null && !alvo ? num(c3.z) : az + alt;
+      var cam = this.cam;
+      cam.position.x += (cx - cam.position.x) * 0.15; cam.position.y += (cz - cam.position.y) * 0.15; cam.position.z += (cy - cam.position.z) * 0.15;
+      if (!this._camIni) { cam.position.set(cx, cz, cy); this._camIni = true; }
+      cam.lookAt(ax, az, ay);
+      this.sol.position.set(ax + 8, 20, ay + 10); this.sol.target.position.set(ax, 0, ay);
+      this.r.render(this.s, cam);
+      // HUD (textos fixos) no canvas 2D por cima
+      var c = ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      var et = escalaTela() * dpr, ox = (canvas.width - jogo.largura * et) / 2, oy = (canvas.height - jogo.altura * et) / 2;
+      c.setTransform(et, 0, 0, et, ox, oy);
+      cada(j.objetos, function (o) { var t = o.comps.texto; if (t && o.ativo && o.visivel) desenharTexto(c, o, t); });
+      Flow.emitir('desenhar', c);
     }
   };
 })(this);

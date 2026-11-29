@@ -1,0 +1,343 @@
+{
+ "nome": "principal",
+ "dimensao": "3d",
+ "fundo": "#0d0d12",
+ "neblina": 45,
+ "resolucao": {
+  "largura": 640,
+  "altura": 360
+ },
+ "gravidade3d": 22,
+ "camera3d": {
+  "seguir": "Jogador",
+  "distancia": 9,
+  "altura": 6
+ },
+ "luz": {
+  "intensidade": 0.9,
+  "ambiente": 0.55,
+  "sombras": true
+ },
+ "controles": {
+  "joystick": true,
+  "botoes": [
+   "A"
+  ]
+ },
+ "objetos": [
+  {
+   "id": "chao",
+   "nome": "Chao",
+   "x": 0,
+   "y": 0,
+   "z": -0.25,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cubo",
+     "cor": "#2b2b33",
+     "largura": 30,
+     "profundidade": 30,
+     "altura": 0.5
+    },
+    {
+     "tipo": "colisor"
+    }
+   ]
+  },
+  {
+   "id": "p1",
+   "nome": "Plataforma",
+   "x": 5,
+   "y": -4,
+   "z": 0.75,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cubo",
+     "cor": "#e8e8e8",
+     "largura": 4,
+     "profundidade": 4,
+     "altura": 1.5
+    },
+    {
+     "tipo": "colisor"
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "nome": "Plataforma2",
+   "x": -6,
+   "y": -7,
+   "z": 1.5,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cubo",
+     "cor": "#bdbdbd",
+     "largura": 4,
+     "profundidade": 4,
+     "altura": 3
+    },
+    {
+     "tipo": "colisor"
+    }
+   ]
+  },
+  {
+   "id": "p3",
+   "nome": "Plataforma3",
+   "x": 0,
+   "y": -12,
+   "z": 2.5,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cubo",
+     "cor": "#8b7cff",
+     "largura": 6,
+     "profundidade": 3,
+     "altura": 1
+    },
+    {
+     "tipo": "colisor"
+    }
+   ]
+  },
+  {
+   "id": "jogador",
+   "nome": "Jogador",
+   "tag": "jogador",
+   "x": 0,
+   "y": 4,
+   "z": 1,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cubo",
+     "cor": "#ffffff",
+     "largura": 0.9,
+     "profundidade": 0.9,
+     "altura": 1.6
+    },
+    {
+     "tipo": "colisor"
+    },
+    {
+     "tipo": "fisica",
+     "corpo": "dinamico",
+     "atrito": 0.6
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/jogador.js",
+     "nome": "jogador"
+    }
+   ]
+  },
+  {
+   "id": "moeda0",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": 5,
+   "y": -4,
+   "z": 2.2,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "moeda1",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": -6,
+   "y": -7,
+   "z": 3.8,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "moeda2",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": 0,
+   "y": -12,
+   "z": 3.8,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "moeda3",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": 3,
+   "y": 0,
+   "z": 0.6,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "moeda4",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": -3,
+   "y": 1,
+   "z": 0.6,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "moeda5",
+   "nome": "Moeda",
+   "tag": "moeda",
+   "x": 8,
+   "y": 4,
+   "z": 0.6,
+   "componentes": [
+    {
+     "tipo": "malha",
+     "forma": "cilindro",
+     "cor": "#ffd84d",
+     "largura": 0.7,
+     "altura": 0.15,
+     "metal": 0.6,
+     "aspereza": 0.3
+    },
+    {
+     "tipo": "colisor",
+     "largura": 0.8,
+     "profundidade": 0.8,
+     "altura": 0.8,
+     "gatilho": true
+    },
+    {
+     "tipo": "script",
+     "arquivo": "scripts/moeda.js",
+     "nome": "moeda"
+    }
+   ]
+  },
+  {
+   "id": "placar",
+   "nome": "Placar",
+   "x": 320,
+   "y": 36,
+   "componentes": [
+    {
+     "tipo": "texto",
+     "texto": "Moedas: 0",
+     "tamanho": 24,
+     "cor": "#FFFFFF",
+     "negrito": true,
+     "fixoNaTela": true,
+     "contorno": "#000000"
+    }
+   ]
+  }
+ ]
+}

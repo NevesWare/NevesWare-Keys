@@ -8,6 +8,7 @@
     params[decodeURIComponent(i < 0 ? p : p.slice(0, i))] = i < 0 ? '' : decodeURIComponent(p.slice(i + 1).replace(/\+/g, ' '));
   });
   document.documentElement.style.setProperty('--topo', (Number(params.topo) || 0) + 'px');
+  document.documentElement.setAttribute('data-tema', params.tema || 'preto');
 
   // ---------- ponte com o Studio (Java) ou simulacao no navegador ----------
   var mem = {};
@@ -42,6 +43,7 @@
     editor: function (nome, arquivo) { if (J) J.editor(nome, arquivo || ''); else location.href = nome + '.html' + location.search.replace(/&arquivo=[^&]*/, '') + (arquivo ? '&arquivo=' + encodeURIComponent(arquivo) : ''); },
     importar: function (pasta) { if (J) J.importarMidia(pasta || 'img'); else U.aviso('Importar midia'); },
     vibrar: function (ms) { if (J) J.vibrar(ms || 10); },
+    copiar: function (t) { if (J && J.copiar) J.copiar(t); else if (navigator.clipboard) navigator.clipboard.writeText(t); },
     sair: function () { if (J) J.sair(); else history.back(); },
     _mem: mem
   };
@@ -63,7 +65,9 @@
     olho: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6z', zoom: 'M10.5 4.5a6 6 0 110 12 6 6 0 010-12zM15 15l5 5M8 10.5h5M10.5 8v5',
     pasta: 'M3 7v11h18V9h-9.5l-2-3H3z', som: 'M4 9.5h4l5-4.5v14l-5-4.5H4zM16 9a4 4 0 010 6', mao: 'M8 13V5a1.5 1.5 0 013 0v6M11 10V4a1.5 1.5 0 013 0v6M14 10V5.5a1.5 1.5 0 013 0V14a7 7 0 01-7 7c-3 0-4-1-6-4l-2.5-4a1.5 1.5 0 012.5-1.6L8 13',
     componente: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', salvar: 'M5 4h11l4 4v12H5zM8 13h9v7H8zM8 4v5h6',
-    tilemap: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', fisica: 'M12 3v10M7 8l5 5 5-5M5 21h14', sprite: 'M4 4h16v16H4zM9 9h.01M15 9h.01M8 15c2 2 6 2 8 0'
+    tilemap: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    colar: 'M6 5h12v16H6zM9 3h6v4H9zM9 12h6M9 16h4', recarregar: 'M19 12a7 7 0 11-2.2-5.1M19 4v5h-5', quebra: 'M4 6h16M4 12h13a3 3 0 010 6h-5M14 16l-2 2 2 2M4 18h4',
+    fonte: 'M4 19L9 5l5 14M6 14h6M15 19l3-8 3 8', selecionar: 'M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4', fisica: 'M12 3v10M7 8l5 5 5-5M5 21h14', sprite: 'M4 4h16v16H4zM9 9h.01M15 9h.01M8 15c2 2 6 2 8 0'
   };
   function icone(nome, cor) {
     var d = P[nome] || P.componente;

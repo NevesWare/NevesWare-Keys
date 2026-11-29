@@ -51,23 +51,73 @@ import java.util.List;
  */
 public class Ui {
 
-    // ---------- Paleta ----------
-    public static final int FUNDO_1 = 0xFF0B0820;
-    public static final int FUNDO_2 = 0xFF151038;
-    public static final int FUNDO_3 = 0xFF0A1A3A;
-    public static final int ROXO = 0xFF8B7CFF;
-    public static final int AZUL = 0xFF4FC3F7;
-    public static final int ROSA = 0xFFFF6FB5;
-    public static final int VERDE = 0xFF5BE3A5;
-    public static final int AMARELO = 0xFFFFC857;
-    public static final int VERMELHO = 0xFFFF5C7A;
-    public static final int TEXTO = 0xFFF3F1FF;
-    public static final int TEXTO_2 = 0xFFA9A3CC;
-    public static final int TEXTO_3 = 0xFF6E6894;
-    public static final int VIDRO = 0x1AFFFFFF;
-    public static final int VIDRO_FORTE = 0x2BFFFFFF;
-    public static final int VIDRO_ESCURO = 0xCC120E2E;
-    public static final int BORDA = 0x26FFFFFF;
+    // ---------- Paleta (muda com o tema: preto, branco ou roxo) ----------
+    public static int FUNDO_1 = 0xFF050505;
+    public static int FUNDO_2 = 0xFF111111;
+    public static int FUNDO_3 = 0xFF0A0A0A;
+    public static int ROXO = 0xFF8B7CFF;
+    public static int AZUL = 0xFF4FC3F7;
+    public static int ROSA = 0xFFFF6FB5;
+    public static int VERDE = 0xFF5BE3A5;
+    public static int AMARELO = 0xFFFFC857;
+    public static int VERMELHO = 0xFFFF5C7A;
+    public static int TEXTO = 0xFFF5F5F5;
+    public static int TEXTO_2 = 0xFFA8A8A8;
+    public static int TEXTO_3 = 0xFF6A6A6A;
+    public static int VIDRO = 0x14FFFFFF;
+    public static int VIDRO_FORTE = 0x26FFFFFF;
+    public static int VIDRO_ESCURO = 0xD9101010;
+    public static int BORDA = 0x24FFFFFF;
+    /** Cor principal dos botoes (gradiente DESTAQUE -> DESTAQUE_2) e do texto em cima deles. */
+    public static int DESTAQUE = 0xFFFFFFFF;
+    public static int DESTAQUE_2 = 0xFFD9D9D9;
+    public static int TEXTO_BOTAO = 0xFF000000;
+    public static int FOLHA_1 = 0xF51A1A1A, FOLHA_2 = 0xF70E0E0E;
+    public static int[] MANCHAS = {0x30FFFFFF, 0x1EFFFFFF, 0x18FFFFFF};
+    public static boolean CLARO = false;
+    public static String TEMA = "preto";
+    public static boolean EFEITOS = true;
+
+    /** Le o tema escolhido em Ajustes e ajusta a paleta. Chamado em cada tela. */
+    public static void aplicarTema(Context c) {
+        android.content.SharedPreferences p = c.getSharedPreferences("studio", Context.MODE_PRIVATE);
+        String t = p.getString("tema", "preto");
+        EFEITOS = p.getBoolean("efeitos", true);
+        TEMA = t;
+        if (t.equals("branco")) {
+            CLARO = true;
+            FUNDO_1 = 0xFFF4F4F4; FUNDO_2 = 0xFFFFFFFF; FUNDO_3 = 0xFFE9E9E9;
+            TEXTO = 0xFF111111; TEXTO_2 = 0xFF5C5C5C; TEXTO_3 = 0xFF9A9A9A;
+            VIDRO = 0x0D000000; VIDRO_FORTE = 0x1A000000; VIDRO_ESCURO = 0xE6FFFFFF; BORDA = 0x1F000000;
+            DESTAQUE = 0xFF111111; DESTAQUE_2 = 0xFF3A3A3A; TEXTO_BOTAO = 0xFFFFFFFF;
+            FOLHA_1 = 0xF7FFFFFF; FOLHA_2 = 0xF7F2F2F2;
+            MANCHAS = new int[]{0x14000000, 0x0C000000, 0x0A000000};
+            ROXO = 0xFF6C5CE7; AZUL = 0xFF1E88E5; VERDE = 0xFF0FA36B; AMARELO = 0xFFD99100; ROSA = 0xFFD63384; VERMELHO = 0xFFE0314B;
+        } else if (t.equals("roxo")) {
+            CLARO = false;
+            FUNDO_1 = 0xFF0B0820; FUNDO_2 = 0xFF151038; FUNDO_3 = 0xFF0A1A3A;
+            TEXTO = 0xFFF3F1FF; TEXTO_2 = 0xFFA9A3CC; TEXTO_3 = 0xFF6E6894;
+            VIDRO = 0x1AFFFFFF; VIDRO_FORTE = 0x2BFFFFFF; VIDRO_ESCURO = 0xCC120E2E; BORDA = 0x26FFFFFF;
+            DESTAQUE = 0xFF8B7CFF; DESTAQUE_2 = 0xFF5C7CFF; TEXTO_BOTAO = 0xFFFFFFFF;
+            FOLHA_1 = 0xF01E1846; FOLHA_2 = 0xF2110D2A;
+            MANCHAS = new int[]{0x667C5CFF, 0x553A8DFF, 0x44C04BFF};
+            ROXO = 0xFF8B7CFF; AZUL = 0xFF4FC3F7; VERDE = 0xFF5BE3A5; AMARELO = 0xFFFFC857; ROSA = 0xFFFF6FB5; VERMELHO = 0xFFFF5C7A;
+        } else {
+            TEMA = "preto";
+            CLARO = false;
+            FUNDO_1 = 0xFF050505; FUNDO_2 = 0xFF141414; FUNDO_3 = 0xFF0A0A0A;
+            TEXTO = 0xFFF5F5F5; TEXTO_2 = 0xFFA8A8A8; TEXTO_3 = 0xFF6A6A6A;
+            VIDRO = 0x14FFFFFF; VIDRO_FORTE = 0x26FFFFFF; VIDRO_ESCURO = 0xD9121212; BORDA = 0x24FFFFFF;
+            DESTAQUE = 0xFFFFFFFF; DESTAQUE_2 = 0xFFD6D6D6; TEXTO_BOTAO = 0xFF000000;
+            FOLHA_1 = 0xF51C1C1C; FOLHA_2 = 0xF70E0E0E;
+            MANCHAS = new int[]{0x2EFFFFFF, 0x1CFFFFFF, 0x16FFFFFF};
+            ROXO = 0xFFB9B2FF; AZUL = 0xFF7FD3FF; VERDE = 0xFF7DEBB8; AMARELO = 0xFFFFD27A; ROSA = 0xFFFF8CC6; VERMELHO = 0xFFFF6B85;
+        }
+    }
+
+    public static android.content.SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("studio", Context.MODE_PRIVATE);
+    }
 
     public static Typeface FONTE = Typeface.create("sans-serif", Typeface.NORMAL);
     public static Typeface FONTE_MEDIA = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -88,15 +138,19 @@ public class Ui {
 
     /** Prepara a janela (barras transparentes) e devolve a raiz com o fundo animado. */
     public static FrameLayout janela(Activity a) {
+        aplicarTema(a);
         Window w = a.getWindow();
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (CLARO && Build.VERSION.SDK_INT >= 23) f |= 0x00002000; // barra de status com icones escuros
+        if (CLARO && Build.VERSION.SDK_INT >= 26) f |= 0x00000010; // barra de navegacao clara
+        w.getDecorView().setSystemUiVisibility(f);
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(FUNDO_1);
         FrameLayout raiz = new FrameLayout(a);
         raiz.setBackgroundColor(FUNDO_1);
-        Fundo f = new Fundo(a);
-        raiz.addView(f, new FrameLayout.LayoutParams(-1, -1));
-        desfocar(f, 60);
+        Fundo fundo = new Fundo(a);
+        raiz.addView(fundo, new FrameLayout.LayoutParams(-1, -1));
+        if (EFEITOS) desfocar(fundo, 60);
         return raiz;
     }
 
@@ -147,11 +201,11 @@ public class Ui {
             p.setShader(new LinearGradient(0, 0, w * 0.3f, h, new int[]{FUNDO_2, FUNDO_1, FUNDO_3}, null, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, h, p);
             float t = (System.currentTimeMillis() - t0) / 9000f;
-            mancha(c, w * (0.15f + 0.08f * (float) Math.sin(t)), h * (0.12f + 0.05f * (float) Math.cos(t * 0.7)), w * 0.75f, 0x667C5CFF);
-            mancha(c, w * (0.95f + 0.06f * (float) Math.cos(t * 0.8)), h * (0.45f + 0.06f * (float) Math.sin(t * 0.6)), w * 0.7f, 0x553A8DFF);
-            mancha(c, w * (0.30f + 0.07f * (float) Math.sin(t * 0.5)), h * (0.92f + 0.03f * (float) Math.cos(t)), w * 0.8f, 0x44C04BFF);
+            mancha(c, w * (0.15f + 0.08f * (float) Math.sin(t)), h * (0.12f + 0.05f * (float) Math.cos(t * 0.7)), w * 0.75f, MANCHAS[0]);
+            mancha(c, w * (0.95f + 0.06f * (float) Math.cos(t * 0.8)), h * (0.45f + 0.06f * (float) Math.sin(t * 0.6)), w * 0.7f, MANCHAS[1]);
+            mancha(c, w * (0.30f + 0.07f * (float) Math.sin(t * 0.5)), h * (0.92f + 0.03f * (float) Math.cos(t)), w * 0.8f, MANCHAS[2]);
             p.setShader(null);
-            if (animar) postInvalidateDelayed(80);
+            if (animar && EFEITOS) postInvalidateDelayed(110);
         }
 
         void mancha(Canvas c, float x, float y, float r, int cor) {
@@ -180,7 +234,7 @@ public class Ui {
         GradientDrawable mascara = new GradientDrawable();
         mascara.setColor(0xFFFFFFFF);
         mascara.setCornerRadius(dp(c, raioDp));
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), base, mascara);
+        return new RippleDrawable(ColorStateList.valueOf(alfa(TEXTO, 0x26)), base, mascara);
     }
 
     public static GradientDrawable gradiente(Context c, int raioDp, int a, int b) {
@@ -231,11 +285,11 @@ public class Ui {
     // ---------- Botoes ----------
 
     public static TextView botao(Context c, String s, View.OnClickListener ok) {
-        TextView b = texto(c, s, 15, 0xFFFFFFFF);
+        TextView b = texto(c, s, 15, TEXTO_BOTAO);
         b.setTypeface(FONTE_MEDIA);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(c, 22), dp(c, 13), dp(c, 22), dp(c, 13));
-        b.setBackground(toque(c, gradiente(c, 24, ROXO, 0xFF5C7CFF), 24));
+        b.setBackground(toque(c, gradiente(c, 24, DESTAQUE, DESTAQUE_2), 24));
         b.setElevation(dp(c, 4));
         b.setOnClickListener(ok);
         pressionar(b);
@@ -270,10 +324,10 @@ public class Ui {
     /** Botao flutuante principal (gradiente). */
     public static ImageView fab(Context c, String nome, View.OnClickListener ok) {
         ImageView v = new ImageView(c);
-        v.setImageDrawable(new Icone(nome, 0xFFFFFFFF));
+        v.setImageDrawable(new Icone(nome, TEXTO_BOTAO));
         int p = dp(c, 16);
         v.setPadding(p, p, p, p);
-        v.setBackground(toque(c, gradiente(c, 30, ROXO, 0xFF4F8BFF), 30));
+        v.setBackground(toque(c, gradiente(c, 30, DESTAQUE, DESTAQUE_2), 30));
         v.setElevation(dp(c, 10));
         v.setOnClickListener(ok);
         pressionar(v);
@@ -359,7 +413,7 @@ public class Ui {
             dialogo = new Dialog(c, android.R.style.Theme_Material_NoActionBar_Fullscreen);
             dialogo.requestWindowFeature(Window.FEATURE_NO_TITLE);
             FrameLayout fora = new FrameLayout(c);
-            fora.setBackgroundColor(0x66000000);
+            fora.setBackgroundColor(CLARO ? 0x33000000 : 0x66000000);
             fora.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { fechar(); }
             });
@@ -369,7 +423,7 @@ public class Ui {
             caixa.setClickable(true);
             caixa.setPadding(dp(c, 8), dp(c, 10), dp(c, 8), dp(c, 18));
             View pega = new View(c);
-            pega.setBackground(gradiente(c, 3, 0x55FFFFFF, 0x55FFFFFF));
+            pega.setBackground(gradiente(c, 3, alfa(TEXTO, 0x55), alfa(TEXTO, 0x55)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 38), dp(c, 4));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             lp.bottomMargin = dp(c, 10);
@@ -434,7 +488,7 @@ public class Ui {
 
         public Folha separador() {
             View v = new View(c);
-            v.setBackgroundColor(0x14FFFFFF);
+            v.setBackgroundColor(alfa(TEXTO, 0x14));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(c, 1)));
             lp.setMargins(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6));
             corpo.addView(v, lp);
@@ -463,7 +517,7 @@ public class Ui {
     }
 
     static Drawable vidroFolha(Context c) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xF01E1846, 0xF2110D2A});
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{FOLHA_1, FOLHA_2});
         g.setCornerRadius(dp(c, 26));
         g.setStroke(Math.max(1, dp(c, 1)), BORDA);
         return g;
@@ -480,7 +534,7 @@ public class Ui {
         e.setTextSize(15);
         e.setSingleLine(true);
         e.setTypeface(FONTE);
-        e.setBackground(vidro(c, 14, 0x14FFFFFF, BORDA));
+        e.setBackground(vidro(c, 14, VIDRO, BORDA));
         e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
         if (valor != null) e.setSelection(e.getText().length());
         return e;
@@ -540,8 +594,10 @@ public class Ui {
         TextView b = botao(c, sim, new View.OnClickListener() {
             public void onClick(View v) { f.fechar(); ok.run(); }
         });
-        if (sim.toLowerCase().startsWith("apagar") || sim.toLowerCase().startsWith("substituir"))
+        if (sim.toLowerCase().startsWith("apagar") || sim.toLowerCase().startsWith("substituir")) {
             b.setBackground(toque(c, gradiente(c, 24, VERMELHO, 0xFFD94B8C), 24));
+            b.setTextColor(0xFFFFFFFF);
+        }
         bts.addView(b);
         l.addView(bts);
         f.view(l);
@@ -683,6 +739,18 @@ public class Ui {
             else if (n.equals("info")) { c.drawCircle(12, 12, 9, p); linha(c, 12, 11, 12, 17); cheio(true); c.drawCircle(12, 7.5f, 1.2f, p); }
             else if (n.equals("fonte")) { linha(c, 4, 19, 9, 5); linha(c, 9, 5, 14, 19); linha(c, 6, 14, 12, 14); linha(c, 15, 19, 18, 11); linha(c, 18, 11, 21, 19); }
             else if (n.equals("quebra")) { linha(c, 4, 6, 20, 6); path.moveTo(4, 12); path.lineTo(17, 12); path.cubicTo(21, 12, 21, 18, 17, 18); path.lineTo(12, 18); c.drawPath(path, p); linha(c, 14, 16, 12, 18); linha(c, 14, 20, 12, 18); linha(c, 4, 18, 8, 18); }
+            else if (n.equals("olho")) { path.moveTo(2, 12); path.quadTo(12, 2, 22, 12); path.quadTo(12, 22, 2, 12); path.close(); c.drawPath(path, p); c.drawCircle(12, 12, 3, p); }
+            else if (n.equals("discord")) { path.moveTo(5, 6); path.quadTo(12, 3, 19, 6); path.lineTo(21, 16); path.quadTo(17, 19.5f, 15, 18); path.lineTo(14, 16.5f); path.lineTo(10, 16.5f); path.lineTo(9, 18); path.quadTo(7, 19.5f, 3, 16); path.close(); c.drawPath(path, p); cheio(true); c.drawCircle(9, 11.5f, 1.5f, p); c.drawCircle(15, 11.5f, 1.5f, p); }
+            else if (n.equals("site")) { c.drawCircle(12, 12, 9, p); c.drawOval(new RectF(8, 3, 16, 21), p); linha(c, 3, 12, 21, 12); }
+            else if (n.equals("usuario")) { c.drawCircle(12, 8, 4, p); path.moveTo(4, 21); path.quadTo(4, 13.5f, 12, 13.5f); path.quadTo(20, 13.5f, 20, 21); c.drawPath(path, p); }
+            else if (n.equals("casa")) { path.moveTo(3, 11); path.lineTo(12, 3.5f); path.lineTo(21, 11); c.drawPath(path, p); path.reset(); path.moveTo(5.5f, 9.5f); path.lineTo(5.5f, 20); path.lineTo(18.5f, 20); path.lineTo(18.5f, 9.5f); c.drawPath(path, p); }
+            else if (n.equals("sair")) { path.moveTo(10, 4); path.lineTo(4, 4); path.lineTo(4, 20); path.lineTo(10, 20); c.drawPath(path, p); linha(c, 9, 12, 20, 12); linha(c, 16, 8, 20, 12); linha(c, 16, 16, 20, 12); }
+            else if (n.equals("cubo") || n.equals("jogo3d")) { path.moveTo(12, 2.5f); path.lineTo(20.5f, 7); path.lineTo(20.5f, 17); path.lineTo(12, 21.5f); path.lineTo(3.5f, 17); path.lineTo(3.5f, 7); path.close(); c.drawPath(path, p); path.reset(); path.moveTo(3.5f, 7); path.lineTo(12, 11.5f); path.lineTo(20.5f, 7); c.drawPath(path, p); linha(c, 12, 11.5f, 12, 21.5f); }
+            else if (n.equals("colar")) { ret(c, 5, 5, 19, 21, 2.5f); ret(c, 9, 3, 15, 7, 1.5f); linha(c, 9, 12, 15, 12); linha(c, 9, 16, 13, 16); }
+            else if (n.equals("estrela")) { path.moveTo(12, 3); path.lineTo(14.6f, 9); path.lineTo(21, 9.5f); path.lineTo(16, 13.6f); path.lineTo(17.6f, 20); path.lineTo(12, 16.6f); path.lineTo(6.4f, 20); path.lineTo(8, 13.6f); path.lineTo(3, 9.5f); path.lineTo(9.4f, 9); path.close(); c.drawPath(path, p); }
+            else if (n.equals("ordenar")) { linha(c, 4, 7, 20, 7); linha(c, 4, 12, 15, 12); linha(c, 4, 17, 10, 17); }
+            else if (n.equals("web")) { ret(c, 3, 4, 21, 20, 3); linha(c, 3, 8.5f, 21, 8.5f); cheio(true); c.drawCircle(6, 6.3f, 0.9f, p); c.drawCircle(8.8f, 6.3f, 0.9f, p); }
+            else if (n.equals("selecionar")) { p.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.5f, 2.5f}, 0)); ret(c, 4, 4, 20, 20, 2); p.setPathEffect(null); }
             else { c.drawCircle(12, 12, 7, p); }
             cheio(false);
         }
@@ -692,6 +760,43 @@ public class Ui {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         @Override public int getIntrinsicWidth() { return 48; }
         @Override public int getIntrinsicHeight() { return 48; }
+    }
+
+    // ---------- area de transferencia ----------
+
+    public static void copiar(Context c, String t) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("FlowLabs", t));
+        } catch (Throwable e) { }
+    }
+
+    public static String colar(Context c) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            android.content.ClipData d = cm.getPrimaryClip();
+            if (d == null || d.getItemCount() == 0) return null;
+            CharSequence t = d.getItemAt(0).coerceToText(c);
+            return t == null ? null : t.toString();
+        } catch (Throwable e) { return null; }
+    }
+
+    /** Botao pequeno com icone e texto (barra de acoes do editor). */
+    public static TextView acao(Context c, String icone, String texto, View.OnClickListener ok) {
+        TextView t = texto(c, texto, 13, TEXTO);
+        t.setTypeface(FONTE_MEDIA);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        Icone ic = new Icone(icone, TEXTO);
+        ic.setBounds(0, 0, dp(c, 17), dp(c, 17));
+        t.setCompoundDrawables(ic, null, null, null);
+        t.setCompoundDrawablePadding(dp(c, 7));
+        t.setPadding(dp(c, 12), dp(c, 9), dp(c, 14), dp(c, 9));
+        t.setBackground(toque(c, vidro(c, 16), 16));
+        t.setOnClickListener(ok);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(c, 8);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     /** Lista simples de Strings para montar menus. */

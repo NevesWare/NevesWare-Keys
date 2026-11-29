@@ -69,7 +69,7 @@ public class ConfigActivity extends Activity {
         icone = new ImageView(this);
         icone.setScaleType(ImageView.ScaleType.CENTER_CROP);
         icone.setClipToOutline(true);
-        icone.setBackground(Ui.vidro(this, 18, 0x22FFFFFF, Ui.BORDA));
+        icone.setBackground(Ui.vidro(this, 18, Ui.VIDRO_FORTE, Ui.BORDA));
         li.addView(icone, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
         Ui.espaco(li, 16);
         LinearLayout ti = new LinearLayout(this);

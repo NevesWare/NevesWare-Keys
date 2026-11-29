@@ -132,6 +132,25 @@ Componentes: `sprite {imagem, cor, largura, altura, forma, raio, inverterX}`,
 `som {arquivo, tocarAoIniciar, loop, volume}`, `texto {texto, tamanho, cor, fixoNaTela}`,
 `particulas {taxa, vida, velocidade, espalhamento, direcao, cor, tamanho, gravidade}`,
 `tilemap {imagem, tamanho, largura, altura, dados:[...], solido, solidos:[ids], cores:[...]}`,
-`malha {forma: cubo|esfera|plano, cor}` (3D, fase 4, precisa de js/lib/three.min.js).
+`malha {forma: cubo|esfera|cilindro|plano, cor, largura, profundidade, altura, imagem}` (3D).
 
 Cena: `{nome, fundo, resolucao:{largura,altura}, gravidade:[x,y], camera:{x,y,zoom,seguir,limites}, controles:{joystick, botoes:["A","B"]}, pixelado, dimensao: "2d"|"3d", objetos:[...]}`.
+
+## Jogos 3D
+
+- `flow.json` com `"dimensao": "3d"` e a cena com `"dimensao": "3d"`. O `index.html` carrega `js/lib/three.min.js` (já vem no modelo Jogo 3D, funciona offline) **antes** de `js/flow.js`.
+- Coordenadas em **metros**: `x` = direita, `y` = frente (o "chão" no editor de cena), `z` = altura.
+- Objeto: `x, y, z, vx, vy, vz, rotacao (graus, em volta do eixo vertical), escalaX/Y/Z, noChao`.
+- Componentes: `malha` (aparência) + `colisor` (usa o tamanho da malha; `gatilho: true` para atravessar) + `fisica` (`corpo: dinamico` cai com a gravidade e colide com caixas).
+- Cena: `camera3d {seguir, distancia, altura}`, `luz {intensidade, ambiente, sombras}`, `gravidade3d` (m/s²), `neblina` (distância), `fundo`.
+- Textos com `fixoNaTela: true` viram HUD por cima do 3D (coordenadas da `resolucao`).
+
+```js
+Flow.script('jogador', {
+  atualizar: function (obj, jogo, dt) {
+    obj.vx = Flow.entrada.eixoX * 6;
+    obj.vy = Flow.entrada.eixoY * 6;
+    if (obj.noChao && Flow.entrada.pressionou('A')) obj.vz = 9;
+  }
+});
+```

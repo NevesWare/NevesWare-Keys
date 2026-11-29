@@ -196,6 +196,7 @@
   }
   function definirModo(m) {
     modo = m;
+    if (m === 'codigo') Array.prototype.forEach.call(document.querySelectorAll('.gaveta.aberta'), function (g) { g.classList.remove('aberta'); });
     try { localStorage.setItem('designer.modo', m); } catch (e) { }
     document.body.className = 'm-' + m + (D === ANDROID ? ' d-android' : '');
     topo();

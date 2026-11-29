@@ -69,9 +69,41 @@ public class EditorActivity extends Activity {
         }));
         col.addView(topo);
 
+        // barra de acoes (para trocar codigo com a IA: copiar tudo / substituir tudo)
+        LinearLayout acoes = new LinearLayout(this);
+        acoes.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 8));
+        acoes.addView(Ui.acao(this, "copiar", "Copiar tudo", new View.OnClickListener() {
+            public void onClick(View v) { copiarTudo(); }
+        }));
+        acoes.addView(Ui.acao(this, "colar", "Colar", new View.OnClickListener() {
+            public void onClick(View v) { colar(); }
+        }));
+        acoes.addView(Ui.acao(this, "recarregar", "Substituir tudo", new View.OnClickListener() {
+            public void onClick(View v) { substituirTudo(); }
+        }));
+        acoes.addView(Ui.acao(this, "lixeira", "Apagar tudo", new View.OnClickListener() {
+            public void onClick(View v) { apagarTudo(); }
+        }));
+        acoes.addView(Ui.acao(this, "selecionar", "Selecionar tudo", new View.OnClickListener() {
+            public void onClick(View v) { ed.requestFocus(); ed.selectAll(); }
+        }));
+        acoes.addView(Ui.acao(this, "buscar", "Buscar", new View.OnClickListener() {
+            public void onClick(View v) { buscar(); }
+        }));
+        acoes.addView(Ui.acao(this, "editar", "Substituir texto", new View.OnClickListener() {
+            public void onClick(View v) { substituir(); }
+        }));
+        acoes.addView(Ui.acao(this, "fonte", "A-", new View.OnClickListener() {
+            public void onClick(View v) { mudarFonte(-1); }
+        }));
+        acoes.addView(Ui.acao(this, "fonte", "A+", new View.OnClickListener() {
+            public void onClick(View v) { mudarFonte(1); }
+        }));
+        col.addView(Ui.rolagemH(this, acoes));
+
         // area de codigo em painel de vidro
         FrameLayout area = new FrameLayout(this);
-        area.setBackground(Ui.vidro(this, 20, 0x14000000, Ui.BORDA));
+        area.setBackground(Ui.vidro(this, 20, 0xF20D0D12, Ui.BORDA)); // codigo sempre em fundo escuro
         LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-1, 0, 1);
         la.setMargins(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 8));
         ed = new CodigoEditText(this);
@@ -89,7 +121,7 @@ public class EditorActivity extends Activity {
             t.setGravity(Gravity.CENTER);
             t.setMinWidth(Ui.dp(this, 40));
             t.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
-            t.setBackground(Ui.toque(this, Ui.vidro(this, 12, 0x12FFFFFF, 0), 12));
+            t.setBackground(Ui.toque(this, Ui.vidro(this, 12, Ui.VIDRO, 0), 12));
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     if (s.equals("⇥")) ed.inserir("  ");
@@ -117,7 +149,7 @@ public class EditorActivity extends Activity {
                 h.removeCallbacks(realcar);
                 h.postDelayed(realcar, 350);
                 h.removeCallbacks(autoSalvar);
-                h.postDelayed(autoSalvar, 1200);
+                if (Ui.prefs(EditorActivity.this).getBoolean("autosalvar", true)) h.postDelayed(autoSalvar, 1200);
             }
         };
         final int linha = getIntent().getIntExtra("linha", 0);
@@ -182,6 +214,7 @@ public class EditorActivity extends Activity {
     boolean salvar(boolean avisar) {
         String s = ed.getText().toString();
         if (s.equals(salvo)) { if (avisar) Ui.aviso(this, "Ja esta salvo"); return true; }
+        sujo = true;
         try {
             Arq.escreverTexto(arquivo, s);
             salvo = s;
@@ -269,6 +302,39 @@ public class EditorActivity extends Activity {
                 ed.requestFocus();
                 ed.setSelection(i, i + s.length());
             }
+        });
+    }
+
+    void copiarTudo() {
+        Ui.copiar(this, ed.getText().toString());
+        Ui.aviso(this, "Codigo copiado (" + ed.getLineCount() + " linhas). Cole no Claude.");
+    }
+
+    void colar() {
+        String t = Ui.colar(this);
+        if (t == null || t.length() == 0) { Ui.aviso(this, "A area de transferencia esta vazia"); return; }
+        ed.requestFocus();
+        ed.inserir(t);
+    }
+
+    /** Troca o arquivo inteiro pelo que esta copiado (ex.: o codigo que o Claude mandou). */
+    void substituirTudo() {
+        final String t = Ui.colar(this);
+        if (t == null || t.length() == 0) { Ui.aviso(this, "Copie o codigo novo primeiro (ex.: do Claude)"); return; }
+        int n = t.split("\n", -1).length;
+        Ui.confirmar(this, "Substituir o arquivo inteiro?", "O conteudo de " + arquivo.getName() + " sera trocado pelo que esta copiado (" + n + " linhas). Da para desfazer.", "Substituir", new Runnable() {
+            public void run() {
+                ed.getText().replace(0, ed.getText().length(), t);
+                ed.setSelection(0);
+                salvar(false);
+                Ui.aviso(EditorActivity.this, "Arquivo substituido e salvo");
+            }
+        });
+    }
+
+    void apagarTudo() {
+        Ui.confirmar(this, "Apagar todo o codigo?", "O arquivo fica vazio. Da para desfazer.", "Apagar", new Runnable() {
+            public void run() { ed.getText().clear(); }
         });
     }
 

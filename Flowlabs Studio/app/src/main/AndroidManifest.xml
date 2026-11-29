@@ -23,16 +23,32 @@
         android:resizeableActivity="false">
 
         <!-- Nomes completos: o pacote do app gerado muda, as classes nao -->
+        <!-- Abertura: nos apps gerados pula direto para o PlayerActivity -->
         <activity
-            android:name="com.flowlabs.studio.MainActivity"
+            android:name="com.flowlabs.studio.SplashActivity"
             android:label="@string/app_name"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:launchMode="singleTask">
+            android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <activity android:name="com.flowlabs.studio.MainActivity"
+            android:label="@string/app_name"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTask"/>
+        <activity android:name="com.flowlabs.studio.LoginActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.flowlabs.studio.AjustesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name="com.flowlabs.studio.ComunidadeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name="com.flowlabs.studio.NovoProjetoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"/>
 
         <activity android:name="com.flowlabs.studio.ProjectActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"/>

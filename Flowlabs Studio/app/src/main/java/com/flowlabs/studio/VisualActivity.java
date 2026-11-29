@@ -49,6 +49,7 @@ public class VisualActivity extends Activity {
             }
         });
         web.setBackgroundColor(Ui.FUNDO_1);
+        web.getSettings().setTextZoom(100);
         raiz.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(raiz);
         abrir(editor, getIntent().getStringExtra("arquivo"));
@@ -58,7 +59,7 @@ public class VisualActivity extends Activity {
         editor = ed;
         float d = getResources().getDisplayMetrics().density;
         int topo = (int) (Ui.alturaStatus(this) / d);
-        String url = "file:///android_asset/editor/" + ed + ".html?topo=" + topo
+        String url = "file:///android_asset/editor/" + ed + ".html?topo=" + topo + "&tema=" + Ui.TEMA
                 + "&proj=" + Uri.encode(pasta.getAbsolutePath())
                 + (arquivo != null ? "&arquivo=" + Uri.encode(arquivo) : "");
         web.loadUrl(url);
@@ -213,6 +214,28 @@ public class VisualActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void copiar(final String t) {
+            h.post(new Runnable() {
+                public void run() { Ui.copiar(VisualActivity.this, t); }
+            });
+        }
+
+        /** Le a area de transferencia (na thread da tela, como o Android exige). */
+        @JavascriptInterface
+        public String colar() {
+            final String[] r = new String[1];
+            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            h.post(new Runnable() {
+                public void run() { r[0] = Ui.colar(VisualActivity.this); l.countDown(); }
+            });
+            try { l.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (Throwable t) { }
+            return r[0];
+        }
+
+        @JavascriptInterface
+        public String tema() { return Ui.TEMA; }
 
         @JavascriptInterface
         public void vibrar(int ms) {

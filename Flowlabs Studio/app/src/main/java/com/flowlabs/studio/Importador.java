@@ -52,6 +52,7 @@ public class Importador {
         if (arquivos == 0) { Arq.apagar(tmp); throw new Exception("O zip esta vazio."); }
         File raiz = acharRaiz(tmp);
         if (raiz == null && !exigirFlow) raiz = acharRaizAndroid(tmp);
+        if (raiz == null && !exigirFlow) raiz = acharRaizQualquer(tmp);
         if (raiz == null) {
             Arq.apagar(tmp);
             throw new Exception(exigirFlow ? "Este zip nao tem flow.json na raiz (nem dentro de uma unica pasta). Nada foi alterado."
@@ -72,6 +73,26 @@ public class Importador {
         }
         if (pastas == 1 && new File(unica, "flow.json").isFile()) return unica;
         return null;
+    }
+
+    /** Qualquer zip: se tiver uma unica pasta dentro, usa ela; senao a raiz do zip. */
+    static File acharRaizQualquer(File tmp) {
+        File[] fs = tmp.listFiles();
+        File unica = null;
+        int n = 0;
+        if (fs != null) for (File f : fs) {
+            if (f.getName().equals("__MACOSX")) continue;
+            n++;
+            if (f.isDirectory()) unica = f;
+        }
+        return n == 1 && unica != null ? unica : tmp;
+    }
+
+    /** Tipo do conteudo extraido: "flow", "android" ou "pasta". */
+    public static String tipo(File extraido) {
+        if (new File(extraido, "flow.json").isFile()) return "flow";
+        if (Projeto.acharManifesto(extraido) != null || pareceAndroid(extraido)) return "android";
+        return "pasta";
     }
 
     static boolean pareceAndroid(File d) {

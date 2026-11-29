@@ -15,13 +15,13 @@
     #tela section.flow-tela { display: flex !important; min-height: 100%; animation: none; }
     #tela [data-k] { cursor: pointer; }
     #sel { position: absolute; pointer-events: none; border: 2px solid var(--roxo); border-radius: 6px; z-index: 5; transition: all .12s; display: none; }
-    #sel b { position: absolute; left: -2px; top: -22px; background: var(--roxo); color: #fff; font: 500 11px sans-serif; padding: 3px 8px; border-radius: 8px 8px 8px 0; white-space: nowrap; }
+    #sel b { position: absolute; left: -2px; top: -22px; background: var(--roxo); color: var(--texto-botao, #fff); font: 500 11px sans-serif; padding: 3px 8px; border-radius: 8px 8px 8px 0; white-space: nowrap; }
     #alvo { position: absolute; pointer-events: none; z-index: 6; display: none; background: var(--azul); border-radius: 3px; box-shadow: 0 0 12px var(--azul); }
     #alvoCaixa { position: absolute; pointer-events: none; z-index: 5; display: none; border: 2px dashed var(--azul); border-radius: 8px; background: rgba(79,195,247,.08); }
     #fantasma { position: fixed; z-index: 80; pointer-events: none; padding: 10px 14px; border-radius: 16px; display: none; transform: translate(-50%, -130%); gap: 8px; align-items: center; }
     #fantasma svg { width: 18px; height: 18px; }
     #codigoArea { position: absolute; left: 8px; right: 8px; bottom: 60px; top: calc(var(--topo) + 60px); display: none; flex-direction: column; }
-    #codigoArea .ec { flex: 1; }
+    #codigoArea .ecw { flex: 1; min-height: 0; }
     #simbolos { position: absolute; left: 8px; right: 8px; bottom: 8px; display: none; }
     #erroXml { display: none; margin-bottom: 6px; padding: 8px 12px; border-radius: 14px; background: rgba(255,92,122,.18); border: 1px solid rgba(255,92,122,.5); color: #ffd0d8; font-size: 12px; }
     #maisFlutuante { position: absolute; right: 14px; top: calc(var(--topo) + 70px); z-index: 21; display: none; }

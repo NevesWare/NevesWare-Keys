@@ -45,7 +45,8 @@ public class PreviewActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        p = Projeto.abrir(new File(getIntent().getStringExtra("pasta")));
+        Ui.aplicarTema(this);
+        p = Projeto.abrirQualquer(new File(getIntent().getStringExtra("pasta")));
         if (p == null) { finish(); return; }
         cena = getIntent().getStringExtra("cena");
         FlowWeb.aplicarConfig(this, p);
@@ -212,7 +213,7 @@ public class PreviewActivity extends Activity {
             });
         }
         View sep = new View(this);
-        sep.setBackgroundColor(0x10FFFFFF);
+        sep.setBackgroundColor(Ui.alfa(Ui.TEXTO, 0x14));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(l);

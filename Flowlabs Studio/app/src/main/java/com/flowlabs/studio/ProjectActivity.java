@@ -75,7 +75,8 @@ public class ProjectActivity extends Activity {
             ImageView play = Ui.icone(this, "play", 42, new View.OnClickListener() {
                 public void onClick(View v) { preview(null); }
             });
-            play.setBackground(Ui.toque(this, Ui.gradiente(this, 21, Ui.ROXO, 0xFF4F8BFF), 21));
+            play.setBackground(Ui.toque(this, Ui.gradiente(this, 21, Ui.DESTAQUE, Ui.DESTAQUE_2), 21));
+            play.setImageDrawable(new Ui.Icone("play", Ui.TEXTO_BOTAO));
             topo.addView(play);
             Ui.espaco(topo, 8);
         }
@@ -257,7 +258,7 @@ public class ProjectActivity extends Activity {
             if (x.getName().equals("build") && x.isDirectory() && !p.flow) continue; // saida de compilacao do AIDE
             if (i > 0) {
                 View sep = new View(this);
-                sep.setBackgroundColor(0x0FFFFFFF);
+                sep.setBackgroundColor(Ui.alfa(Ui.TEXTO, 0x10));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, 1)));
                 lp.setMargins(Ui.dp(this, 56), 0, Ui.dp(this, 12), 0);
                 grupo.addView(sep, lp);
@@ -621,7 +622,7 @@ public class ProjectActivity extends Activity {
                 .item("exportar", "So exportar", "Salva em /FlowLabs/zips", new Runnable() {
                     public void run() { exportar(ProjectActivity.this, p, false); }
                 })
-                .item("importar", "Importar zip (substitui tudo)", p.flow ? "Volta do Claude: so aceita zip com flow.json" : "Volta do Claude: projeto completo", new Runnable() {
+                .item("importar", "Importar zip (substitui tudo)", p.flow ? "Volta do Claude: aceita qualquer zip" : "Volta do Claude: projeto completo", new Runnable() {
                     public void run() { escolherZip(); }
                 })
                 .mostrar();
@@ -743,8 +744,9 @@ public class ProjectActivity extends Activity {
         if (req == PEDIR_ZIP) {
             try {
                 InputStream in = getContentResolver().openInputStream(u);
-                final File ext = Importador.extrair(this, in, p.flow);
-                Ui.confirmar(this, "Substituir o projeto?", "A pasta inteira de \"" + p.nome + "\" sera trocada pelo conteudo do zip. Backup em /FlowLabs/zips/backup.", "Substituir", new Runnable() {
+                final File ext = Importador.extrair(this, in, false);
+                String aviso = p.flow && !"flow".equals(Importador.tipo(ext)) ? " Atencao: o zip nao tem flow.json, entao o projeto vai virar uma pasta comum (sem Designer/APK)." : "";
+                Ui.confirmar(this, "Substituir o projeto?", "A pasta inteira de \"" + p.nome + "\" sera trocada pelo conteudo do zip. Backup em /FlowLabs/zips/backup." + aviso, "Substituir", new Runnable() {
                     public void run() {
                         try {
                             p = Importador.substituir(ProjectActivity.this, ext, p.pasta);

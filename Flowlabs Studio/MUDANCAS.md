@@ -1,3 +1,56 @@
+# FlowLabs Studio 2.2 — novidades desta versão
+
+## Novo nesta versão
+- **Abertura (splash)**: a logo se desenha sozinha e aparece "© FlowLabs Studio. Todos os direitos reservados".
+- **Login**: usuário **Neves**, senha **Gabrielnv**, com a opção "Manter conectado". "Criar conta" e "Esqueci a senha" estão como **em breve**.
+  - É uma conta local: a senha está no código do app. Isso não é segurança de verdade.
+- **Logo nova**, minimalista, em preto e branco. Também é o ícone do Studio e dos projetos novos.
+- **Temas**: **Preto** (padrão), **Branco** e **Glass roxo**. Eles valem para o app inteiro e também para os editores visuais.
+- **Tela de Configurações**:
+  - tema e efeitos de vidro;
+  - fonte e quebra de linha do editor, e salvamento automático;
+  - pastas e backup da chave de assinatura;
+  - limpar backups, conta (sair), comunidade e sobre.
+- **Comunidade**:
+  - Discord: **em breve**;
+  - Site: tela que redireciona sozinha em 3 s;
+  - Cadastro de contas: **em breve**.
+  - Os links ficam em `ComunidadeActivity.SITE` e `DISCORD`.
+- **Tela inicial nova**, com abas:
+  - **Início**: criar App / Jogo 2D / Jogo 3D / Página web; abrir pasta; importar zip; zips do celular; recentes.
+  - **Projetos**: busca, filtros (Apps, Jogos 2D, Jogos 3D, Android, Pastas) e ordem por recentes ou nome.
+  - **Comunidade**.
+  - **Conta**.
+- **Assistente de novo projeto**:
+  - 5 modelos: App exemplo, App em branco, Jogo 2D, **Jogo 3D** e Página web;
+  - escolhe nome, pacote, orientação e onde salvar (FlowLabs ou **AppProjects do AIDE**).
+- **Menu do projeto** na lista: abrir, preview, renomear, duplicar, exportar ou compartilhar zip, copiar para o AppProjects (AIDE), tirar da lista e apagar (com backup antes).
+- **Importar QUALQUER zip**, inclusive projetos antigos do AIDE Pro e pastas comuns.
+  - O Studio diz o tipo do zip (FlowLabs, Android ou pasta).
+  - Você escolhe entre: atualizar a pasta de mesmo nome, criar um projeto novo (dando o nome) no FlowLabs ou no AppProjects, ou substituir outra pasta.
+  - Sempre faz backup antes de substituir.
+- **Editor de código melhorado**, tanto no editor de arquivos quanto no modo Código do Designer e da Cena:
+  - **Copiar tudo**, **Colar**, **Substituir tudo** (troca o arquivo inteiro pelo que está copiado, ideal para colar o que o Claude mandou), **Apagar tudo** e **Selecionar tudo**;
+  - Formatar (XML/JSON), Buscar, Substituir texto;
+  - Quebrar linha, com os números de linha certos;
+  - Fonte A- e A+.
+- **Jogo 3D de verdade**:
+  - three.js vem dentro do projeto e funciona offline;
+  - sombras, neblina e câmera que segue o jogador;
+  - física 3D simples: gravidade, caixas, pulo e gatilhos;
+  - joystick e botão A, HUD.
+  - O editor de cena mostra o 3D visto de cima (em metros), com campo de **altura z**, objetos prontos 3D e ajustes de câmera, luz e gravidade.
+
+## O que testar no celular (2.2)
+1. Abrir o app: a logo se desenha. Login com Neves / Gabrielnv. Com "Manter conectado" ligado, na próxima vez ele entra direto.
+2. Configurações → trocar entre **Preto**, **Branco** e **Glass roxo**. Abrir o Designer e conferir que o tema acompanha.
+3. **+** → **Jogo 3D** → PLAY: andar, pular e pegar as moedas. Depois abrir **Cena** e mover objetos na vista de cima.
+4. Num arquivo: **Copiar tudo**, mandar para o Claude, copiar a resposta e usar **Substituir tudo**.
+5. **Importar zip** de um projeto antigo do AIDE Pro, salvando no **AppProjects**, e depois abrir no AIDE.
+6. Comunidade → Site (redireciona) e Discord (em breve).
+
+---
+
 # FlowLabs Studio 2.1 — o que mudou e o que testar
 
 Projeto AIDE (Java puro, sem AndroidX, sem lambdas, minSdk 21 / target 29 / compile 29), pacote `com.flowlabs.studio`.

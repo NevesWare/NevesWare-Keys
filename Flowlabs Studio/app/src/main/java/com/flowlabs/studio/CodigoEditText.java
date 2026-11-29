@@ -58,7 +58,7 @@ public class CodigoEditText extends EditText {
         pNum.setTypeface(Typeface.MONOSPACE);
         pNum.setColor(0xFF5E5888);
         pNum.setTextAlign(Paint.Align.RIGHT);
-        pFundo.setColor(0x14FFFFFF);
+        pFundo.setColor(0x10FFFFFF);
         pLinha.setColor(0x10FFFFFF);
         setTextSize(14);
         addTextChangedListener(new TextWatcher() {

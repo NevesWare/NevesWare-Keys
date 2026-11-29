@@ -13,7 +13,7 @@
       ['forma', 'esc', 'Forma', ['retangulo', 'circulo', 'triangulo']], ['raio', 'num', 'Cantos'], ['inverterX', 'bool', 'Virar X'], ['opacidade', 'num', 'Opacidade']] },
     colisor: { nome: 'Colisor', ic: 'tela', cor: 'var(--verde)', padrao: { forma: 'caixa' }, campos: [
       ['forma', 'esc', 'Forma', ['caixa', 'circulo']], ['largura', 'num', 'Largura'], ['altura', 'num', 'Altura'], ['raio', 'num', 'Raio'],
-      ['deslocX', 'num', 'Desloc. X'], ['deslocY', 'num', 'Desloc. Y'], ['gatilho', 'bool', 'Gatilho (atravessa)'], ['plataforma', 'bool', 'Plataforma (so por cima)']] },
+      ['deslocX', 'num', 'Desloc. X'], ['deslocY', 'num', 'Desloc. Y'], ['profundidade', 'num', 'Profundidade (3D)'], ['gatilho', 'bool', 'Gatilho (atravessa)'], ['plataforma', 'bool', 'Plataforma (so por cima)']] },
     fisica: { nome: 'Fisica', ic: 'fisica', cor: 'var(--amarelo)', padrao: { corpo: 'dinamico', massa: 1, gravidade: 1, atrito: 0.2, quique: 0, fixarRotacao: true }, campos: [
       ['corpo', 'esc', 'Corpo', ['dinamico', 'estatico', 'cinematico']], ['massa', 'num', 'Massa'], ['gravidade', 'num', 'Gravidade (x)'], ['atrito', 'num', 'Atrito'],
       ['quique', 'num', 'Quique'], ['arrasto', 'num', 'Arrasto'], ['velocidadeMax', 'num', 'Vel. maxima'], ['fixarRotacao', 'bool', 'Fixar rotacao']] },
@@ -31,8 +31,9 @@
     tilemap: { nome: 'Tilemap', ic: 'tilemap', cor: 'var(--verde)', padrao: { tamanho: 32, largura: 20, altura: 12, dados: [], solido: true, cores: ['#5BE3A5', '#3B2F7A', '#8B7CFF', '#FFC857'] }, campos: [
       ['imagem', 'arquivo', 'Tileset', IMG, 'img'], ['tamanho', 'num', 'Tamanho do tile'], ['largura', 'num', 'Colunas'], ['altura', 'num', 'Linhas'],
       ['colunasTileset', 'num', 'Colunas do tileset'], ['solido', 'bool', 'Solido'], ['plataforma', 'bool', 'Plataforma'], ['cores', 'json', 'Cores (sem tileset)']] },
-    malha: { nome: 'Malha 3D (fase 4)', ic: 'cena', cor: 'var(--texto2)', padrao: { forma: 'cubo', cor: '#8B7CFF', largura: 1, altura: 1, profundidade: 1 }, campos: [
-      ['forma', 'esc', 'Forma', ['cubo', 'esfera', 'plano']], ['cor', 'cor', 'Cor'], ['largura', 'num', 'Largura'], ['altura', 'num', 'Altura'], ['profundidade', 'num', 'Profundidade']] }
+    malha: { nome: 'Malha 3D', ic: 'cena', cor: 'var(--texto2)', padrao: { forma: 'cubo', cor: '#8B7CFF', largura: 1, altura: 1, profundidade: 1 }, campos: [
+      ['forma', 'esc', 'Forma', ['cubo', 'esfera', 'cilindro', 'plano']], ['cor', 'cor', 'Cor'], ['largura', 'num', 'Largura (x)'], ['profundidade', 'num', 'Profundidade (y)'], ['altura', 'num', 'Altura (z)'],
+      ['imagem', 'arquivo', 'Textura', IMG, 'img'], ['repetir', 'num', 'Repetir textura'], ['aspereza', 'num', 'Aspereza (0-1)'], ['metal', 'num', 'Metal (0-1)']] }
   };
   var PRESETS = [
     { nome: 'Objeto vazio', ic: 'alvo', comps: [] },
@@ -45,6 +46,18 @@
     { nome: 'Particulas', ic: 'mais', comps: [['particulas']] },
     { nome: 'Som / musica', ic: 'som', comps: [['som']] }
   ];
+
+  var PRESETS3D = [
+    { nome: 'Cubo', ic: 'cena', z: 0.5, comps: [['malha', { forma: 'cubo', cor: '#e8e8e8' }], ['colisor', {}]] },
+    { nome: 'Chao', ic: 'tilemap', z: -0.25, comps: [['malha', { forma: 'cubo', cor: '#2b2b33', largura: 20, profundidade: 20, altura: 0.5 }], ['colisor', {}]] },
+    { nome: 'Esfera', ic: 'alvo', z: 0.5, comps: [['malha', { forma: 'esfera', cor: '#7fd3ff' }], ['colisor', {}]] },
+    { nome: 'Cilindro', ic: 'camadas', z: 0.5, comps: [['malha', { forma: 'cilindro', cor: '#bdbdbd' }], ['colisor', {}]] },
+    { nome: 'Jogador 3D', ic: 'mao', tag: 'jogador', z: 1, comps: [['malha', { forma: 'cubo', cor: '#ffffff', largura: 0.9, profundidade: 0.9, altura: 1.6 }], ['colisor', {}], ['fisica', { atrito: 0.6 }], ['script', 'novo']] },
+    { nome: 'Moeda 3D', ic: 'check', z: 0.6, comps: [['malha', { forma: 'cilindro', cor: '#ffd84d', largura: 0.7, altura: 0.15 }], ['colisor', { largura: 0.8, profundidade: 0.8, altura: 0.8, gatilho: true }]] },
+    { nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
+    { nome: 'Som / musica', ic: 'som', comps: [['som']] }
+  ];
+  function eh3d() { return cena && cena.dimensao === '3d'; }
 
   // ---------- estado ----------
   var arquivo, cena, texto = '', sel = null, vig;
@@ -73,6 +86,8 @@
     sel = null;
     var r = cena.resolucao || {};
     vista = { x: (cena.camera && cena.camera.x) || (r.largura || 360) / 2, y: (cena.camera && cena.camera.y) || (r.altura || 640) / 2, zoom: 0.9 };
+    if (eh3d()) { vista.x = 0; vista.y = 0; }
+    if (cv.clientWidth) ajustarZoom();
     ec.definir(texto, false);
     hist.reiniciar();
     if (vig) vig.parado = true;
@@ -144,6 +159,7 @@
   }
   function definirModo(m) {
     modo = m;
+    if (m === 'codigo') Array.prototype.forEach.call(document.querySelectorAll('.gaveta.aberta'), function (g) { g.classList.remove('aberta'); });
     document.body.className = 'm-' + m;
     topo();
     if (ec) setTimeout(function () { ec.sincronizar(); }, 30);
@@ -160,7 +176,7 @@
     } else if (ferramenta === 'tile' || ferramenta === 'apagarTile') ferramenta = 'mover';
     f.appendChild(U.bt('grade', function () { grade = !grade; desenhar(); ferramentas(); }, 'Grade', 'peq' + (grade ? ' on' : '')));
     f.appendChild(U.bt('ima', function () { encaixe = !encaixe; ferramentas(); U.aviso(encaixe ? 'Encaixe na grade: ' + passoGrade + 'px' : 'Encaixe desligado'); }, 'Encaixe', 'peq' + (encaixe ? ' on' : '')));
-    f.appendChild(U.bt('camera', function () { var r = cena.resolucao || {}; var c = cena.camera || {}; vista.x = c.x || (r.largura || 360) / 2; vista.y = c.y || (r.altura || 640) / 2; ajustarZoom(); desenhar(); }, 'Ver a camera', 'peq'));
+    f.appendChild(U.bt('camera', function () { if (eh3d()) { vista.x = 0; vista.y = 0; ajustarZoom(); desenhar(); return; } var r = cena.resolucao || {}; var c = cena.camera || {}; vista.x = c.x || (r.largura || 360) / 2; vista.y = c.y || (r.altura || 640) / 2; ajustarZoom(); desenhar(); }, 'Ver a camera', 'peq'));
     paletaTiles();
   }
   function paletaTiles() {
@@ -254,7 +270,20 @@
       c.appendChild(C.bool('Joystick na tela', !!ctl.joystick, function (v) { ctl.joystick = v; mudou(); }));
       c.appendChild(C.texto('Botoes (ex.: A,B)', (ctl.botoes || []).join(','), function (v) { ctl.botoes = String(v).split(',').map(function (s) { return s.trim(); }).filter(Boolean); mudou(); }));
       c.appendChild(C.bool('Pixel art (sem suavizar)', !!cena.pixelado, function (v) { cena.pixelado = v; mudou(); desenhar(); }));
-      c.appendChild(C.escolha('Dimensao', cena.dimensao || '2d', ['2d', '3d'], function (v) { cena.dimensao = v; mudou(); if (v === '3d') U.aviso('3D: coloque js/lib/three.min.js no projeto (fase 4)'); }));
+      c.appendChild(C.escolha('Dimensao', cena.dimensao || '2d', ['2d', '3d'], function (v) {
+        cena.dimensao = v; mudou(); ajustarZoom(); desenhar();
+        if (v === '3d' && !S.existe('js/lib/three.min.js')) U.aviso('3D precisa de js/lib/three.min.js (crie um projeto "Jogo 3D" para ter o arquivo)');
+      }));
+      if (eh3d()) {
+        var c3 = cena.camera3d = cena.camera3d || {};
+        var luz = cena.luz = cena.luz || {};
+        c.appendChild(C.escolha('Camera 3D segue', c3.seguir || '', [''].concat(cena.objetos.map(function (o) { return o.nome; })), function (v) { if (v) c3.seguir = v; else delete c3.seguir; mudou(); }));
+        c.appendChild(C.xy('Camera: distancia, altura', c3.distancia == null ? 9 : c3.distancia, c3.altura == null ? 6 : c3.altura, function (a, b) { c3.distancia = a; c3.altura = b; mudou(); }));
+        c.appendChild(C.numero('Gravidade 3D (m/s²)', cena.gravidade3d == null ? 22 : cena.gravidade3d, function (v) { cena.gravidade3d = v; mudou(); }));
+        c.appendChild(C.numero('Neblina (distancia, 0 = sem)', cena.neblina || 0, function (v) { if (v) cena.neblina = v; else delete cena.neblina; mudou(); }));
+        c.appendChild(C.bool('Sombras', luz.sombras !== false, function (v) { luz.sombras = v; mudou(); }));
+        c.appendChild(C.numero('Luz (intensidade)', luz.intensidade == null ? 0.9 : luz.intensidade, function (v) { luz.intensidade = v; mudou(); }));
+      }
       c.appendChild(C.numero('Passo da grade', passoGrade, function (v) { passoGrade = Math.max(1, v || 16); desenhar(); }));
       c.appendChild(C.bool('Mostrar colisores', verColisores, function (v) { verColisores = v; desenhar(); }));
     });
@@ -272,7 +301,7 @@
   function menuNovoObjeto() {
     U.folha('Novo objeto', function (c, fechar) {
       var g = el('div', { classe: 'grade' });
-      PRESETS.forEach(function (p) {
+      (eh3d() ? PRESETS3D : PRESETS).forEach(function (p) {
         g.appendChild(el('div', { classe: 'peca', aoclick: function () { fechar(); criarObjeto(p); } }, [el('span', { html: icone(p.ic) }), el('span', { texto: p.nome })]));
       });
       c.appendChild(g);
@@ -281,6 +310,7 @@
   function criarObjeto(p) {
     var o = { id: novoId(), nome: p.nome.split(' ')[0], x: Math.round(vista.x), y: Math.round(vista.y), rotacao: 0, escalaX: 1, escalaY: 1, camada: 1, componentes: [] };
     if (p.tag) o.tag = p.tag;
+    if (eh3d()) { o.x = Math.round(vista.x); o.y = Math.round(vista.y); o.z = p.z == null ? 0.5 : p.z; if (comp({ componentes: [] }, 'x') === null && p.comps.some(function (k) { return k[0] === 'texto'; })) { var r3 = cena.resolucao || { largura: 640, altura: 360 }; o.x = r3.largura / 2; o.y = 40; o.z = 0; } }
     var nomes = {}; cena.objetos.forEach(function (x) { nomes[x.nome] = 1; });
     if (nomes[o.nome]) { var n = 2; while (nomes[o.nome + n]) n++; o.nome += n; }
     p.comps.forEach(function (k) {
@@ -340,9 +370,11 @@
     ], { icone: 'alvo' }));
     c.appendChild(U.secao('Transform', [
       C.xy('Posicao (x, y)', o.x || 0, o.y || 0, function (a, b) { o.x = a; o.y = b; mudou(); }),
+      eh3d() ? C.numero('Altura z (m)', o.z || 0, function (v) { o.z = v || 0; mudou(); }) : null,
       C.numero('Rotacao (graus)', o.rotacao || 0, function (v) { o.rotacao = v || 0; mudou(); }),
-      C.xy('Escala (x, y)', o.escalaX == null ? 1 : o.escalaX, o.escalaY == null ? 1 : o.escalaY, function (a, b) { o.escalaX = a; o.escalaY = b; mudou(); })
-    ], { icone: 'mover' }));
+      C.xy('Escala (x, y)', o.escalaX == null ? 1 : o.escalaX, o.escalaY == null ? 1 : o.escalaY, function (a, b) { o.escalaX = a; o.escalaY = b; mudou(); }),
+      eh3d() ? C.numero('Escala z', o.escalaZ == null ? 1 : o.escalaZ, function (v) { o.escalaZ = v; mudou(); }) : null
+    ].filter(Boolean), { icone: 'mover' }));
     (o.componentes || []).forEach(function (k, i) {
       var d = COMP[k.tipo] || { nome: k.tipo, ic: 'componente', campos: [] };
       var campos = d.campos.map(function (f) { return campo(k, f); });
@@ -410,12 +442,17 @@
     desenhar();
   }
   function ajustarZoom() {
+    if (eh3d()) { vista.zoom = Math.min(cv.clientWidth, cv.clientHeight - 140) / 24; passoGrade = 1; return; }
     var r = cena.resolucao || { largura: 360, altura: 640 };
     vista.zoom = Math.min(cv.clientWidth / r.largura, (cv.clientHeight - 140) / r.altura) * 0.92;
   }
   function telaParaMundo(sx, sy) { return { x: (sx - cv.clientWidth / 2) / vista.zoom + vista.x, y: (sy - cv.clientHeight / 2) / vista.zoom + vista.y }; }
   function mundoParaTela(x, y) { return { x: (x - vista.x) * vista.zoom + cv.clientWidth / 2, y: (y - vista.y) * vista.zoom + cv.clientHeight / 2 }; }
   function caixa(o) {
+    if (eh3d() && comp(o, 'malha')) {
+      var m = comp(o, 'malha'), w = (m.largura || 1) * Math.abs(o.escalaX == null ? 1 : o.escalaX), d = (m.forma === 'plano' ? (m.profundidade || 10) : (m.profundidade || (m.forma === 'esfera' ? m.largura : 1) || 1)) * Math.abs(o.escalaY == null ? 1 : o.escalaY);
+      return { l: o.x - w / 2, t: o.y - d / 2, r: o.x + w / 2, b: o.y + d / 2 };
+    }
     var tm = comp(o, 'tilemap');
     if (tm) { var ts = tm.tamanho || 32; return { l: o.x, t: o.y, r: o.x + (tm.largura || 1) * ts, b: o.y + (tm.altura || 1) * ts }; }
     var s = comp(o, 'sprite') || comp(o, 'animacao'), col = comp(o, 'colisor'), tx = comp(o, 'texto');
@@ -451,6 +488,7 @@
     }
     c.imageSmoothingEnabled = !cena.pixelado;
     var t = (Date.now() - tempo0) / 1000;
+    if (eh3d()) { desenhar3d(c, z); return; }
     var objs = cena.objetos.slice().sort(function (a, b) { return (a.camada || 0) - (b.camada || 0); });
     objs.forEach(function (o) {
       c.save();
@@ -487,6 +525,46 @@
     var inf = document.getElementById('info');
     inf.textContent = (sel ? sel.nome + '  x ' + Math.round(sel.x) + '  y ' + Math.round(sel.y) + (sel.rotacao ? '  ' + Math.round(sel.rotacao) + '°' : '') : cena.objetos.length + ' objetos') + '   zoom ' + Math.round(vista.zoom * 100) + '%';
   }
+  /** Cena 3D vista de cima: x para a direita, y para baixo (frente), cor da malha; mais alto por cima. */
+  function desenhar3d(c, z) {
+    var objs = cena.objetos.slice().sort(function (a, b) { return (a.z || 0) + alturaDe(a) / 2 - ((b.z || 0) + alturaDe(b) / 2); });
+    objs.forEach(function (o) {
+      var m = comp(o, 'malha'), b = caixa(o);
+      c.save();
+      if (o.ativo === false) c.globalAlpha = 0.35;
+      if (m) {
+        c.translate(o.x, o.y); c.rotate((o.rotacao || 0) * RAD); c.translate(-o.x, -o.y);
+        c.fillStyle = m.cor || '#8b7cff';
+        var topo = Math.max(0.45, Math.min(1, 0.6 + ((o.z || 0) + alturaDe(o) / 2) * 0.08));
+        c.globalAlpha *= topo;
+        if (m.forma === 'esfera' || m.forma === 'cilindro') { c.beginPath(); c.ellipse(o.x, o.y, (b.r - b.l) / 2, (b.b - b.t) / 2, 0, 0, Math.PI * 2); c.fill(); }
+        else c.fillRect(b.l, b.t, b.r - b.l, b.b - b.t);
+        c.globalAlpha = o.ativo === false ? 0.35 : 1;
+        c.lineWidth = 1 / z; c.strokeStyle = 'rgba(0,0,0,.5)';
+        if (m.forma === 'esfera' || m.forma === 'cilindro') c.stroke(); else c.strokeRect(b.l, b.t, b.r - b.l, b.b - b.t);
+      } else if (comp(o, 'texto')) {
+        c.restore(); return;
+      } else { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1 / z; c.beginPath(); c.arc(o.x, o.y, 0.3, 0, 7); c.stroke(); }
+      c.restore();
+      c.fillStyle = 'rgba(255,255,255,.75)'; c.font = (11 / vista.zoom) + 'px sans-serif'; c.textAlign = 'center';
+      c.fillText(o.nome + ' · z ' + (Math.round((o.z || 0) * 10) / 10), o.x, b.b + 13 / vista.zoom);
+    });
+    var c3 = cena.camera3d || {}, alvo = c3.seguir ? cena.objetos.filter(function (o) { return o.nome === c3.seguir; })[0] : null;
+    if (alvo) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5 / z; c.beginPath(); c.moveTo(alvo.x, alvo.y); c.lineTo(alvo.x, alvo.y + (c3.distancia || 9)); c.stroke(); c.fillStyle = '#fff'; c.font = (16 / vista.zoom) + 'px sans-serif'; c.fillText('🎥', alvo.x, alvo.y + (c3.distancia || 9)); }
+    if (sel && !comp(sel, 'texto')) {
+      var bs = caixa(sel);
+      c.lineWidth = 2.5 / z; c.strokeStyle = '#ffffff';
+      c.save(); c.translate(sel.x, sel.y); c.rotate((sel.rotacao || 0) * RAD); c.translate(-sel.x, -sel.y);
+      c.strokeRect(bs.l, bs.t, bs.r - bs.l, bs.b - bs.t); c.restore();
+      var g = gizmo(); c.fillStyle = '#fff'; c.strokeStyle = '#000';
+      if (ferramenta === 'girar') circulo(c, g.rot.x, g.rot.y, 9 / vista.zoom);
+      if (ferramenta === 'escalar') circulo(c, g.esc.x, g.esc.y, 9 / vista.zoom);
+    }
+    document.getElementById('info').textContent = (sel ? sel.nome + '  x ' + r1(sel.x) + '  y ' + r1(sel.y) + '  z ' + r1(sel.z || 0) : cena.objetos.length + ' objetos') + '   3D (vista de cima, metros)';
+  }
+  function r1(v) { return Math.round(v * 100) / 100; }
+  function alturaDe(o) { var m = comp(o, 'malha'); return m ? (m.altura || 1) : 0; }
+
   function circulo(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke(); }
   function seta(c, x1, y1, x2, y2, z) { c.lineWidth = 3 / z; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
   function desenharColisor(c, o, z) {
@@ -509,19 +587,22 @@
   var toques = {}, gesto = null;
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function achar(m) {
-    var objs = cena.objetos.slice().sort(function (a, b) { return (b.camada || 0) - (a.camada || 0); });
+    var objs = cena.objetos.slice().sort(eh3d()
+      ? function (a, b) { return ((b.z || 0) + alturaDe(b) / 2) - ((a.z || 0) + alturaDe(a) / 2); }
+      : function (a, b) { return (b.camada || 0) - (a.camada || 0); });
     for (var i = 0; i < objs.length; i++) {
       var o = objs[i], b = caixa(o);
       var min = 14 / vista.zoom;
       if (b.r - b.l < min) { b.l = o.x - min / 2; b.r = o.x + min / 2; }
       if (b.b - b.t < min) { b.t = o.y - min / 2; b.b = o.y + min / 2; }
       if (comp(o, 'tilemap') && o !== sel) continue; // tilemap so pela hierarquia ou se ja selecionado
+      if (eh3d() && comp(o, 'texto') && !comp(o, 'malha')) continue;
       if (m.x >= b.l && m.x <= b.r && m.y >= b.t && m.y <= b.b) return o;
     }
     for (var j = 0; j < objs.length; j++) { var t = objs[j]; if (!comp(t, 'tilemap')) continue; var bb = caixa(t); if (m.x >= bb.l && m.x <= bb.r && m.y >= bb.t && m.y <= bb.b) return t; }
     return null;
   }
-  function encaixar(v) { return encaixe ? Math.round(v / passoGrade) * passoGrade : Math.round(v * 10) / 10; }
+  function encaixar(v) { var p = eh3d() ? 0.5 : passoGrade; return encaixe ? Math.round(v / p) * p : Math.round(v * 100) / 100; }
   function pintar(m) {
     var tm = comp(sel, 'tilemap'); if (!tm) return;
     var ts = tm.tamanho || 32, c = Math.floor((m.x - sel.x) / ts), r = Math.floor((m.y - sel.y) / ts);

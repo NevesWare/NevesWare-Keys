@@ -166,23 +166,81 @@ public class Projeto {
         return l;
     }
 
-    /** Cria um projeto novo a partir do modelo (app ou jogo) que fica nos assets. */
+    /** Modelos de projeto: id, nome, descricao, icone. */
+    public static final String[][] MODELOS = {
+            {"app", "Aplicativo (exemplo)", "Duas telas em XML, lista, campo e codigo pronto", "app"},
+            {"app_vazio", "Aplicativo em branco", "Uma tela vazia para comecar do zero", "tela"},
+            {"jogo", "Jogo 2D", "Plataforma: fisica, tilemap, moedas, joystick", "jogo"},
+            {"jogo3d", "Jogo 3D", "three.js offline: andar, pular, sombras, moedas", "cubo"},
+            {"web", "Pagina web (HTML)", "So index.html, css e js para escrever na mao", "web"}
+    };
+
     public static Projeto criar(Context c, String nome, String tipo) throws Exception {
-        File destino = Arq.livre(Arq.projetos(c), Arq.nomeSeguro(nome));
-        String modelo = "jogo".equals(tipo) ? "template/jogo" : "template/app";
-        Arq.copiarAsset(c.getAssets(), modelo, destino);
+        return criar(c, nome, tipo, null, null, null);
+    }
+
+    /** Cria um projeto novo a partir de um modelo dos assets. pasta == null: /FlowLabs/projetos. */
+    public static Projeto criar(Context c, String nome, String modelo, String pacote, String orientacao, File pastaBase) throws Exception {
+        File base = pastaBase != null ? pastaBase : Arq.projetos(c);
+        base.mkdirs();
+        File destino = Arq.livre(base, Arq.nomeSeguro(nome));
+        String m = modelo == null ? "app" : modelo;
+        String origem = m.equals("jogo3d") ? "template/jogo3d" : m.equals("jogo") ? "template/jogo" : "template/app";
+        Arq.copiarAsset(c.getAssets(), origem, destino);
         Arq.copiarAsset(c.getAssets(), "template/motor/flow.js", new File(destino, "js/flow.js"));
         Arq.copiarAsset(c.getAssets(), "template/motor/LEIA-ME.md", new File(destino, "LEIA-ME.md"));
         Arq.copiarAsset(c.getAssets(), "template/motor/icon.png", new File(destino, "icon.png"));
         Projeto p = abrir(destino);
         if (p == null) throw new Exception("Modelo sem flow.json");
+        if (m.equals("app_vazio")) {
+            Arq.apagar(new File(destino, "telas/sobre.xml"));
+            Arq.escreverTexto(new File(destino, "telas/inicio.xml"), "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Tela nome=\"inicio\" titulo=\"" + esc(nome) + "\">\n  <Barra id=\"barra\" titulo=\"" + esc(nome) + "\"/>\n  <Coluna id=\"conteudo\" preenchimento=\"16\" espaco=\"12\">\n    <Texto id=\"titulo\" texto=\"Ola!\" estilo=\"titulo\"/>\n  </Coluna>\n</Tela>\n");
+            Arq.escreverTexto(new File(destino, "js/app.js"), "// Codigo do app. Componentes pelo id: Flow.ui.texto('titulo', 'Novo texto')\n// Eventos: Flow.ao('toque:id', function () { ... });\n\nFlow.ao('iniciar', function () {\n});\n");
+            p.json.put("telas", new org.json.JSONArray().put("telas/inicio.xml"));
+        } else if (m.equals("web")) {
+            Arq.apagar(new File(destino, "telas"));
+            p.json.remove("telas");
+            p.json.remove("telaInicial");
+            Arq.escreverTexto(new File(destino, "index.html"), "<!doctype html>\n<html lang=\"pt-BR\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>" + esc(nome) + "</title>\n  <link rel=\"stylesheet\" href=\"css/estilo.css\">\n</head>\n<body>\n  <section data-tela=\"inicio\" class=\"ativa\">\n    <h1>" + esc(nome) + "</h1>\n    <p>Edite index.html, css/estilo.css e js/app.js.</p>\n    <button id=\"botao\">Tocar</button>\n  </section>\n\n  <script src=\"js/flow.js\"></script>\n  <script src=\"js/app.js\"></script>\n</body>\n</html>\n");
+            Arq.escreverTexto(new File(destino, "js/app.js"), "// Funcoes nativas: Flow.toast, Flow.vibrar, Flow.salvar, Flow.ler...\ndocument.getElementById('botao').addEventListener('click', function () {\n  Flow.toast('Ola!');\n});\n");
+            Arq.escreverTexto(new File(destino, "css/estilo.css"), "body { margin: 0; padding: 24px; font-family: sans-serif; background: #fafafa; color: #111; }\nbutton { padding: 12px 20px; border: 0; border-radius: 12px; background: #111; color: #fff; font-size: 15px; }\n");
+        }
         p.nome = nome;
-        p.tipo = "jogo".equals(tipo) ? "jogo" : "app";
-        p.pacote = pacoteDe(nome);
+        p.tipo = m.startsWith("jogo") ? "jogo" : "app";
+        p.pacote = pacote != null && pacoteValido(pacote) ? pacote : pacoteDe(nome);
+        if (orientacao != null) p.orientacao = orientacao;
         p.versao = "1.0";
         p.versaoCodigo = 1;
         p.salvar();
+        String tit = Arq.lerTextoOu(new File(destino, "index.html"), null);
+        if (tit != null) Arq.escreverTexto(new File(destino, "index.html"), tit.replaceFirst("<title>[^<]*</title>", "<title>" + esc(nome) + "</title>"));
         return p;
+    }
+
+    static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;"); }
+
+    /** Renomeia o projeto (nome no flow.json e, se quiser, a pasta). */
+    public File renomear(String novo, boolean pastaTambem) throws Exception {
+        if (flow) { nome = novo; salvar(); }
+        if (pastaTambem) {
+            File d = new File(pasta.getParentFile(), Arq.nomeSeguro(novo));
+            if (!d.exists() && pasta.renameTo(d)) pasta = d;
+        }
+        return pasta;
+    }
+
+    /** Tipo para filtros e etiquetas: app, jogo2d, jogo3d, android, pasta. */
+    public String categoria() {
+        if (!flow) return ehAndroid() ? "android" : "pasta";
+        if (!ehJogo()) return "app";
+        return "3d".equals(json.optString("dimensao")) || new File(pasta, "js/lib/three.min.js").isFile() ? "jogo3d" : "jogo2d";
+    }
+
+    public long modificado() {
+        long m = pasta.lastModified();
+        File f = new File(pasta, "flow.json");
+        if (f.lastModified() > m) m = f.lastModified();
+        return m;
     }
 
     /** Atualiza o js/flow.js do projeto com o motor que vem no Studio. */
