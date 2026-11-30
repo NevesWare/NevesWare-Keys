@@ -20,7 +20,7 @@ import java.util.Calendar;
  */
 public class SplashActivity extends Activity {
 
-    public static final String VERSAO = "2.2";
+    public static final String VERSAO = "2.3";
 
     public static String direitos() {
         return "© " + Calendar.getInstance().get(Calendar.YEAR) + " FlowLabs Studio. Todos os direitos reservados.";

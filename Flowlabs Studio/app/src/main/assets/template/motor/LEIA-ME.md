@@ -154,3 +154,13 @@ Flow.script('jogador', {
   }
 });
 ```
+
+### Modelos 3D, personagens e animações
+
+- Coloque modelos em `modelos/` (`.glb` recomendado; também `.gltf`, `.obj` + `.mtl`, `.fbx`). O `index.html` precisa de `js/lib/three-extras.min.js` depois do `three.min.js`.
+- `modelo {arquivo, ajustarAltura (m), escala, giro (graus), deslocZ, animacao, cor}` — mostra o modelo; a origem do objeto é o centro do colisor e o modelo fica com os pés embaixo.
+- `boneco {altura, corPele, corRoupa, corCalca, corCabelo, animacao}` — personagem pronto, com esqueleto (THREE.Bone).
+- `personagem {velocidade, corrida, pulo, animParado, animAndar, animCorrer, animPular, botaoPular, botaoCorrer, animAuto}` — controle em 3ª pessoa (joystick relativo à câmera, A pula, B corre). Precisa de `colisor` + `fisica`.
+- Animações prontas: `parado, andar, correr, pular, acenar, dancar, atacar, sentar, morrer`. Funcionam no boneco e em modelos com esqueleto humano (nomes estilo Mixamo/Unity: Hips, Spine, LeftArm, LeftUpLeg...). Animações do próprio arquivo (GLB/FBX) têm prioridade pelo nome.
+- No script: `obj.tocarAnimacao('acenar', true, 2)` (reinicia e segura 2 s; depois o personagem volta às animações automáticas).
+- `camera3d {seguir, distancia, altura, olharAltura, girarComToque}` — arrastar o dedo na tela gira a câmera.

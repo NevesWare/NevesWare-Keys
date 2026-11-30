@@ -930,7 +930,13 @@
   Obj.prototype.mover = function (dx, dy) { this.x += dx; this.y += dy; };
   Obj.prototype.impulso = function (ix, iy) { this.vx += ix; this.vy += iy; };
   Obj.prototype.velocidade = function (vx, vy) { if (vx != null) this.vx = vx; if (vy != null) this.vy = vy; };
-  Obj.prototype.tocarAnimacao = function (nome, reiniciar) {
+  Obj.prototype.tocarAnimacao = function (nome, reiniciar, segundos) {
+    if (this._anim3d) {
+      this._anim3d.tocar(nome, reiniciar);
+      // o personagem volta para a animacao automatica depois de 'segundos' (padrao: 1 s)
+      this._animForcada = (Flow.jogo.tempo || 0) + (segundos == null ? 1 : segundos);
+      return;
+    }
     var a = this.comps.animacao; if (!a || !a.anims || !a.anims[nome]) return;
     if (a._anim !== nome || reiniciar) { a._anim = nome; a._t = 0; a._q = 0; a._fim = false; }
   };
@@ -1646,6 +1652,10 @@
   // ===================================================================
   function dims3(o) {
     var m = o.comps.malha || {}, c = o.comps.colisor || {};
+    if (!o.comps.malha && (o.comps.modelo || o.comps.boneco)) {
+      var hm = num((o.comps.modelo || {}).ajustarAltura, 0) || num((o.comps.boneco || {}).altura, 1.8);
+      m = { largura: 0.8, profundidade: 0.8, altura: hm };
+    }
     var sx = Math.abs(o.escalaX == null ? 1 : o.escalaX), sy = Math.abs(o.escalaY == null ? 1 : o.escalaY), sz = Math.abs(o.escalaZ == null ? 1 : o.escalaZ);
     var w = num(c.largura, num(m.largura, 1)) * sx, d = num(c.profundidade, num(m.profundidade, m.forma === 'plano' ? 10 : 1)) * sy;
     var h = m.forma === 'plano' && c.altura == null ? 0.1 : num(c.altura, num(m.altura, 1)) * sz;
@@ -1654,7 +1664,26 @@
   }
   var EPS3 = 1e-4;
   function sobre3(a, b) { return a.x0 < b.x1 - EPS3 && a.x1 > b.x0 + EPS3 && a.y0 < b.y1 - EPS3 && a.y1 > b.y0 + EPS3 && a.z0 < b.z1 - EPS3 && a.z1 > b.z0 + EPS3; }
+  /** Controle em 3a pessoa: joystick relativo a camera, corrida, pulo e animacao automatica. */
+  function personagens3d(dt) {
+    var e = Flow.entrada, yaw = Flow.jogo3d.yaw || 0;
+    cada(jogo.objetos, function (o) {
+      var pc = o.comps.personagem;
+      if (!pc || !o.ativo || pc.controle === false) return;
+      var vel = num(pc.velocidade, 4), corre = num(pc.corrida, 7);
+      var ex = e.eixoX, ey = e.eixoY, forca = Math.min(1, Math.sqrt(ex * ex + ey * ey));
+      var v = forca > 0.85 && (e.botao(pc.botaoCorrer || 'B') || pc.correrSempre) ? corre : vel;
+      // direita = (cos yaw, -sin yaw); frente = (-sin yaw, -cos yaw)
+      var mx = ex * Math.cos(yaw) + ey * Math.sin(yaw), my = -ex * Math.sin(yaw) + ey * Math.cos(yaw);
+      o.vx = mx * v; o.vy = my * v;
+      if (forca > 0.1) o.rotacao = -Math.atan2(mx, my) / RAD;
+      if (o.noChao && e.pressionou(pc.botaoPular || 'A')) { o.vz = num(pc.pulo, 8); Flow.vibrar(12); }
+      if (Flow.d3) Flow.d3.animarPersonagem(o, pc);
+    });
+  }
+
   function fisica3d(dt) {
+    personagens3d(dt);
     var objs = jogo.objetos, solidos = [], dinam = [], todos = [];
     cada(objs, function (o) {
       if (!o.ativo) return;
@@ -1712,6 +1741,7 @@
       var T = G.THREE;
       if (!T) { console.error('Cena 3D: falta js/lib/three.min.js no index.html @ index.html:1'); this.ativo = false; return; }
       this.ativo = true;
+      this.yaw = num((cena.camera3d || {}).giro, 0) * RAD;
       if (!this.cv) {
         this.cv = doc.createElement('canvas');
         this.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
@@ -1740,47 +1770,59 @@
       cada(j.objetos, function (o) { self.criarMalha(o); });
     },
     criarMalha: function (o) {
-      var T = G.THREE, m = o.comps.malha;
+      var T = G.THREE;
       if (o.z == null) o.z = num(o.def.z);
       if (o.vz == null) o.vz = 0;
-      if (!m || !T) return;
-      var w = num(m.largura, 1), d = num(m.profundidade, m.forma === 'plano' ? 10 : 1), h = num(m.altura, 1);
-      var geo = m.forma === 'esfera' ? new T.SphereGeometry(w / 2, 28, 18)
-        : m.forma === 'cilindro' ? new T.CylinderGeometry(w / 2, w / 2, h, 24)
-        : m.forma === 'plano' ? new T.PlaneGeometry(w, d)
-        : new T.BoxGeometry(w, h, d);
-      var mat = new T.MeshStandardMaterial({ color: m.cor || '#8b7cff', roughness: num(m.aspereza, 0.6), metalness: num(m.metal, 0.05) });
-      if (m.imagem) { var tx = new T.TextureLoader().load((Flow._baseImagens || '') + m.imagem); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(num(m.repetir, 1), num(m.repetir, 1)); mat.map = tx; }
-      var mesh = new T.Mesh(geo, mat);
-      mesh.castShadow = m.forma !== 'plano';
-      mesh.receiveShadow = true;
-      if (m.forma === 'plano') mesh.rotation.x = -Math.PI / 2;
-      o._mesh = mesh;
-      this.s.add(mesh);
+      if (!T || (!o.comps.malha && !o.comps.modelo && !o.comps.boneco)) return;
+      var r = Flow.d3.construir(o.comps, Flow._baseImagens || '', function (msg) { console.error(msg + ' @ ' + ((o.comps.modelo || {}).arquivo || 'cena') + ':1'); });
+      o._mesh = r.obj;
+      o._3d = r;
+      r.aoPronto(function () { o._anim3d = r.animador; });
+      this.s.add(r.obj);
+    },
+    /** Arrastar o dedo na tela gira a camera em volta do personagem. */
+    ligarToque: function () {
+      var self = this;
+      if (this._toqueOk) return;
+      this._toqueOk = true;
+      var ult = null;
+      canvas.addEventListener('pointerdown', function (ev) { ult = ev.clientX; });
+      canvas.addEventListener('pointermove', function (ev) {
+        if (ult == null || !jogo.cena || jogo.cena.dimensao !== '3d' || (jogo.cena.camera3d || {}).girarComToque === false) return;
+        self.yaw = (self.yaw || 0) - (ev.clientX - ult) * 0.008;
+        ult = ev.clientX;
+      });
+      var fim = function () { ult = null; };
+      canvas.addEventListener('pointerup', fim);
+      canvas.addEventListener('pointercancel', fim);
     },
     desenhar: function (j) {
       var self = this, w = canvas.width / dpr, h = canvas.height / dpr;
+      var agora = Date.now(), dt = this._ult ? Math.min(0.1, (agora - this._ult) / 1000) : 0;
+      this._ult = agora;
       this.r.setSize(w, h, false);
       this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+      this.ligarToque();
       cada(j.objetos, function (o) {
-        if (!o._mesh && o.comps.malha) self.criarMalha(o);
+        if (!o._mesh && (o.comps.malha || o.comps.modelo || o.comps.boneco)) self.criarMalha(o);
         if (!o._mesh) return;
-        var m = o.comps.malha;
+        var m = o.comps.malha || {};
         o._mesh.visible = o.ativo && o.visivel;
         o._mesh.position.set(o.x, o.z, o.y);
         if (m.forma !== 'plano') o._mesh.rotation.y = -(o.rotacao || 0) * RAD;
         o._mesh.scale.set(o.escalaX == null ? 1 : o.escalaX, o.escalaZ == null ? 1 : o.escalaZ, o.escalaY == null ? 1 : o.escalaY);
+        if (o._anim3d && !jogo.pausado) o._anim3d.atualizar(dt);
       });
       // objetos destruidos saem da cena 3D
-      this.s.children.slice().forEach(function (c) { if (c.isMesh && !j.objetos.some(function (o) { return o._mesh === c; })) self.s.remove(c); });
+      this.s.children.slice().forEach(function (c) { if ((c.isMesh || c.isGroup) && !j.objetos.some(function (o) { return o._mesh === c; })) self.s.remove(c); });
       var c3 = j.cena.camera3d || {}, alvo = c3.seguir ? j.encontrar(c3.seguir) : null;
       var ax = alvo ? alvo.x : num(c3.alvoX), ay = alvo ? alvo.y : num(c3.alvoY), az = alvo ? alvo.z : 0;
-      var dist = num(c3.distancia, 9), alt = num(c3.altura, 6);
-      var cx = c3.x != null && !alvo ? num(c3.x) : ax, cy = c3.y != null && !alvo ? num(c3.y) + dist : ay + dist, cz = c3.z != null && !alvo ? num(c3.z) : az + alt;
+      var dist = num(c3.distancia, 9), alt = num(c3.altura, 6), yaw = this.yaw || 0;
+      var cx = c3.x != null && !alvo ? num(c3.x) : ax + Math.sin(yaw) * dist, cy = c3.y != null && !alvo ? num(c3.y) + dist : ay + Math.cos(yaw) * dist, cz = c3.z != null && !alvo ? num(c3.z) : az + alt;
       var cam = this.cam;
       cam.position.x += (cx - cam.position.x) * 0.15; cam.position.y += (cz - cam.position.y) * 0.15; cam.position.z += (cy - cam.position.z) * 0.15;
       if (!this._camIni) { cam.position.set(cx, cz, cy); this._camIni = true; }
-      cam.lookAt(ax, az, ay);
+      cam.lookAt(ax, az + num(c3.olharAltura, 0.8), ay);
       this.sol.position.set(ax + 8, 20, ay + 10); this.sol.target.position.set(ax, 0, ay);
       this.r.render(this.s, cam);
       // HUD (textos fixos) no canvas 2D por cima
@@ -1792,5 +1834,382 @@
       cada(j.objetos, function (o) { var t = o.comps.texto; if (t && o.ativo && o.visivel) desenharTexto(c, o, t); });
       Flow.emitir('desenhar', c);
     }
+  };
+})(this);
+
+/* ======================================================================
+ * Flow.d3 — modelos 3D, esqueletos e animacoes (usado pelo jogo e pelo editor de cena)
+ *
+ *  Componentes:
+ *   modelo    {"arquivo":"modelos/heroi.glb", "ajustarAltura":1.8, "escala":1, "giro":0, "deslocZ":0, "animacao":"parado", "cor":""}
+ *   boneco    {"altura":1.8, "corPele","corRoupa","corCalca","corCabelo", "animacao":"parado"}   (personagem pronto com esqueleto)
+ *   personagem{"velocidade":4, "corrida":7, "pulo":8, "animParado":"parado", "animAndar":"andar", "animCorrer":"correr", "animPular":"pular"}
+ *  Animacoes prontas (presets): parado, andar, correr, pular, acenar, dancar, atacar, sentar, morrer
+ *  Funcionam no boneco e em modelos com esqueleto humano (nomes estilo Mixamo/Unity: Hips, Spine, LeftArm, LeftUpLeg...).
+ *  Se o modelo tiver animacoes proprias (GLB), elas sao usadas primeiro (por nome).
+ * ==================================================================== */
+(function (G) {
+  'use strict';
+  var Flow = G.Flow;
+  var d3 = Flow.d3 = {};
+
+  // ---------- carregar arquivos por XHR (fetch nao funciona em file:// no WebView) ----------
+  function corrigirFileLoader(T) {
+    if (!T || !T.FileLoader || T.FileLoader._flow) return;
+    T.FileLoader._flow = true;
+    T.FileLoader.prototype.load = function (url, onLoad, onProgress, onError) {
+      var self = this;
+      if (this.path !== undefined && this.path) url = this.path + url;
+      url = this.manager.resolveURL(url);
+      var x = new XMLHttpRequest();
+      x.open('GET', url, true);
+      var tipo = this.responseType || '';
+      x.responseType = tipo === 'arraybuffer' || tipo === 'blob' || tipo === 'document' ? tipo : (tipo === 'json' ? 'text' : 'text');
+      self.manager.itemStart(url);
+      x.onload = function () {
+        if (x.status === 200 || x.status === 0) {
+          var r = x.response;
+          if (tipo === 'json') { try { r = JSON.parse(r); } catch (e) { if (onError) onError(e); self.manager.itemError(url); self.manager.itemEnd(url); return; } }
+          if (r == null || (r.byteLength === 0 && x.status === 0)) { if (onError) onError(new Error('arquivo vazio ou nao encontrado: ' + url)); self.manager.itemError(url); }
+          else if (onLoad) onLoad(r);
+        } else { if (onError) onError(new Error('HTTP ' + x.status + ': ' + url)); self.manager.itemError(url); }
+        self.manager.itemEnd(url);
+      };
+      x.onerror = function () { if (onError) onError(new Error('Nao consegui ler ' + url)); self.manager.itemError(url); self.manager.itemEnd(url); };
+      x.send(null);
+    };
+  }
+
+  var cache = {};
+  /** Carrega um modelo (glb, gltf, obj, fbx). cb({cena, clipes}) ou cb(null, erro). Cache por arquivo. */
+  d3.carregar = function (arquivo, base, cb) {
+    var T = G.THREE;
+    corrigirFileLoader(T);
+    var url = (base || '') + arquivo;
+    var c = cache[url];
+    if (c) { if (c.pronto) cb(c.pronto, c.erro); else c.espera.push(cb); return; }
+    c = cache[url] = { espera: [cb] };
+    function fim(r, e) { c.pronto = r; c.erro = e; var l = c.espera; c.espera = []; l.forEach(function (f) { f(r, e); }); }
+    var ext = arquivo.split('.').pop().toLowerCase();
+    try {
+      if (ext === 'glb' || ext === 'gltf') {
+        if (!T.GLTFLoader) return fim(null, 'falta js/lib/three-extras.min.js');
+        new T.GLTFLoader().load(url, function (g) { fim({ cena: g.scene, clipes: g.animations || [] }); }, null, function (e) { fim(null, e && e.message || String(e)); });
+      } else if (ext === 'fbx') {
+        if (!T.FBXLoader) return fim(null, 'falta js/lib/three-extras.min.js');
+        new T.FBXLoader().load(url, function (o) { fim({ cena: o, clipes: o.animations || [] }); }, null, function (e) { fim(null, e && e.message || String(e)); });
+      } else if (ext === 'obj') {
+        if (!T.OBJLoader) return fim(null, 'falta js/lib/three-extras.min.js');
+        var mtl = url.replace(/\.obj$/i, '.mtl');
+        var carregarObj = function (mats) {
+          var l = new T.OBJLoader(); if (mats) l.setMaterials(mats);
+          l.load(url, function (o) { fim({ cena: o, clipes: [] }); }, null, function (e) { fim(null, e && e.message || String(e)); });
+        };
+        new T.MTLLoader().load(mtl, function (m) { m.preload(); carregarObj(m); }, null, function () { carregarObj(null); });
+      } else fim(null, 'formato nao suportado: .' + ext + ' (use glb, gltf, obj ou fbx)');
+    } catch (e) { fim(null, e.message); }
+  };
+
+  // ---------- boneco pronto (esqueleto de THREE.Bone) ----------
+  d3.boneco = function (op) {
+    var T = G.THREE;
+    op = op || {};
+    var alt = Number(op.altura) || 1.8, k = alt / 1.8;
+    var pele = new T.MeshStandardMaterial({ color: op.corPele || '#f1c27d', roughness: 0.7 });
+    var roupa = new T.MeshStandardMaterial({ color: op.corRoupa || '#ffffff', roughness: 0.6 });
+    var calca = new T.MeshStandardMaterial({ color: op.corCalca || '#3b3b46', roughness: 0.8 });
+    var cabelo = new T.MeshStandardMaterial({ color: op.corCabelo || '#222222', roughness: 0.9 });
+    var escuro = new T.MeshStandardMaterial({ color: '#111111' });
+    var raiz = new T.Group(); raiz.name = 'Boneco';
+    function osso(nome, pai, x, y, z) { var b = new T.Bone(); b.name = nome; b.position.set(x * k, y * k, z * k); pai.add(b); return b; }
+    function peca(pai, geo, mat, x, y, z) { var m = new T.Mesh(geo, mat); m.position.set(x * k, y * k, z * k); m.castShadow = true; m.receiveShadow = true; pai.add(m); return m; }
+    function membro(r, l) { return new T.CylinderGeometry(r * k, r * 0.85 * k, l * k, 10); }
+    var quadril = osso('quadril', raiz, 0, 0.95, 0);
+    peca(quadril, new T.BoxGeometry(0.34 * k, 0.16 * k, 0.2 * k), calca, 0, 0, 0);
+    var coluna = osso('coluna', quadril, 0, 0.08, 0);
+    var peito = osso('peito', coluna, 0, 0.2, 0);
+    peca(coluna, new T.BoxGeometry(0.36 * k, 0.24 * k, 0.21 * k), roupa, 0, 0.1, 0);
+    peca(peito, new T.BoxGeometry(0.42 * k, 0.28 * k, 0.23 * k), roupa, 0, 0.12, 0);
+    var pescoco = osso('pescoco', peito, 0, 0.29, 0);
+    peca(pescoco, membro(0.05, 0.08), pele, 0, 0.03, 0);
+    var cabeca = osso('cabeca', pescoco, 0, 0.08, 0);
+    peca(cabeca, new T.SphereGeometry(0.13 * k, 18, 14), pele, 0, 0.12, 0);
+    var cab = peca(cabeca, new T.SphereGeometry(0.135 * k, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), cabelo, 0, 0.13, -0.005);
+    cab.rotation.x = -0.25;
+    peca(cabeca, new T.SphereGeometry(0.018 * k, 8, 6), escuro, 0.045, 0.13, 0.12);
+    peca(cabeca, new T.SphereGeometry(0.018 * k, 8, 6), escuro, -0.045, 0.13, 0.12);
+    ['E', 'D'].forEach(function (lado) {
+      var s = lado === 'E' ? 1 : -1;
+      var braco = osso('braco' + lado, peito, 0.25 * s, 0.24, 0);
+      peca(braco, membro(0.055, 0.3), roupa, 0, -0.15, 0);
+      var ante = osso('antebraco' + lado, braco, 0, -0.3, 0);
+      peca(ante, membro(0.045, 0.27), pele, 0, -0.135, 0);
+      var mao = osso('mao' + lado, ante, 0, -0.27, 0);
+      peca(mao, new T.SphereGeometry(0.05 * k, 10, 8), pele, 0, -0.04, 0);
+      var coxa = osso('coxa' + lado, quadril, 0.1 * s, -0.06, 0);
+      peca(coxa, membro(0.075, 0.42), calca, 0, -0.21, 0);
+      var canela = osso('canela' + lado, coxa, 0, -0.42, 0);
+      peca(canela, membro(0.06, 0.4), calca, 0, -0.2, 0);
+      var pe = osso('pe' + lado, canela, 0, -0.4, 0);
+      peca(pe, new T.BoxGeometry(0.1 * k, 0.07 * k, 0.22 * k), escuro, 0, -0.035, 0.05);
+    });
+    return raiz;
+  };
+
+  // ---------- mapa de ossos (nomes de varios programas -> nomes logicos) ----------
+  var NOMES = {
+    quadril: ['hips', 'pelvis', 'hip', 'quadril', 'bip01pelvis', 'jbipchips'],
+    coluna: ['spine', 'coluna', 'spine01', 'bip01spine', 'jbipcspine'],
+    peito: ['spine2', 'chest', 'upperchest', 'spine1', 'peito', 'spine02', 'bip01spine1', 'jbipcchest'],
+    pescoco: ['neck', 'pescoco', 'neck01', 'bip01neck', 'jbipcneck'],
+    cabeca: ['head', 'cabeca', 'bip01head', 'jbipchead'],
+    bracoE: ['leftarm', 'upperarml', 'leftupperarm', 'larm', 'arml', 'lupperarm', 'bracoe', 'bip01lupperarm', 'jbiplupperarm'],
+    antebracoE: ['leftforearm', 'lowerarml', 'leftlowerarm', 'forearml', 'lforearm', 'antebracoe', 'bip01lforearm', 'jbipllowerarm'],
+    maoE: ['lefthand', 'handl', 'lhand', 'maoe', 'bip01lhand', 'jbiplhand'],
+    bracoD: ['rightarm', 'upperarmr', 'rightupperarm', 'rarm', 'armr', 'rupperarm', 'bracod', 'bip01rupperarm', 'jbiprupperarm'],
+    antebracoD: ['rightforearm', 'lowerarmr', 'rightlowerarm', 'forearmr', 'rforearm', 'antebracod', 'bip01rforearm', 'jbiprlowerarm'],
+    maoD: ['righthand', 'handr', 'rhand', 'maod', 'bip01rhand', 'jbiprhand'],
+    coxaE: ['leftupleg', 'thighl', 'leftupperleg', 'upperlegl', 'lthigh', 'coxae', 'bip01lthigh', 'jbiplupperleg'],
+    canelaE: ['leftleg', 'calfl', 'shinl', 'leftlowerleg', 'lowerlegl', 'lcalf', 'canelae', 'bip01lcalf', 'jbipllowerleg'],
+    peE: ['leftfoot', 'footl', 'lfoot', 'pee', 'bip01lfoot', 'jbiplfoot'],
+    coxaD: ['rightupleg', 'thighr', 'rightupperleg', 'upperlegr', 'rthigh', 'coxad', 'bip01rthigh', 'jbiprupperleg'],
+    canelaD: ['rightleg', 'calfr', 'shinr', 'rightlowerleg', 'lowerlegr', 'rcalf', 'canelad', 'bip01rcalf', 'jbiprlowerleg'],
+    peD: ['rightfoot', 'footr', 'rfoot', 'ped', 'bip01rfoot', 'jbiprfoot']
+  };
+  function normal(n) { return String(n || '').toLowerCase().replace(/mixamorig\d*/g, '').replace(/^(def|org|mch|armature|rig)[^a-z0-9]+/, '').replace(/[^a-z0-9]/g, ''); }
+  d3.mapearOssos = function (raiz) {
+    var porNome = {}, mapa = {};
+    raiz.traverse(function (o) { if (o.isBone || /bone|joint|osso/i.test(o.type)) { var n = normal(o.name); if (!porNome[n]) porNome[n] = o; } });
+    for (var log in NOMES) {
+      var cs = NOMES[log];
+      for (var i = 0; i < cs.length && !mapa[log]; i++) if (porNome[cs[i]]) mapa[log] = porNome[cs[i]];
+    }
+    return mapa;
+  };
+  d3.contarOssos = function (raiz) { var n = 0; raiz.traverse(function (o) { if (o.isBone) n++; }); return n; };
+
+  // ---------- animacoes prontas (deltas em radianos no espaco do personagem; frente = +Z) ----------
+  // braco/perna para frente = rx negativo; tronco para frente = rx positivo; lado esquerdo do personagem = +X
+  var S = Math.sin, C = Math.cos, PI = Math.PI;
+  function pos(v) { return v > 0 ? v : 0; }
+  d3.PRESETS = {
+    parado: { loop: true, f: function (t) { var r = S(t * 1.6);
+      return { coluna: [0.02 * r, 0, 0], cabeca: [0, 0.06 * S(t * 0.4), 0], bracoE: [0, 0, 0.07 + 0.02 * r], bracoD: [0, 0, -0.07 - 0.02 * r], antebracoE: [-0.08, 0, 0], antebracoD: [-0.08, 0, 0], raizY: 0.005 * r }; } },
+    andar: { loop: true, f: function (t) { var w = t * PI * 2 * 1.1, s = S(w);
+      return { coxaE: [-0.55 * s, 0, 0], coxaD: [0.55 * s, 0, 0], canelaE: [0.8 * pos(-S(w - 0.6)), 0, 0], canelaD: [0.8 * pos(S(w - 0.6)), 0, 0],
+        peE: [0.2 * s, 0, 0], peD: [-0.2 * s, 0, 0], bracoE: [0.45 * s, 0, 0.06], bracoD: [-0.45 * s, 0, -0.06], antebracoE: [-0.25 - 0.15 * pos(-s), 0, 0], antebracoD: [-0.25 - 0.15 * pos(s), 0, 0],
+        coluna: [0.04, 0.08 * s, 0], cabeca: [0, -0.06 * s, 0], raizY: 0.025 * Math.abs(C(w)) }; } },
+    correr: { loop: true, f: function (t) { var w = t * PI * 2 * 1.6, s = S(w);
+      return { coxaE: [-0.95 * s, 0, 0], coxaD: [0.95 * s, 0, 0], canelaE: [1.3 * pos(-S(w - 0.8)) + 0.2, 0, 0], canelaD: [1.3 * pos(S(w - 0.8)) + 0.2, 0, 0],
+        bracoE: [0.85 * s, 0, 0.1], bracoD: [-0.85 * s, 0, -0.1], antebracoE: [-1.3, 0, 0], antebracoD: [-1.3, 0, 0],
+        coluna: [0.22, 0.12 * s, 0], cabeca: [-0.15, -0.08 * s, 0], raizY: 0.06 * Math.abs(C(w)) }; } },
+    pular: { loop: false, dur: 0.9, f: function (t) { var a = Math.min(1, t / 0.25);
+      return { coxaE: [-0.9 * a, 0, 0], coxaD: [-0.5 * a, 0, 0], canelaE: [1.2 * a, 0, 0], canelaD: [0.9 * a, 0, 0], bracoE: [-2.5 * a, 0, 0.3 * a], bracoD: [-2.5 * a, 0, -0.3 * a],
+        antebracoE: [-0.3 * a, 0, 0], antebracoD: [-0.3 * a, 0, 0], coluna: [0.1 * a, 0, 0] }; } },
+    acenar: { loop: true, f: function (t) {
+      return { bracoD: [-0.2, 0, -2.6], antebracoD: [0, 0, -0.35 + 0.45 * S(t * 9)], bracoE: [0, 0, 0.08], antebracoE: [-0.1, 0, 0], cabeca: [0, -0.15, 0.08], coluna: [0, -0.06, 0.03 * S(t * 2)] }; } },
+    dancar: { loop: true, f: function (t) { var w = t * PI * 2 * 1.2, s = S(w), c = C(w);
+      return { quadril: [0, 0.25 * s, 0.08 * c], coluna: [0, -0.2 * s, -0.12 * c], cabeca: [0.1 * Math.abs(s), 0.2 * s, 0], bracoE: [-1.2 - 0.8 * pos(s), 0, 0.6], bracoD: [-1.2 - 0.8 * pos(-s), 0, -0.6],
+        antebracoE: [-0.8, 0, 0], antebracoD: [-0.8, 0, 0], coxaE: [-0.3 * pos(s), 0, 0], coxaD: [-0.3 * pos(-s), 0, 0], canelaE: [0.6 * pos(s), 0, 0], canelaD: [0.6 * pos(-s), 0, 0], raizY: 0.05 * Math.abs(s) }; } },
+    atacar: { loop: true, f: function (t) { var p = (t * 1.6) % 1, g = p < 0.25 ? p / 0.25 : Math.max(0, 1 - (p - 0.25) / 0.5);
+      return { bracoD: [-1.55 * g, 0, -0.1], antebracoD: [-1.4 * (1 - g), 0, 0], bracoE: [-0.6, 0, 0.2], antebracoE: [-1.6, 0, 0], coluna: [0.08, -0.45 * g, 0], coxaE: [-0.3, 0, 0], canelaE: [0.3, 0, 0], coxaD: [0.25, 0, 0] }; } },
+    sentar: { loop: true, f: function (t) {
+      return { coxaE: [-1.55, 0, 0.05], coxaD: [-1.55, 0, -0.05], canelaE: [1.55, 0, 0], canelaD: [1.55, 0, 0], bracoE: [-0.5, 0, 0.1], bracoD: [-0.5, 0, -0.1], antebracoE: [-0.6, 0, 0], antebracoD: [-0.6, 0, 0], coluna: [0.03 * S(t * 1.5), 0, 0], raizY: -0.42 }; } },
+    morrer: { loop: false, dur: 1.2, f: function (t) { var a = Math.min(1, t / 0.9), e = a * a;
+      return { raizRx: -1.5 * e, bracoE: [-0.4 * e, 0, 1.0 * e], bracoD: [-0.4 * e, 0, -1.0 * e], cabeca: [-0.3 * e, 0.2 * e, 0], coxaE: [-0.2 * e, 0, 0], canelaE: [0.3 * e, 0, 0], raizY: 0.1 * e }; } }
+  };
+  d3.NOMES_PRESETS = Object.keys(d3.PRESETS);
+  var APELIDOS = { parado: ['idle', 'parado', 'stand', 'breath'], andar: ['walk', 'andar', 'walking'], correr: ['run', 'correr', 'running', 'sprint'], pular: ['jump', 'pular', 'pulo'],
+    acenar: ['wave', 'acenar', 'hello'], dancar: ['dance', 'dancar', 'samba'], atacar: ['attack', 'punch', 'atacar', 'slash', 'hit'], sentar: ['sit', 'sentar'], morrer: ['death', 'die', 'dead', 'morrer'] };
+
+  // ---------- Animador ----------
+  function Animador(raiz, clipes, pivo) {
+    var T = G.THREE;
+    this.raiz = raiz; this.pivo = pivo || raiz;
+    this.clipes = clipes || [];
+    this.mixer = this.clipes.length ? new T.AnimationMixer(raiz) : null;
+    this.ossos = d3.mapearOssos(raiz);
+    this.temEsqueleto = !!(this.ossos.quadril || this.ossos.coxaE || this.ossos.bracoE);
+    this.t = 0; this.preset = null; this.anterior = null; this.mistura = 1; this.acao = null; this.nome = '';
+    this.prepararRepouso();
+  }
+  d3.Animador = Animador;
+  Animador.prototype.prepararRepouso = function () {
+    var T = G.THREE;
+    this.raiz.updateMatrixWorld(true);
+    var qRaizInv = new T.Quaternion(); this.raiz.getWorldQuaternion(qRaizInv); qRaizInv.invert();
+    this.rep = {};
+    var abaixo = new T.Vector3(0, -1, 0);
+    for (var k in this.ossos) {
+      var b = this.ossos[k];
+      var P = new T.Quaternion();
+      if (b.parent) { b.parent.getWorldQuaternion(P); P.premultiply(qRaizInv); }
+      var r = { R: b.quaternion.clone(), P: P, Pi: P.clone().invert() };
+      // braco em pose T (horizontal): corrige para os bracos ficarem para baixo
+      if ((k === 'bracoE' || k === 'bracoD') && b.children.length) {
+        var w0 = new T.Vector3(), w1 = new T.Vector3(); b.getWorldPosition(w0);
+        var filho = b.children.filter(function (c) { return c.isBone; })[0] || b.children[0];
+        filho.getWorldPosition(w1);
+        var dir = w1.sub(w0).applyQuaternion(qRaizInv).normalize();
+        if (Math.abs(dir.y) < 0.6) {
+          var alvo = abaixo.clone(); alvo.x = k === 'bracoE' ? 0.12 : -0.12; alvo.normalize();
+          var Dc = new T.Quaternion().setFromUnitVectors(dir, alvo);
+          r.R = r.Pi.clone().multiply(Dc).multiply(r.P).multiply(b.quaternion);
+        }
+      }
+      this.rep[k] = r;
+    }
+    this.raizY0 = this.pivo.position.y;
+  };
+  Animador.prototype.nomes = function () {
+    var l = this.clipes.map(function (c) { return c.name; });
+    if (this.temEsqueleto) d3.NOMES_PRESETS.forEach(function (n) { if (l.indexOf(n) < 0) l.push(n); });
+    return l;
+  };
+  Animador.prototype.acharClipe = function (nome) {
+    if (!nome) return null;
+    var n = String(nome).toLowerCase(), l = this.clipes, i;
+    for (i = 0; i < l.length; i++) if (l[i].name.toLowerCase() === n) return l[i];
+    var ap = APELIDOS[n] || [n];
+    for (var a = 0; a < ap.length; a++) for (i = 0; i < l.length; i++) if (l[i].name.toLowerCase().replace(/^.*\|/, '').indexOf(ap[a]) >= 0) return l[i];
+    return null;
+  };
+  /** Toca uma animacao: clipe do modelo (pelo nome) ou animacao pronta (preset). */
+  Animador.prototype.tocar = function (nome, reiniciar) {
+    if (!nome || (nome === this.nome && !reiniciar)) return;
+    var T = G.THREE;
+    var clipe = this.acharClipe(nome);
+    this.nome = nome;
+    if (clipe && this.mixer) {
+      var nova = this.mixer.clipAction(clipe);
+      var pre = d3.PRESETS[String(nome).toLowerCase()];
+      nova.setLoop(pre && !pre.loop ? T.LoopOnce : T.LoopRepeat);
+      nova.clampWhenFinished = true;
+      nova.reset().setEffectiveWeight(1).fadeIn(0.2).play();
+      if (this.acao && this.acao !== nova) this.acao.fadeOut(0.2);
+      this.acao = nova;
+      if (this.preset) { this.anterior = null; this.preset = null; this.restaurar(); }
+      return;
+    }
+    var p = d3.PRESETS[String(nome).toLowerCase()];
+    if (!p || !this.temEsqueleto) return;
+    if (this.acao) { this.acao.fadeOut(0.2); this.acao = null; }
+    this.anterior = this.preset ? { p: this.preset, t: this.t } : null;
+    this.preset = p; this.t = 0; this.mistura = this.anterior ? 0 : 1;
+  };
+  Animador.prototype.restaurar = function () {
+    for (var k in this.rep) this.ossos[k].quaternion.copy(this.rep[k].R);
+    this.pivo.position.y = this.raizY0; this.pivo.rotation.x = 0;
+  };
+  Animador.prototype.atualizar = function (dt) {
+    if (this.mixer) this.mixer.update(dt);
+    if (!this.preset) return;
+    var T = G.THREE;
+    this.t += dt;
+    if (this.anterior) { this.anterior.t += dt; this.mistura = Math.min(1, this.mistura + dt / 0.25); if (this.mistura >= 1) this.anterior = null; }
+    var tp = this.preset.loop ? this.t : Math.min(this.t, this.preset.dur || 1);
+    var a = this.preset.f(tp), b = null, m = this.mistura;
+    if (this.anterior) { var p0 = this.anterior.p; b = p0.f(p0.loop ? this.anterior.t : Math.min(this.anterior.t, p0.dur || 1)); }
+    var e = this._e || (this._e = new T.Euler()), q = this._q || (this._q = new T.Quaternion());
+    for (var k in this.rep) {
+      var v = a[k] || [0, 0, 0];
+      if (b) { var u = b[k] || [0, 0, 0]; v = [u[0] + (v[0] - u[0]) * m, u[1] + (v[1] - u[1]) * m, u[2] + (v[2] - u[2]) * m]; }
+      var r = this.rep[k];
+      e.set(v[0], v[1], v[2], 'XYZ');
+      q.setFromEuler(e);
+      // local = P^-1 * D * P * R  (rotacao no espaco do personagem, em volta da junta)
+      this.ossos[k].quaternion.copy(r.Pi).multiply(q).multiply(r.P).multiply(r.R);
+    }
+    var y = a.raizY || 0, rx = a.raizRx || 0;
+    if (b) { y = (b.raizY || 0) + (y - (b.raizY || 0)) * m; rx = (b.raizRx || 0) + (rx - (b.raizRx || 0)) * m; }
+    this.pivo.position.y = this.raizY0 + y;
+    this.pivo.rotation.x = rx;
+  };
+
+  /**
+   * Monta o objeto 3D de uma definicao (malha, modelo ou boneco).
+   * Devolve {obj: THREE.Group, altura, animador (pode chegar depois), aoPronto(fn)}.
+   * O grupo tem a origem no CENTRO do colisor (como o motor); o modelo fica com os pes embaixo.
+   */
+  d3.construir = function (comps, base, aoErro) {
+    var T = G.THREE;
+    var grupo = new T.Group();
+    var r = { obj: grupo, animador: null, prontos: [] };
+    r.aoPronto = function (f) { if (r.animador || r.pronto) f(r); else r.prontos.push(f); };
+    function pronto() { r.pronto = true; r.prontos.forEach(function (f) { f(r); }); r.prontos = []; }
+    var m = comps.malha, mo = comps.modelo, bo = comps.boneco;
+    if (m) {
+      var w = Number(m.largura) || 1, d = Number(m.profundidade) || (m.forma === 'plano' ? 10 : 1), h = Number(m.altura) || 1;
+      var geo = m.forma === 'esfera' ? new T.SphereGeometry(w / 2, 28, 18)
+        : m.forma === 'cilindro' ? new T.CylinderGeometry(w / 2, w / 2, h, 24)
+        : m.forma === 'plano' ? new T.PlaneGeometry(w, d)
+        : new T.BoxGeometry(w, h, d);
+      var mat = new T.MeshStandardMaterial({ color: m.cor || '#8b7cff', roughness: m.aspereza == null ? 0.6 : Number(m.aspereza), metalness: m.metal == null ? 0.05 : Number(m.metal) });
+      if (m.imagem) { var tx = new T.TextureLoader().load((base || '') + m.imagem); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(Number(m.repetir) || 1, Number(m.repetir) || 1); mat.map = tx; }
+      var mesh = new T.Mesh(geo, mat);
+      mesh.castShadow = m.forma !== 'plano'; mesh.receiveShadow = true;
+      if (m.forma === 'plano') mesh.rotation.x = -Math.PI / 2;
+      grupo.add(mesh);
+      r.altura = m.forma === 'plano' ? 0.1 : h;
+      pronto();
+      return r;
+    }
+    var col = comps.colisor || {};
+    var alturaCol = Number(col.altura) || (mo && Number(mo.ajustarAltura)) || (bo && Number(bo.altura)) || 1.8;
+    r.altura = alturaCol;
+    var pivo = new T.Group();               // recebe o balanco das animacoes
+    pivo.position.y = -alturaCol / 2;       // pes na base do colisor
+    grupo.add(pivo);
+    if (bo) {
+      var b = d3.boneco(bo);
+      pivo.add(b);
+      r.modelo = b;
+      r.animador = new Animador(b, [], b);
+      r.animador.tocar(bo.animacao || 'parado');
+      pronto();
+      return r;
+    }
+    if (mo && mo.arquivo) {
+      d3.carregar(mo.arquivo, base, function (res, erro) {
+        if (!res) { if (aoErro) aoErro('Modelo ' + mo.arquivo + ': ' + erro); pronto(); return; }
+        var cena = T.SkeletonUtils ? T.SkeletonUtils.clone(res.cena) : res.cena.clone(true);
+        cena.traverse(function (o) {
+          if (o.isMesh) {
+            o.castShadow = true; o.receiveShadow = true;
+            if (mo.cor && o.material) { o.material = o.material.clone(); o.material.color && o.material.color.set(mo.cor); }
+          }
+        });
+        var aj = new T.Group(); aj.add(cena);
+        // escala para a altura pedida e pes no chao
+        cena.updateMatrixWorld(true);
+        var caixa = new T.Box3().setFromObject(cena), tam = new T.Vector3(); caixa.getSize(tam);
+        var esc = Number(mo.escala) || 1;
+        if (Number(mo.ajustarAltura) > 0 && tam.y > 0) esc *= Number(mo.ajustarAltura) / tam.y;
+        aj.scale.setScalar(esc);
+        var centro = new T.Vector3(); caixa.getCenter(centro);
+        cena.position.x -= centro.x; cena.position.z -= centro.z; cena.position.y -= caixa.min.y;
+        aj.position.y = Number(mo.deslocZ) || 0;
+        aj.rotation.y = (Number(mo.giro) || 0) * Math.PI / 180;
+        pivo.add(aj);
+        r.modelo = cena;
+        r.clipes = res.clipes;
+        r.animador = new Animador(cena, res.clipes, aj);
+        r.animador.tocar(mo.animacao || (res.clipes[0] ? res.clipes[0].name : 'parado'));
+        pronto();
+      });
+      return r;
+    }
+    pronto();
+    return r;
+  };
+
+  /** Escolhe a animacao do personagem pelo movimento (parado/andar/correr/pular). */
+  d3.animarPersonagem = function (o, pc) {
+    if (!o._anim3d || pc.animAuto === false || o._animForcada > (Flow.jogo.tempo || 0)) return;
+    var v = Math.sqrt(o.vx * o.vx + o.vy * o.vy);
+    var nome = !o.noChao && Math.abs(o.vz) > 0.5 ? (pc.animPular || 'pular')
+      : v > (Number(pc.velocidade) || 4) * 1.15 ? (pc.animCorrer || 'correr')
+      : v > 0.4 ? (pc.animAndar || 'andar') : (pc.animParado || 'parado');
+    o._anim3d.tocar(nome);
   };
 })(this);

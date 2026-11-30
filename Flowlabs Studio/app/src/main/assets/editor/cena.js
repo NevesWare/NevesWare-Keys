@@ -31,6 +31,15 @@
     tilemap: { nome: 'Tilemap', ic: 'tilemap', cor: 'var(--verde)', padrao: { tamanho: 32, largura: 20, altura: 12, dados: [], solido: true, cores: ['#5BE3A5', '#3B2F7A', '#8B7CFF', '#FFC857'] }, campos: [
       ['imagem', 'arquivo', 'Tileset', IMG, 'img'], ['tamanho', 'num', 'Tamanho do tile'], ['largura', 'num', 'Colunas'], ['altura', 'num', 'Linhas'],
       ['colunasTileset', 'num', 'Colunas do tileset'], ['solido', 'bool', 'Solido'], ['plataforma', 'bool', 'Plataforma'], ['cores', 'json', 'Cores (sem tileset)']] },
+    modelo: { nome: 'Modelo 3D', ic: 'cena', cor: 'var(--azul)', padrao: { arquivo: '', ajustarAltura: 0, escala: 1, giro: 0, deslocZ: 0, animacao: '' }, campos: [
+      ['arquivo', 'arquivo', 'Arquivo (glb, gltf, obj, fbx)', 'glb,gltf,obj,fbx', 'modelos'], ['ajustarAltura', 'num', 'Ajustar altura (m, 0 = original)'], ['escala', 'num', 'Escala extra'],
+      ['giro', 'num', 'Girar modelo (graus)'], ['deslocZ', 'num', 'Subir/descer (m)'], ['animacao', 'anim', 'Animacao inicial'], ['cor', 'cor', 'Cor (pinta tudo)']] },
+    boneco: { nome: 'Boneco (esqueleto pronto)', ic: 'mao', cor: 'var(--rosa)', padrao: { altura: 1.8, corPele: '#f1c27d', corRoupa: '#ffffff', corCalca: '#3b3b46', corCabelo: '#222222', animacao: 'parado' }, campos: [
+      ['altura', 'num', 'Altura (m)'], ['corPele', 'cor', 'Pele'], ['corRoupa', 'cor', 'Roupa'], ['corCalca', 'cor', 'Calca'], ['corCabelo', 'cor', 'Cabelo'], ['animacao', 'anim', 'Animacao inicial']] },
+    personagem: { nome: 'Personagem (controle 3a pessoa)', ic: 'jogo', cor: 'var(--amarelo)', padrao: { velocidade: 4, corrida: 7.5, pulo: 8.5, animAuto: true, animParado: 'parado', animAndar: 'andar', animCorrer: 'correr', animPular: 'pular' }, campos: [
+      ['velocidade', 'num', 'Velocidade andando'], ['corrida', 'num', 'Velocidade correndo'], ['pulo', 'num', 'Forca do pulo'],
+      ['animParado', 'anim', 'Anim. parado'], ['animAndar', 'anim', 'Anim. andar'], ['animCorrer', 'anim', 'Anim. correr'], ['animPular', 'anim', 'Anim. pular'],
+      ['botaoPular', 'txt', 'Botao de pular (A)'], ['botaoCorrer', 'txt', 'Botao de correr (B)'], ['animAuto', 'bool', 'Animar sozinho']] },
     malha: { nome: 'Malha 3D', ic: 'cena', cor: 'var(--texto2)', padrao: { forma: 'cubo', cor: '#8B7CFF', largura: 1, altura: 1, profundidade: 1 }, campos: [
       ['forma', 'esc', 'Forma', ['cubo', 'esfera', 'cilindro', 'plano']], ['cor', 'cor', 'Cor'], ['largura', 'num', 'Largura (x)'], ['profundidade', 'num', 'Profundidade (y)'], ['altura', 'num', 'Altura (z)'],
       ['imagem', 'arquivo', 'Textura', IMG, 'img'], ['repetir', 'num', 'Repetir textura'], ['aspereza', 'num', 'Aspereza (0-1)'], ['metal', 'num', 'Metal (0-1)']] }
@@ -52,6 +61,10 @@
     { nome: 'Chao', ic: 'tilemap', z: -0.25, comps: [['malha', { forma: 'cubo', cor: '#2b2b33', largura: 20, profundidade: 20, altura: 0.5 }], ['colisor', {}]] },
     { nome: 'Esfera', ic: 'alvo', z: 0.5, comps: [['malha', { forma: 'esfera', cor: '#7fd3ff' }], ['colisor', {}]] },
     { nome: 'Cilindro', ic: 'camadas', z: 0.5, comps: [['malha', { forma: 'cilindro', cor: '#bdbdbd' }], ['colisor', {}]] },
+    { nome: 'Boneco jogavel', ic: 'mao', tag: 'jogador', z: 0.9, camera: true, comps: [['boneco', {}], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica', { atrito: 0.6 }], ['personagem', { animAuto: true }], ['script', 'novo']] },
+    { nome: 'Boneco (NPC)', ic: 'usuario', z: 0.9, comps: [['boneco', { corRoupa: '#7fd3ff', animacao: 'acenar' }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }]] },
+    { nome: 'Importar modelo 3D', ic: 'importar', importar: true, comps: [] },
+    { nome: 'Assets do projeto', ic: 'pasta', assets: true, comps: [] },
     { nome: 'Jogador 3D', ic: 'mao', tag: 'jogador', z: 1, comps: [['malha', { forma: 'cubo', cor: '#ffffff', largura: 0.9, profundidade: 0.9, altura: 1.6 }], ['colisor', {}], ['fisica', { atrito: 0.6 }], ['script', 'novo']] },
     { nome: 'Moeda 3D', ic: 'check', z: 0.6, comps: [['malha', { forma: 'cilindro', cor: '#ffd84d', largura: 0.7, altura: 0.15 }], ['colisor', { largura: 0.8, profundidade: 0.8, altura: 0.8, gatilho: true }]] },
     { nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
@@ -166,6 +179,25 @@
   }
   function ferramentas() {
     var f = document.getElementById('ferramentas'); f.innerHTML = '';
+    if (eh3d() && window.THREE) {
+      iniciarVista3D();
+      var mapa = { mover: 'translate', girar: 'rotate', escalar: 'scale', mao: 'nenhum' };
+      if (!mapa[ferramenta]) ferramenta = 'mover';
+      [['mover', 'mover', 'Mover'], ['girar', 'girar', 'Girar'], ['escalar', 'escalar', 'Escalar'], ['mao', 'mao', 'So olhar (sem gizmo)']].forEach(function (x) {
+        f.appendChild(U.bt(x[1], function () { ferramenta = x[0]; if (V) V.modo(mapa[x[0]]); ferramentas(); }, x[2], 'peq' + (ferramenta === x[0] ? ' on' : '')));
+      });
+      if (V) V.modo(mapa[ferramenta]);
+      f.appendChild(U.bt('grade', function () { grade = !grade; ferramentas(); }, 'Grade', 'peq' + (grade ? ' on' : '')));
+      f.appendChild(U.bt('ima', function () { encaixe = !encaixe; if (V) V.encaixe(encaixe); ferramentas(); U.aviso(encaixe ? 'Encaixe: 0.5 m, 15°' : 'Encaixe desligado'); }, 'Encaixe', 'peq' + (encaixe ? ' on' : '')));
+      f.appendChild(U.bt('camera', function () {
+        U.menu('Vista', [['perspectiva', 'Perspectiva'], ['topo', 'De cima'], ['frente', 'De frente'], ['lado', 'De lado']].map(function (v) { return { icone: 'camera', texto: v[1], acao: function () { V.vistaPronta(v[0]); } }; }));
+      }, 'Vistas', 'peq'));
+      f.appendChild(U.bt('alvo', function () { if (V) V.focar(sel); }, 'Focar no selecionado', 'peq'));
+      f.appendChild(U.bt('nos', function () { if (V) { V.mostrarEsqueletos(!V.esqueletos); ferramentas(); } }, 'Esqueletos', 'peq' + (V && V.esqueletos ? ' on' : '')));
+      f.appendChild(U.bt('play', function () { if (V) { V.animar = !V.animar; ferramentas(); } }, 'Animar previa', 'peq' + (V && V.animar ? ' on' : '')));
+      document.getElementById('tiles').style.display = 'none';
+      return;
+    }
     [['mover', 'mover', 'Mover'], ['girar', 'girar', 'Girar'], ['escalar', 'escalar', 'Escalar'], ['mao', 'mao', 'Arrastar a vista']].forEach(function (x) {
       f.appendChild(U.bt(x[1], function () { ferramenta = x[0]; ferramentas(); }, x[2], 'peq' + (ferramenta === x[0] ? ' on' : '')));
     });
@@ -271,8 +303,9 @@
       c.appendChild(C.texto('Botoes (ex.: A,B)', (ctl.botoes || []).join(','), function (v) { ctl.botoes = String(v).split(',').map(function (s) { return s.trim(); }).filter(Boolean); mudou(); }));
       c.appendChild(C.bool('Pixel art (sem suavizar)', !!cena.pixelado, function (v) { cena.pixelado = v; mudou(); desenhar(); }));
       c.appendChild(C.escolha('Dimensao', cena.dimensao || '2d', ['2d', '3d'], function (v) {
-        cena.dimensao = v; mudou(); ajustarZoom(); desenhar();
-        if (v === '3d' && !S.existe('js/lib/three.min.js')) U.aviso('3D precisa de js/lib/three.min.js (crie um projeto "Jogo 3D" para ter o arquivo)');
+        cena.dimensao = v;
+        if (v === '3d') { S.prepararTres(); U.aviso('Cena 3D: three.js foi colocado em js/lib e no index.html'); }
+        mudou(); ajustarZoom(); ferramentas(); desenhar();
       }));
       if (eh3d()) {
         var c3 = cena.camera3d = cena.camera3d || {};
@@ -308,9 +341,11 @@
     });
   }
   function criarObjeto(p) {
+    if (p.importar) { U._aoImportar = function (rel) { if (rel) usarModelo(rel); }; S.importar('modelos'); return; }
+    if (p.assets) { menuAssets(); return; }
     var o = { id: novoId(), nome: p.nome.split(' ')[0], x: Math.round(vista.x), y: Math.round(vista.y), rotacao: 0, escalaX: 1, escalaY: 1, camada: 1, componentes: [] };
     if (p.tag) o.tag = p.tag;
-    if (eh3d()) { o.x = Math.round(vista.x); o.y = Math.round(vista.y); o.z = p.z == null ? 0.5 : p.z; if (comp({ componentes: [] }, 'x') === null && p.comps.some(function (k) { return k[0] === 'texto'; })) { var r3 = cena.resolucao || { largura: 640, altura: 360 }; o.x = r3.largura / 2; o.y = 40; o.z = 0; } }
+    if (eh3d()) { var al = V && V.ok ? V.orbita.alvo : { x: 0, z: 0 }; o.x = Math.round(al.x * 2) / 2; o.y = Math.round(al.z * 2) / 2; o.z = p.z == null ? 0.5 : p.z; if (comp({ componentes: [] }, 'x') === null && p.comps.some(function (k) { return k[0] === 'texto'; })) { var r3 = cena.resolucao || { largura: 640, altura: 360 }; o.x = r3.largura / 2; o.y = 40; o.z = 0; } }
     var nomes = {}; cena.objetos.forEach(function (x) { nomes[x.nome] = 1; });
     if (nomes[o.nome]) { var n = 2; while (nomes[o.nome + n]) n++; o.nome += n; }
     p.comps.forEach(function (k) {
@@ -319,8 +354,44 @@
     });
     if (comp(o, 'tilemap')) { o.x = 0; o.y = 0; o.camada = 0; }
     cena.objetos.push(o);
+    if (p.camera && eh3d()) { cena.camera3d = cena.camera3d || {}; if (!cena.camera3d.seguir) cena.camera3d.seguir = o.nome; }
     sel = o; mudou(); ferramentas(); gaveta('gInsp', true);
+    if (V && V.ok && eh3d()) { V.sincronizar(); V.selecionar(o); }
   }
+  /** Modelos 3D do projeto (modelos/*.glb...). */
+  function menuAssets() {
+    var l = S.buscar('glb,gltf,obj,fbx');
+    U.folha('Assets 3D do projeto', function (c, fechar) {
+      c.appendChild(el('div', { classe: 'item', aoclick: function () { fechar(); U._aoImportar = function (rel) { if (rel) usarModelo(rel); }; S.importar('modelos'); } }, [el('span', { html: icone('mais') }), el('div', { classe: 'tx' }, ['Importar modelo do celular', el('small', { texto: 'GLB recomendado (tudo em um arquivo). Tambem GLTF, OBJ (+MTL) e FBX' })])]));
+      if (!l.length) c.appendChild(el('div', { classe: 'vazio', texto: 'Nenhum modelo ainda. Importe um .glb (ex.: do Mixamo, Sketchfab, Blender).' }));
+      l.forEach(function (rel) {
+        c.appendChild(el('div', { classe: 'item', aoclick: function () { fechar(); usarModelo(rel); } }, [el('span', { html: icone('cena') }), el('div', { classe: 'tx' }, [rel.split('/').pop(), el('small', { texto: rel })])]));
+      });
+    });
+  }
+  /** Pergunta como usar o modelo: personagem jogavel, objeto com colisao ou decoracao. */
+  function usarModelo(rel) {
+    var nome = rel.split('/').pop().replace(/\.[^.]+$/, '').replace(/[^\w]/g, '') || 'Modelo';
+    U.menu('Usar ' + rel.split('/').pop(), [
+      { icone: 'jogo', texto: 'Personagem jogavel', detalhe: 'Anda com o joystick, pula, corre e anima sozinho (parado/andar/correr/pular)', acao: function () {
+        criarComModelo(nome, rel, [['modelo', { arquivo: rel, ajustarAltura: 1.8 }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica', { atrito: 0.6 }], ['personagem', {}]], 0.9, true, 'jogador');
+      } },
+      { icone: 'usuario', texto: 'Personagem (NPC)', detalhe: 'Fica parado tocando uma animacao', acao: function () {
+        criarComModelo(nome, rel, [['modelo', { arquivo: rel, ajustarAltura: 1.8 }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }]], 0.9);
+      } },
+      { icone: 'cena', texto: 'Objeto com colisao', detalhe: 'Bate e da para subir em cima', acao: function () {
+        criarComModelo(nome, rel, [['modelo', { arquivo: rel }], ['colisor', { largura: 1, profundidade: 1, altura: 1 }]], 0.5);
+      } },
+      { icone: 'imagem', texto: 'Decoracao (sem colisao)', acao: function () { criarComModelo(nome, rel, [['modelo', { arquivo: rel }]], 0); } }
+    ]);
+  }
+  function criarComModelo(nome, rel, comps, z, jogavel, tag) {
+    if (!eh3d()) { cena.dimensao = '3d'; S.prepararTres(); U.aviso('A cena virou 3D (three.js colocado no projeto)'); }
+    var p = { nome: nome, ic: 'cena', z: z, comps: comps.map(function (k) { return k; }), camera: jogavel, tag: tag };
+    if (jogavel) p.comps.push(['script', 'novo']);
+    criarObjeto(p);
+  }
+
   function criarScript(nome) {
     nome = String(nome).replace(/[^\w]/g, '') || 'script';
     var arq = 'scripts/' + nome + '.js';
@@ -349,8 +420,8 @@
   function mover(d) { var l = cena.objetos, i = l.indexOf(sel), j = i + d; if (j < 0 || j >= l.length) return; l.splice(j, 0, l.splice(i, 1)[0]); mudou(); }
   function duplicar() { var c = U.copiar(sel); c.id = novoId(); c.nome = sel.nome + '2'; c.x += passoGrade; c.y += passoGrade; cena.objetos.splice(cena.objetos.indexOf(sel) + 1, 0, c); sel = c; mudou(); }
   function apagar() { cena.objetos.splice(cena.objetos.indexOf(sel), 1); sel = null; mudou(); ferramentas(); }
-  function focar(o) { vista.x = o.x; vista.y = o.y; desenhar(); }
-  function selecionar(o) { sel = o; hier(); insp(); ferramentas(); desenhar(); }
+  function focar(o) { if (eh3d() && V && V.ok) { V.focar(o); return; } vista.x = o.x; vista.y = o.y; desenhar(); }
+  function selecionar(o) { sel = o; if (V && V.ok && eh3d()) V.selecionar(o); hier(); insp(); ferramentas(); desenhar(); }
 
   // ---------- inspetor ----------
   function insp() {
@@ -396,6 +467,7 @@
       ]);
       c.appendChild(U.secao(d.nome, campos, { icone: d.ic, cor: d.cor, extra: extra }));
     });
+    if (eh3d() && (comp(o, 'modelo') || comp(o, 'boneco'))) c.appendChild(secaoAnimacoes(o));
     c.appendChild(el('button', { classe: 'botao', estilo: 'margin:8px 6px;width:calc(100% - 12px)', texto: '+ Adicionar componente', aoclick: function () {
       U.menu('Componente', Object.keys(COMP).map(function (t) {
         return { icone: COMP[t].ic, texto: COMP[t].nome, acao: function () {
@@ -406,6 +478,30 @@
       }));
     } }));
   }
+  /** Previa das animacoes do modelo/boneco e informacoes do esqueleto. */
+  function secaoAnimacoes(o) {
+    var an = V && V.ok ? V.animador(o.id) : null, inf = V && V.ok ? V.info(o.id) : null;
+    var corpo = [];
+    if (!an) corpo.push(el('div', { classe: 'mini', texto: V && V.ok ? 'Carregando o modelo...' : 'A vista 3D nao esta disponivel neste aparelho.' }));
+    else {
+      var nOssos = inf && inf.modelo ? Flow.d3.contarOssos(inf.modelo) : 0, mapeados = Object.keys(an.ossos).length;
+      corpo.push(el('div', { classe: 'mini', texto: 'Esqueleto: ' + nOssos + ' ossos, ' + mapeados + ' reconhecidos (humano)' + (an.clipes.length ? ' · ' + an.clipes.length + ' animacoes no arquivo' : '') + (an.temEsqueleto ? '' : ' · sem esqueleto humano: so as animacoes do arquivo') }));
+      var g = el('div', { estilo: 'display:flex;flex-wrap:wrap;gap:6px;padding:4px 6px 8px' });
+      an.nomes().forEach(function (n) {
+        var doArquivo = an.clipes.some(function (c) { return c.name === n; });
+        g.appendChild(el('button', { classe: 'botao vidro' + (an.nome === n ? ' on' : ''), estilo: 'padding:8px 12px;font-size:12px' + (an.nome === n ? ';border-color:var(--texto)' : ''), texto: (doArquivo ? '🎞 ' : '') + n, aoclick: function () { an.tocar(n, true); insp(); } }));
+      });
+      corpo.push(g);
+      corpo.push(el('div', { classe: 'mini', texto: '🎞 = animacao do arquivo. As outras sao animacoes prontas aplicadas no esqueleto. No codigo: obj.tocarAnimacao("' + (an.nome || 'acenar') + '")' }));
+      var k = comp(o, 'modelo') || comp(o, 'boneco');
+      corpo.push(el('div', { classe: 'acoes' }, [
+        el('button', { classe: 'botao vidro', texto: 'Usar "' + (an.nome || '') + '" como inicial', aoclick: function () { k.animacao = an.nome; mudou(); } }),
+        el('button', { classe: 'botao vidro', texto: V.esqueletos ? 'Esconder esqueleto' : 'Mostrar esqueleto', aoclick: function () { V.mostrarEsqueletos(!V.esqueletos); insp(); } })
+      ]));
+    }
+    return U.secao('Animacoes e esqueleto', corpo, { icone: 'play', cor: 'var(--rosa)' });
+  }
+
   function campo(k, f) {
     var chave = f[0], tipo = f[1], rot = f[2];
     var set = function (v) {
@@ -424,6 +520,12 @@
       case 'esc': return C.escolha(rot, k[chave] || f[3][0], f[3], set);
       case 'json': return C.json(rot, k[chave], set);
       case 'arquivo': return C.arquivo(rot, k[chave], f[3], f[4], set);
+      case 'anim': {
+        var an = sel && V && V.ok ? V.animador(sel.id) : null;
+        var nomes = an ? an.nomes() : Flow.d3.NOMES_PRESETS.slice();
+        if (k[chave] && nomes.indexOf(k[chave]) < 0) nomes.unshift(k[chave]);
+        return C.escolha(rot, k[chave] || '', [{ v: '', t: '(automatica)' }].concat(nomes.map(function (n) { return { v: n, t: n }; })), set);
+      }
     }
     return C.texto(rot, k[chave], set);
   }
@@ -437,6 +539,7 @@
 
   // ---------- desenho ----------
   function redimensionar() {
+    if (V) V.redimensionar();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
     desenhar();
@@ -464,7 +567,41 @@
     return { l: o.x - w / 2, t: o.y - h / 2, r: o.x + w / 2, b: o.y + h / 2 };
   }
   var tempo0 = Date.now();
+  var V = null;
+  function iniciarVista3D() {
+    if (V || !window.Vista3D || !window.THREE) return;
+    V = new Vista3D({
+      pai: document.getElementById('palco'), base: S.url(''),
+      cena: function () { return cena; }, sel: function () { return sel; }, grade: function () { return grade; },
+      aoTocar: function (id) {
+        var o = id ? cena.objetos.filter(function (x) { return x.id === id; })[0] : null;
+        if (o && o === sel) gaveta('gInsp', true);
+        selecionar(o || null);
+      },
+      aoMover: function (o, fim) { if (fim) mudou(); else infoVista(); },
+      aoCarregar: function (o) { if (o === sel) insp(); },
+      erro: function (m) { U.aviso(m); }
+    });
+    V.encaixe(encaixe);
+  }
+  function infoVista() {
+    document.getElementById('info').textContent = (sel ? sel.nome + '  x ' + r1(sel.x || 0) + '  y ' + r1(sel.y || 0) + '  z ' + r1(sel.z || 0) + (sel.rotacao ? '  ' + Math.round(sel.rotacao) + '°' : '') : cena.objetos.length + ' objetos') + '   3D';
+  }
   function desenhar() {
+    if (eh3d()) iniciarVista3D();
+    if (eh3d() && V && V.ok) {
+      cv.style.display = 'none';
+      if (!V.visivel) { V.mostrar(true); }
+      V.sincronizar();
+      var it = sel && V.objs[sel.id];
+      if (V.modoAtual !== 'nenhum' && it && V.tc.object !== it.obj) V.selecionar(sel);
+      if (!sel && V.tc.object) V.tc.detach();
+      V.desenhar();
+      if (!V.arrastando) infoVista();
+      return;
+    }
+    if (V) V.mostrar(false);
+    cv.style.display = 'block';
     var w = cv.width, h = cv.height, c = ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#07051a'; c.fillRect(0, 0, w, h);
@@ -581,7 +718,11 @@
     var raio = (b.b - b.t) / 2 + 30 / vista.zoom, a = ((sel.rotacao || 0) - 90) * RAD;
     return { rot: { x: sel.x + Math.cos(a) * raio, y: sel.y + Math.sin(a) * raio }, esc: { x: b.r, y: b.b } };
   }
-  function lacoDesenho() { if (modo === 'design') desenhar(); setTimeout(function () { requestAnimationFrame(lacoDesenho); }, 120); }
+  function lacoDesenho() {
+    if (modo === 'design') desenhar();
+    if (eh3d() && V && V.ok) requestAnimationFrame(lacoDesenho);
+    else setTimeout(function () { requestAnimationFrame(lacoDesenho); }, 120);
+  }
 
   // ---------- toque ----------
   var toques = {}, gesto = null;
@@ -691,7 +832,7 @@
   Editor.salvarJa = function () { salvarJa(); };
   Editor.aoVoltarAoEditor = function () { var n = S.ler(arquivo); if (n != null && n !== texto) aplicarTexto(n, true); desenhar(); };
   Editor._estado = function () { return { cena: cena, sel: sel, arquivo: arquivo, vista: vista }; };
-  Editor._api = { criarObjeto: criarObjeto, PRESETS: PRESETS, selecionar: selecionar, mundoParaTela: mundoParaTela, definirFerramenta: function (f) { ferramenta = f; ferramentas(); } };
+  Editor._api = { vista: function () { return V; }, criarObjeto: criarObjeto, PRESETS: PRESETS, selecionar: selecionar, mundoParaTela: mundoParaTela, definirFerramenta: function (f) { ferramenta = f; ferramentas(); } };
 
   ec = new EditorCodigo(document.getElementById('codigoArea'), {
     linguagem: 'json', espera: 600,

@@ -420,8 +420,11 @@ public class MainActivity extends Activity {
         }));
         c.addView(secao("NOVIDADES DA VERSAO " + SplashActivity.VERSAO));
         LinearLayout g = Ui.painel(this, 22, 16);
-        String[] nov = {"Tema preto e branco minimalista (tambem branco e glass roxo)", "Jogos 3D com three.js offline", "Editor de codigo: copiar tudo, colar, substituir tudo e apagar",
-                "Importa qualquer zip (FlowLabs, AIDE ou pasta comum)", "Designer de layouts: Design | Dividir | Codigo", "Assistente de novo projeto com 5 modelos"};
+        String[] nov = {"Editor 3D de verdade: camera em volta, gizmo de mover/girar/escalar, toque para selecionar",
+                "Importar modelos 3D (GLB, GLTF, OBJ, FBX) e usar como personagem jogavel",
+                "Boneco pronto com esqueleto e 9 animacoes (parado, andar, correr, pular, acenar, dancar, atacar, sentar, morrer)",
+                "Animacoes prontas funcionam em esqueletos importados (estilo Mixamo)", "Mapa do projeto: todas as telas, layouts XML e codigo Java",
+                "Editor de codigo com copiar tudo, colar e substituir tudo", "Importa qualquer zip (FlowLabs, AIDE ou pasta)"};
         for (String s : nov) {
             TextView t = Ui.texto(this, "•  " + s, 13, Ui.TEXTO_2);
             t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));

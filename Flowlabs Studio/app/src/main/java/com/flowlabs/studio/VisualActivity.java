@@ -208,7 +208,8 @@ public class VisualActivity extends Activity {
                     destinoMidia = pastaDestino == null || pastaDestino.length() == 0 ? "img" : pastaDestino;
                     Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                     i.setType("*/*");
-                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "audio/*"});
+                    // modelos 3D (glb, gltf, obj, fbx) nao tem tipo padrao: aceita qualquer arquivo
+                    if (!destinoMidia.startsWith("modelos")) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "audio/*"});
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     try { startActivityForResult(Intent.createChooser(i, "Escolha"), PEDIR_MIDIA); } catch (Throwable t) { }
                 }
@@ -237,6 +238,14 @@ public class VisualActivity extends Activity {
         @JavascriptInterface
         public String tema() { return Ui.TEMA; }
 
+        /** Mapa do projeto (telas, layouts, classes) em JSON. */
+        @JavascriptInterface
+        public String estrutura() { return Estrutura.analisar(Projeto.abrirQualquer(pasta)).toString(); }
+
+        /** Deixa o projeto pronto para 3D: copia three.js + carregadores e coloca no index.html. */
+        @JavascriptInterface
+        public boolean prepararTres() { return Projeto.prepararTres(VisualActivity.this, pasta); }
+
         @JavascriptInterface
         public void vibrar(int ms) {
             try { ((android.os.Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(Math.max(1, Math.min(ms, 200))); } catch (Throwable t) { }
@@ -260,7 +269,12 @@ public class VisualActivity extends Activity {
             String tipo = getContentResolver().getType(u);
             if (Arq.extensao(nome).length() == 0) {
                 if (tipo != null && tipo.startsWith("image/")) nome += "." + tipo.substring(6).replace("jpeg", "jpg");
+                else if (destinoMidia.startsWith("modelos")) nome += tipo != null && tipo.contains("gltf+json") ? ".gltf" : ".glb";
                 else nome += ".mp3";
+            }
+            if (destinoMidia.startsWith("modelos") && !Arq.ehModelo(nome) && !Arq.ehImagem(nome) && !nome.toLowerCase().endsWith(".mtl") && !nome.toLowerCase().endsWith(".bin")) {
+                Ui.aviso(this, "Formato de modelo nao suportado: " + nome + " (use .glb, .gltf, .obj ou .fbx)");
+                return;
             }
             File dir = new File(pasta, destinoMidia);
             if (!Arq.dentro(pasta, dir)) dir = new File(pasta, "img");

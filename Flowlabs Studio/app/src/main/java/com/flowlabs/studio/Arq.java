@@ -238,6 +238,11 @@ public class Arq {
         return e.equals("mp3") || e.equals("ogg") || e.equals("wav") || e.equals("m4a");
     }
 
+    public static boolean ehModelo(String nome) {
+        String e = extensao(nome);
+        return e.equals("glb") || e.equals("gltf") || e.equals("obj") || e.equals("fbx");
+    }
+
     public static boolean ehTexto(String nome) {
         String e = extensao(nome);
         return e.equals("html") || e.equals("htm") || e.equals("css") || e.equals("js") || e.equals("json") || e.equals("md")
@@ -255,6 +260,7 @@ public class Arq {
         if (e.equals("json")) return "json";
         if (e.equals("zip")) return "zip";
         if (e.equals("apk")) return "apk";
+        if (ehModelo(n)) return "cubo";
         if (e.equals("js") || e.equals("html") || e.equals("css") || e.equals("java") || e.equals("kt") || e.equals("gradle") || e.equals("xml")) return "codigo";
         return "arquivo";
     }

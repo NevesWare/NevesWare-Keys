@@ -217,6 +217,26 @@ public class Projeto {
         return p;
     }
 
+    /** Copia js/lib/three.min.js e three-extras.min.js (se faltarem) e inclui no index.html antes do motor. */
+    public static boolean prepararTres(Context c, File pasta) {
+        try {
+            String[] libs = {"three.min.js", "three-extras.min.js", "THREE-LICENSE.txt"};
+            for (String l : libs) {
+                File d = new File(pasta, "js/lib/" + l);
+                if (!d.isFile()) Arq.copiarAsset(c.getAssets(), "template/jogo3d/js/lib/" + l, d);
+            }
+            File idx = new File(pasta, "index.html");
+            String h = Arq.lerTextoOu(idx, null);
+            if (h != null) {
+                String novo = h;
+                if (!novo.contains("three.min.js")) novo = novo.replaceFirst("(<script[^>]*js/flow\\.js)", "<script src=\"js/lib/three.min.js\"></script>\n  $1");
+                if (!novo.contains("three-extras.min.js")) novo = novo.replaceFirst("(<script[^>]*js/flow\\.js)", "<script src=\"js/lib/three-extras.min.js\"></script>\n  $1");
+                if (!novo.equals(h)) Arq.escreverTexto(idx, novo);
+            }
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
     static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;"); }
 
     /** Renomeia o projeto (nome no flow.json e, se quiser, a pasta). */

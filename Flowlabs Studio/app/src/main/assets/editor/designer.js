@@ -268,11 +268,28 @@
       } });
     } else {
       var dir = arquivo.slice(0, arquivo.lastIndexOf('/'));
-      (S.listar(dir) || []).forEach(function (x) {
+      var mapa = S.estrutura();
+      if (mapa && mapa.layouts && mapa.layouts.length) {
+        // todas as telas do app: layout + quem usa (Activity, Fragment, Adapter...)
+        var daTela = {};
+        (mapa.telas || []).forEach(function (t) { (t.layouts || []).forEach(function (l) { daTela[l] = t; }); });
+        mapa.layouts.forEach(function (l) {
+          (l.variantes || [l.arquivo]).forEach(function (a) {
+            var t = daTela[a], pasta = a.split('/').slice(-2, -1)[0];
+            itens.push({ icone: a === arquivo ? 'check' : (t ? 'tela' : 'designer'), texto: l.nome + (pasta !== 'layout' ? '  (' + pasta + ')' : '') + (t && t.inicial ? '  · inicial' : ''),
+              detalhe: (l.usadoPor && l.usadoPor.length ? 'usado por ' + l.usadoPor.join(', ') : 'nao usado no codigo'), acao: function () { salvarJa(); abrir(a); } });
+          });
+        });
+      } else (S.listar(dir) || []).forEach(function (x) {
         if (x.pasta || !/\.xml$/.test(x.nome)) return;
         var a = dir + '/' + x.nome;
         itens.push({ icone: a === arquivo ? 'check' : 'tela', texto: x.nome, acao: function () { salvarJa(); abrir(a); } });
       });
+      var cl = mapa && (mapa.classes || []).filter(function (c) { return (c.layouts || []).indexOf(arquivo) >= 0; });
+      if (cl && cl.length) {
+        itens.push('-');
+        cl.forEach(function (c) { itens.push({ icone: 'codigo', texto: 'Codigo desta tela: ' + c.nome, detalhe: c.arquivo, acao: function () { salvarJa(); S.codigo(c.arquivo, 1); } }); });
+      }
       itens.push('-');
       itens.push({ icone: 'mais', texto: 'Novo layout', acao: function () {
         U.pedir('Nome do layout (ex.: activity_login)', 'layout_novo', function (n) {

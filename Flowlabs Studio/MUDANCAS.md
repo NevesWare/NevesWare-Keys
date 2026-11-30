@@ -1,3 +1,59 @@
+# FlowLabs Studio 2.3 — novidades desta versão
+
+## Editor de jogo 3D de verdade
+- A cena 3D agora aparece **em 3D** no editor, e não só vista de cima:
+  - 1 dedo gira a câmera em volta;
+  - 2 dedos dão zoom (pinça) e arrastam a vista;
+  - tocar num objeto seleciona.
+- **Gizmo** de **mover**, **girar** e **escalar** (setas e anéis coloridos), com encaixe de 0,5 m e 15°.
+- Vistas prontas (perspectiva, de cima, de frente, de lado), **focar** no selecionado, grade, **mostrar esqueletos** e ligar/desligar a prévia das animações.
+- Objetos prontos 3D: **Boneco jogável**, **Boneco (NPC)**, Cubo, Chão, Esfera, Cilindro, Moeda, Texto/HUD, Som, **Importar modelo 3D** e **Assets do projeto**.
+
+## Modelos 3D, personagens, esqueletos e animações
+- **Importar modelos**: `.glb` (recomendado), `.gltf`, `.obj` (+`.mtl`) e `.fbx`. Eles vão para a pasta `modelos/`.
+  - Dá para importar no editor de cena ou no explorador ("Importar modelo 3D").
+- Ao importar, você escolhe como usar o modelo: **Personagem jogável**, **Personagem (NPC)**, **Objeto com colisão** ou **Decoração**.
+- O modelo é ajustado sozinho: altura (ex.: 1,8 m), pés no chão e centralizado.
+- **Boneco pronto**: um personagem com **esqueleto de verdade** (17 ossos) e cores editáveis (pele, roupa, calça, cabelo).
+- **9 animações prontas**: parado, andar, correr, pular, acenar, dançar, atacar, sentar e morrer.
+  - Funcionam no boneco **e em modelos importados com esqueleto humano** (nomes estilo Mixamo/Unity).
+  - Modelos em **pose T** têm os braços corrigidos sozinhos.
+- Animações que vêm **dentro do arquivo** (ex.: "Walk" de um GLB) também aparecem e têm prioridade.
+- No inspetor, a seção **Animações e esqueleto** mostra:
+  - quantos ossos o modelo tem e quantos foram reconhecidos;
+  - botões para ver cada animação no editor e "usar como inicial";
+  - mostrar/esconder o esqueleto.
+- **Componente Personagem** (controle em 3ª pessoa):
+  - joystick relativo à câmera; **A** pula, **B** corre;
+  - troca as animações sozinho (parado, andar, correr, pular);
+  - no jogo, arrastar o dedo gira a câmera.
+- O modelo **Jogo 3D** agora vem com o Boneco jogável (C = soco).
+- Qualquer projeto pode virar 3D: o Studio copia o three.js para `js/lib` e coloca no `index.html`.
+
+## Mapa do projeto (todas as telas)
+- Botão **Mapa** na tela do projeto, e "Telas" nos projetos do AIDE.
+- **Projetos Android/AIDE**:
+  - todas as **Activities** do AndroidManifest, com a tela inicial marcada;
+  - o **layout XML** de cada uma (`setContentView` ou ViewBinding) e o **arquivo Java/Kotlin**;
+  - **para onde cada tela vai** (`Intent(..., X.class)`);
+  - **todos os layouts**, com quem usa cada um (Activity, Fragment, Adapter);
+  - todas as classes (Activity, Fragment, Adapter, Service...), recursos (strings, cores, estilos, menus, imagens) e configuração (manifesto, gradle).
+  - Tocar abre no Designer ou no editor de código, já na linha certa.
+- **Projetos FlowLabs**: telas (componentes, quais têm código no `js/app.js`, para onde vão), cenas (2D/3D, objetos, scripts), scripts, código e assets.
+- Busca no mapa.
+- No **Designer**, o seletor de telas de um projeto Android lista **todos os layouts do app**, com quem usa cada um, mais o atalho "Código desta tela".
+
+## O que testar no celular (2.3)
+1. Novo **Jogo 3D** → **Cena**:
+   - girar a câmera com 1 dedo e dar zoom com 2;
+   - tocar no Boneco e mover pelo gizmo;
+   - Inspetor → Animações → tocar em "dancar".
+2. PLAY: andar, correr (B), pular (A), soco (C) e arrastar para girar a câmera.
+3. Importar um `.glb` de personagem (ex.: baixado do Mixamo ou do Sketchfab) → "Personagem jogável" → PLAY.
+4. Abrir um projeto do AIDE → **Telas** (Mapa): conferir Activities, layouts e Java. Tocar numa tela → abrir o layout no Designer.
+
+---
+
 # FlowLabs Studio 2.2 — novidades desta versão
 
 ## Novo nesta versão

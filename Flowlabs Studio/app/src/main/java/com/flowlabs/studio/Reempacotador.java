@@ -39,7 +39,8 @@ public class Reempacotador {
             "com.flowlabs.studio.LoginActivity",
             "com.flowlabs.studio.AjustesActivity",
             "com.flowlabs.studio.ComunidadeActivity",
-            "com.flowlabs.studio.NovoProjetoActivity"));
+            "com.flowlabs.studio.NovoProjetoActivity",
+            "com.flowlabs.studio.EstruturaActivity"));
 
     public static void gerar(File apkCasca, File pastaProjeto, Projeto p, File saida, File pastaChave, Log log) throws Exception {
         if (!Projeto.pacoteValido(p.pacote)) throw new Exception("Pacote invalido: " + p.pacote + " (ex.: com.minhaempresa.meuapp)");

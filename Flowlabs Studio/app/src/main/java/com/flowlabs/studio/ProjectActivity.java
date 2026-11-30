@@ -80,6 +80,10 @@ public class ProjectActivity extends Activity {
             topo.addView(play);
             Ui.espaco(topo, 8);
         }
+        topo.addView(Ui.icone(this, "camadas", 42, new View.OnClickListener() {
+            public void onClick(View v) { mapa(); }
+        }));
+        Ui.espaco(topo, 8);
         topo.addView(Ui.icone(this, "menu", 42, new View.OnClickListener() {
             public void onClick(View v) { menu(); }
         }));
@@ -105,8 +109,8 @@ public class ProjectActivity extends Activity {
                 public void run() { editar(new File(p.pasta, "js/app.js"), 0); }
             }));
         } else if (p.ehAndroid()) {
-            atalhos.addView(atalho("designer", "Layouts", "res/layout (visual + XML)", Ui.VERDE, new Runnable() {
-                public void run() { abrirLayouts(); }
+            atalhos.addView(atalho("designer", "Telas", "Activities, layouts e Java", Ui.VERDE, new Runnable() {
+                public void run() { mapa(); }
             }));
             Ui.espaco(atalhos, 12);
             atalhos.addView(atalho("codigo", "Java", "Activities e classes", Ui.AMARELO, new Runnable() {
@@ -440,10 +444,24 @@ public class ProjectActivity extends Activity {
                 .item("imagem", "Adicionar imagem/som da galeria", new Runnable() {
                     public void run() { escolherMidia(); }
                 })
+                .item("cubo", "Importar modelo 3D", "glb, gltf, obj, fbx -> pasta modelos/", new Runnable() {
+                    public void run() { escolherModelo(); }
+                })
                 .mostrar();
     }
 
+    boolean importandoModelo = false;
+
+    void escolherModelo() {
+        importandoModelo = true;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("*/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(Intent.createChooser(i, "Modelo 3D"), PEDIR_MIDIA); } catch (Throwable t) { }
+    }
+
     void escolherMidia() {
+        importandoModelo = false;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("*/*");
         i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "audio/*"});
@@ -477,6 +495,12 @@ public class ProjectActivity extends Activity {
         i.putExtra("pasta", p.pasta.getAbsolutePath());
         i.putExtra("editor", editor);
         if (arquivo != null) i.putExtra("arquivo", arquivo);
+        startActivity(i);
+    }
+
+    void mapa() {
+        Intent i = new Intent(this, EstruturaActivity.class);
+        i.putExtra("pasta", p.pasta.getAbsolutePath());
         startActivity(i);
     }
 
@@ -579,6 +603,9 @@ public class ProjectActivity extends Activity {
         Ui.Folha f = new Ui.Folha(this, p.nome);
         if (p.flow || new File(p.pasta, "index.html").isFile()) f.item("play", "Preview", "Roda com as funcoes nativas", new Runnable() {
             public void run() { preview(null); }
+        });
+        f.item("camadas", "Mapa do projeto", "Todas as telas, layouts XML e codigo", new Runnable() {
+            public void run() { mapa(); }
         });
         f.item("info", "Pedir uma mudanca ao Claude", "Exporta o zip e copia o pedido pronto", new Runnable() {
             public void run() { pedirAoClaude(); }
@@ -769,7 +796,12 @@ public class ProjectActivity extends Activity {
                     else if (tipo != null && tipo.startsWith("audio/")) nome += tipo.contains("ogg") ? ".ogg" : ".mp3";
                 }
                 File destDir = atual;
-                if (atual.equals(p.pasta) && p.flow) {
+                if (importandoModelo && Arq.extensao(nome).length() == 0) nome += ".glb";
+                if (importandoModelo || Arq.ehModelo(nome)) {
+                    destDir = new File(p.pasta, "modelos");
+                    destDir.mkdirs();
+                    if (p.flow) Projeto.prepararTres(this, p.pasta);
+                } else if (atual.equals(p.pasta) && p.flow) {
                     destDir = new File(p.pasta, Arq.ehSom(nome) ? "sons" : "img");
                     destDir.mkdirs();
                 }

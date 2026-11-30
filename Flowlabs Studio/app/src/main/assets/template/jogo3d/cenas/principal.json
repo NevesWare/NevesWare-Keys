@@ -10,8 +10,10 @@
  "gravidade3d": 22,
  "camera3d": {
   "seguir": "Jogador",
-  "distancia": 9,
-  "altura": 6
+  "distancia": 7,
+  "altura": 4,
+  "olharAltura": 1,
+  "girarComToque": true
  },
  "luz": {
   "intensidade": 0.9,
@@ -21,7 +23,9 @@
  "controles": {
   "joystick": true,
   "botoes": [
-   "A"
+   "A",
+   "B",
+   "C"
   ]
  },
  "objetos": [
@@ -111,23 +115,37 @@
    "tag": "jogador",
    "x": 0,
    "y": 4,
-   "z": 1,
+   "z": 0.9,
    "componentes": [
     {
-     "tipo": "malha",
-     "forma": "cubo",
-     "cor": "#ffffff",
-     "largura": 0.9,
-     "profundidade": 0.9,
-     "altura": 1.6
+     "tipo": "boneco",
+     "altura": 1.8,
+     "corRoupa": "#ffffff",
+     "corCalca": "#3b3b46",
+     "corPele": "#f1c27d",
+     "corCabelo": "#222222",
+     "animacao": "parado"
     },
     {
-     "tipo": "colisor"
+     "tipo": "colisor",
+     "largura": 0.7,
+     "profundidade": 0.7,
+     "altura": 1.8
     },
     {
      "tipo": "fisica",
      "corpo": "dinamico",
      "atrito": 0.6
+    },
+    {
+     "tipo": "personagem",
+     "velocidade": 4,
+     "corrida": 7.5,
+     "pulo": 8.5,
+     "animParado": "parado",
+     "animAndar": "andar",
+     "animCorrer": "correr",
+     "animPular": "pular"
     },
     {
      "tipo": "script",
