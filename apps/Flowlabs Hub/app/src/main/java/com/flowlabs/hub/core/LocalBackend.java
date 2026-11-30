@@ -532,6 +532,10 @@ public class LocalBackend implements Backend {
         items.add(item("it_tools_apk", "apk", "Flowlabs Tools", "Android", 0, false,
                 "App de utilidades da Flowlabs (gratuito).", "Link de download configurado pelo admin.", "", now - 6000));
 
+        items.get(0).badge = "MAIS VENDIDO";
+        items.get(1).oldPrice = 260; items.get(1).badge = "PROMO";
+        items.get(2).badge = "NOVO";
+
         Notice n = new Notice();
         n.id = "nt_welcome"; n.title = "Bem-vindo à Flowlabs Hub!"; n.kind = "info"; n.pinned = true; n.createdAt = now;
         n.body = "Você ganhou " + config.startCoins + " Flow Coins para começar. Explore a loja!";

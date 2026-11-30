@@ -12,7 +12,7 @@ import android.view.animation.LinearInterpolator;
 
 import com.flowlabs.hub.admin.core.Prefs;
 
-/** Fundo com "bolhas" de cor suaves que se movem devagar — dá a sensação de vidro sobre luz. */
+/** Fundo grafite com brilho suave (estilo FlowLabs Studio). Nas cores de destaque, ganha bolhas coloridas. */
 public class GlassBackground extends View {
     private final Paint base = new Paint();
     private final Paint blob = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -25,7 +25,7 @@ public class GlassBackground extends View {
         super.onAttachedToWindow();
         if (Prefs.animations() && Prefs.animatedBackground()) {
             anim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
-            anim.setDuration(Math.max(8000, Theme.dur(26000)));
+            anim.setDuration(Math.max(10000, Theme.dur(32000)));
             anim.setRepeatCount(ValueAnimator.INFINITE);
             anim.setInterpolator(new LinearInterpolator());
             anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -43,13 +43,21 @@ public class GlassBackground extends View {
     @Override protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
-        base.setShader(new LinearGradient(0, 0, w, h, Theme.bg, Theme.bg2, Shader.TileMode.CLAMP));
+        base.setShader(new LinearGradient(0, 0, w * 0.6f, h, Theme.bg2, Theme.bg, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, base);
         float m = Math.max(w, h);
-        float a = Theme.dark ? 0.38f : 0.30f;
-        drawBlob(c, w * (0.18f + 0.10f * (float) Math.sin(t)), h * (0.16f + 0.06f * (float) Math.cos(t)), m * 0.55f, Theme.alpha(Theme.accent, a));
-        drawBlob(c, w * (0.88f + 0.08f * (float) Math.cos(t * 1.3)), h * (0.45f + 0.10f * (float) Math.sin(t)), m * 0.50f, Theme.alpha(Theme.accent2, a * 0.85f));
-        drawBlob(c, w * (0.35f + 0.12f * (float) Math.sin(t * 0.7 + 1)), h * (0.95f + 0.05f * (float) Math.cos(t * 1.1)), m * 0.48f, Theme.alpha(Theme.shiftHue(Theme.accent, -50), a * 0.7f));
+        // brilho principal (canto superior esquerdo), como nas telas do FlowLabs Studio
+        drawBlob(c, w * (0.15f + 0.05f * (float) Math.sin(t)), h * (0.12f + 0.03f * (float) Math.cos(t)), m * 0.55f,
+                Theme.alpha(Theme.glow, Theme.dark ? 0.55f : 0.9f));
+        // brilho secundário à direita
+        drawBlob(c, w * (0.95f + 0.04f * (float) Math.cos(t * 1.2)), h * (0.55f + 0.05f * (float) Math.sin(t)), m * 0.40f,
+                Theme.alpha(Theme.glow, Theme.dark ? 0.22f : 0.5f));
+        if (!Theme.mono) {
+            drawBlob(c, w * (0.2f + 0.1f * (float) Math.sin(t * 0.8)), h * (0.9f + 0.04f * (float) Math.cos(t)), m * 0.45f,
+                    Theme.alpha(Theme.accent, Theme.dark ? 0.22f : 0.18f));
+            drawBlob(c, w * (0.85f + 0.06f * (float) Math.sin(t)), h * (0.15f), m * 0.35f,
+                    Theme.alpha(Theme.accent2, Theme.dark ? 0.16f : 0.14f));
+        }
     }
 
     private void drawBlob(Canvas c, float x, float y, float r, int color) {

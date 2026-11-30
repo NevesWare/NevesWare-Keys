@@ -16,6 +16,7 @@ import java.io.File;
 
 /** Manutenção, envio de atualização (novo APK), links e recursos do app. */
 public class SystemPage extends Page {
+    private int tab;
 
     @Override public String title() { return "Sistema"; }
 
@@ -29,8 +30,11 @@ public class SystemPage extends Page {
     }
 
     private void fill(LinearLayout root, final AppConfig cfg) {
-        // ---- manutenção
-        root.addView(UI.section(host, "Manutenção"));
+        root.addView(UI.segmented(host, new String[]{"Status", "Versão", "Links", "Recursos", "Dev"}, tab, new UI.OnIndex() {
+            @Override public void on(int i) { tab = i; host.reload(); }
+        }));
+        root.addView(UI.space(host, 10));
+        if (tab == 0) {
         LinearLayout m = UI.card(host);
         m.addView(UI.toggleRow(host, "power", "App em manutenção", "Clientes veem a tela de manutenção", cfg.maintenance, new UI.OnBool() {
             @Override public void on(boolean on) { cfg.maintenance = on; }
@@ -45,12 +49,10 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(m);
-
-        // ---- atualização
-        root.addView(UI.section(host, "Enviar atualização"));
+        } else if (tab == 1) {
         LinearLayout u = UI.card(host);
-        u.addView(UI.caption(host, "Gere o APK novo com versionCode maior, envie para um link (GitHub Releases, Drive, Supabase Storage…) e publique aqui."));
-        u.addView(UI.space(host, 10));
+        u.addView(UI.caption(host, "APK novo com versionCode maior → envie para um link → publique aqui."));
+        u.addView(UI.space(host, 8));
         LinearLayout vr = UI.hbox(host);
         final EditText code = UI.number(host, "Ex.: 2", false);
         code.setText(String.valueOf(cfg.latestVersionCode));
@@ -66,7 +68,7 @@ public class SystemPage extends Page {
         final EditText apk = UI.input(host, "https://…/flowlabs-hub.apk", false);
         apk.setText(cfg.apkUrl);
         u.addView(UI.labeled(host, "Link do APK", apk));
-        final EditText log = UI.area(host, "• Novidade 1\n• Correção 2", 3);
+        final EditText log = UI.area(host, "• Novidade 1\n• Correção 2", 2);
         log.setText(cfg.changelog);
         u.addView(UI.labeled(host, "Novidades (changelog)", log));
         final boolean[] force = {cfg.forceUpdate};
@@ -93,9 +95,7 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(u);
-
-        // ---- links
-        root.addView(UI.section(host, "Links"));
+        } else if (tab == 2) {
         LinearLayout l = UI.card(host);
         final EditText site = UI.input(host, "https://flowlabs…", false);
         site.setText(cfg.siteUrl);
@@ -111,9 +111,7 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(l);
-
-        // ---- recursos
-        root.addView(UI.section(host, "Recursos do app"));
+        } else if (tab == 3) {
         LinearLayout r = UI.card(host);
         r.addView(UI.toggleRow(host, "chat", "Chat global ativo", "Desligado = só a equipe pode falar", cfg.chatEnabled, new UI.OnBool() {
             @Override public void on(boolean on) { cfg.chatEnabled = on; }
@@ -144,9 +142,7 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(r);
-
-        // ---- dados locais (só enquanto não há Supabase)
-        root.addView(UI.section(host, "Desenvolvimento"));
+        } else {
         LinearLayout dev = UI.card(host);
         dev.addView(UI.caption(host, "Enquanto o Supabase não está conectado, os dados ficam salvos neste aparelho."));
         dev.addView(UI.space(host, 10));
@@ -166,6 +162,7 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(dev);
+        }
     }
 
     private void save(final AppConfig cfg, final String ok) {

@@ -1,6 +1,5 @@
 package com.flowlabs.hub.admin.panel;
 
-import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -14,14 +13,17 @@ import com.flowlabs.hub.admin.core.Models.User;
 import com.flowlabs.hub.admin.pages.Cards;
 import com.flowlabs.hub.admin.pages.Page;
 import com.flowlabs.hub.admin.ui.Avatar;
+import com.flowlabs.hub.admin.ui.Paged;
 import com.flowlabs.hub.admin.ui.Theme;
 import com.flowlabs.hub.admin.ui.UI;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** Editar conta: dados, cargo (com prazo de VIP), saldo, senha, banimento e histórico. */
+/** Editar conta em abas: Dados (cargo, VIP, ban), Saldo, Senha e Histórico. */
 public class UserEditorPage extends Page {
     private final String userId;
+    private int tab;
 
     public UserEditorPage(String userId) { this.userId = userId; }
 
@@ -34,44 +36,53 @@ public class UserEditorPage extends Page {
                 return new Object[]{Hub.api().getUser(userId), Hub.api().transactions(userId), Hub.api().purchasedIds(userId)};
             }
             @SuppressWarnings("unchecked")
-            @Override public void ok(Object[] r) {
-                fill(root, (User) r[0], (List<Txn>) r[1], ((List<String>) r[2]).size());
-            }
+            @Override public void ok(Object[] r) { fill(root, (User) r[0], (List<Txn>) r[1], ((List<String>) r[2]).size()); }
             @Override public void err(Exception e) { root.addView(UI.empty(host, "info", "Conta não encontrada", Async.msg(e))); }
         });
         return root;
     }
 
-    private void fill(LinearLayout root, final User u, List<Txn> txns, int ownedCount) {
-        final boolean self = u.id.equals(Hub.user().id);
-        final boolean canEditRoles = Hub.user().isAdmin();
-
+    private void fill(LinearLayout root, User u, List<Txn> txns, int owned) {
         LinearLayout head = UI.card(host);
+        head.setBackground(UI.glass(host, 30, true));
         LinearLayout hr = UI.hbox(host);
         Avatar av = new Avatar(host).set(u.nick, u.avatarPath);
-        av.setLayoutParams(UI.lp(UI.dp(host, 64), UI.dp(host, 64)));
+        av.setLayoutParams(UI.lp(UI.dp(host, 52), UI.dp(host, 52)));
         hr.addView(av);
         LinearLayout ht = UI.vbox(host);
         ht.setPadding(UI.dp(host, 14), 0, 0, 0);
-        ht.addView(UI.h2(host, u.nick));
-        ht.addView(UI.caption(host, u.id + " • desde " + UI.date(u.createdAt)));
-        ht.addView(UI.caption(host, ownedCount + " itens comprados" + (u.vipUntil > 0 ? " • VIP até " + UI.date(u.vipUntil) : "")));
+        ht.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+        ht.addView(UI.ellipsize(UI.text(host, u.nick, 18, Theme.text, true), 1));
+        ht.addView(UI.ellipsize(UI.caption(host, UI.roleLabel(u.role) + " · " + UI.coins(u.balance) + " FC · " + owned + " itens"
+                + (u.vipUntil > 0 ? " · VIP até " + UI.day(u.vipUntil) : "") + (u.banned ? " · BANIDO" : "")), 2));
         hr.addView(ht);
         head.addView(hr);
         root.addView(head);
 
-        // ---- dados
-        root.addView(UI.section(host, "Dados"));
+        root.addView(UI.segmented(host, new String[]{"Dados", "Saldo", "Senha", "Histórico"}, tab, new UI.OnIndex() {
+            @Override public void on(int i) { tab = i; host.reload(); }
+        }));
+        root.addView(UI.space(host, 10));
+        if (tab == 0) data(root, u);
+        else if (tab == 1) balance(root, u);
+        else if (tab == 2) password(root, u);
+        else history(root, txns);
+    }
+
+    private void data(LinearLayout root, final User u) {
+        final boolean self = u.id.equals(Hub.user().id);
+        final boolean canEditRoles = Hub.user().isAdmin();
         LinearLayout data = UI.card(host);
         final EditText nick = UI.input(host, "Nick", false); nick.setText(u.nick);
         final EditText email = UI.input(host, "E-mail", false); email.setText(u.email);
-        final EditText bio = UI.area(host, "Bio", 2); bio.setText(u.bio);
-        data.addView(UI.labeled(host, "Nick", nick));
-        data.addView(UI.labeled(host, "E-mail", email));
-        data.addView(UI.labeled(host, "Bio", bio));
+        LinearLayout r = UI.hbox(host);
+        View nl = UI.labeled(host, "Nick", nick);
+        nl.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+        View el = UI.labeled(host, "E-mail", email);
+        el.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1.3f), host, 10, 0, 0, 0));
+        r.addView(nl); r.addView(el);
+        data.addView(r);
 
-        data.addView(UI.caption(host, "Cargo"));
-        data.addView(UI.space(host, 6));
         final String[] roles = {Models.ROLE_USER, Models.ROLE_VIP, Models.ROLE_STAFF, Models.ROLE_ADMIN};
         final String[] roleNames = {"Membro", "VIP", "Staff", "Admin"};
         int sel = 0;
@@ -93,27 +104,27 @@ public class UserEditorPage extends Page {
             }
         };
         paint[0].run();
-        data.addView(segHolder);
+        data.addView(UI.labeled(host, "Cargo", segHolder));
         final EditText vipDays = UI.number(host, "0 = permanente", false);
         long left = u.vipUntil > 0 ? Math.max(1, (u.vipUntil - System.currentTimeMillis() + 86399999L) / 86400000L) : 0;
         vipDays.setText(String.valueOf(left));
-        View vl = UI.labeled(host, "Dias de VIP (só para cargo VIP, 0 = permanente)", vipDays);
+        View vl = UI.labeled(host, "Dias de VIP (só cargo VIP · 0 = permanente)", vipDays);
         vl.setLayoutParams(UI.margins(UI.lp(UI.MATCH, UI.WRAP), host, 0, 10, 0, 0));
         data.addView(vl);
         final boolean[] banned = {u.banned};
-        if (!self) data.addView(UI.toggleRow(host, "lock", "Conta banida", "Impede o login e desconecta o usuário", u.banned, new UI.OnBool() {
+        if (!self) data.addView(UI.toggleRow(host, "lock", "Conta banida", "Impede o login", u.banned, new UI.OnBool() {
             @Override public void on(boolean on) { banned[0] = on; }
         }));
-        data.addView(UI.space(host, 8));
-        data.addView(UI.button(host, "Salvar dados", "check", 0, new View.OnClickListener() {
+        root.addView(data);
+        root.addView(UI.button(host, "Salvar dados", "check", 0, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                final String n = nick.getText().toString().trim(), em = email.getText().toString().trim(), b = bio.getText().toString().trim();
+                final String n = nick.getText().toString().trim(), em = email.getText().toString().trim();
                 final String newRole = roles[selected[0]];
                 final long days = UI.parseLong(vipDays.getText().toString(), 0);
                 Async.run(new Async.Job<Boolean>() {
                     @Override public Boolean run() throws Exception {
-                        User cur = Hub.api().getUser(u.id); // pega o saldo mais recente
-                        cur.nick = n; cur.email = em; cur.bio = b; cur.role = newRole; cur.banned = banned[0];
+                        User cur = Hub.api().getUser(u.id); // saldo mais recente
+                        cur.nick = n; cur.email = em; cur.role = newRole; cur.banned = banned[0];
                         cur.vipUntil = days > 0 ? System.currentTimeMillis() + days * 86400000L : 0;
                         Hub.api().updateUser(cur);
                         return true;
@@ -123,68 +134,76 @@ public class UserEditorPage extends Page {
                 });
             }
         }));
-        root.addView(data);
+    }
 
-        // ---- saldo
-        root.addView(UI.section(host, "Saldo (Flow Coins)"));
+    private void balance(LinearLayout root, final User u) {
         LinearLayout bal = UI.card(host);
-        bal.addView(UI.text(host, UI.coins(u.balance) + " FC", 26, Theme.text, true));
+        LinearLayout big = UI.hbox(host);
+        big.setGravity(android.view.Gravity.CENTER);
+        big.addView(UI.icon(host, "coin", Theme.warn, 26));
+        TextView v = UI.text(host, UI.coins(u.balance) + " FC", 30, Theme.text, true);
+        v.setPadding(UI.dp(host, 10), 0, 0, UI.dp(host, 10));
+        big.addView(v);
+        bal.addView(big);
         final EditText amount = UI.number(host, "Quantidade", false);
-        amount.setLayoutParams(UI.margins(UI.lp(UI.MATCH, UI.WRAP), host, 0, 10, 0, 10));
         bal.addView(amount);
-        final EditText reason = UI.input(host, "Motivo (aparece no histórico)", false);
-        bal.addView(reason);
         LinearLayout quick = UI.hbox(host);
-        quick.setGravity(Gravity.START);
+        quick.setPadding(0, 0, 0, UI.dp(host, 10));
         long[] presets = {100, 500, 1000, 5000};
         for (final long q : presets) {
             quick.addView(UI.chip(host, "+" + UI.coins(q), false, new View.OnClickListener() {
-                @Override public void onClick(View v) { amount.setText(String.valueOf(q)); }
+                @Override public void onClick(View x) { amount.setText(String.valueOf(q)); }
             }));
         }
         bal.addView(quick);
-        bal.addView(UI.space(host, 10));
+        final EditText reason = UI.input(host, "Motivo (aparece no histórico)", false);
+        bal.addView(reason);
+        root.addView(bal);
         LinearLayout btns = UI.hbox(host);
         LinearLayout add = UI.button(host, "Adicionar", "plus", 0, new View.OnClickListener() {
-            @Override public void onClick(View v) { adjust(u, amount, reason, 1); }
+            @Override public void onClick(View x) { adjust(u, amount, reason, 1); }
         });
         add.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         LinearLayout rem = UI.button(host, "Remover", "minus", 2, new View.OnClickListener() {
-            @Override public void onClick(View v) { adjust(u, amount, reason, -1); }
+            @Override public void onClick(View x) { adjust(u, amount, reason, -1); }
         });
         rem.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 8, 0, 0, 0));
         LinearLayout set = UI.button(host, "Definir", "edit", 1, new View.OnClickListener() {
-            @Override public void onClick(View v) { adjust(u, amount, reason, 0); }
+            @Override public void onClick(View x) { adjust(u, amount, reason, 0); }
         });
         set.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 8, 0, 0, 0));
         btns.addView(add); btns.addView(rem); btns.addView(set);
-        bal.addView(btns);
-        root.addView(bal);
+        root.addView(btns);
+    }
 
-        // ---- senha
-        root.addView(UI.section(host, "Senha"));
+    private void password(LinearLayout root, final User u) {
         LinearLayout pw = UI.card(host);
-        pw.addView(UI.row(host, "key", "Redefinir senha", "Define uma nova senha para esta conta", new View.OnClickListener() {
+        final EditText p1 = UI.input(host, "Nova senha (mín. 6)", true);
+        final EditText p2 = UI.input(host, "Confirmar senha", true);
+        pw.addView(UI.labeled(host, "Nova senha para " + u.nick, p1));
+        pw.addView(p2);
+        root.addView(pw);
+        root.addView(UI.button(host, "Redefinir senha", "key", 0, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                UI.prompt(host, "Nova senha para " + u.nick, new String[]{"Nova senha (mín. 6)", "Confirmar senha"}, null, null, "Redefinir", new UI.OnTexts() {
-                    @Override public void on(final String[] r) {
-                        if (!r[0].equals(r[1])) { UI.toast(host, "As senhas não conferem"); return; }
-                        Async.run(new Async.Job<Boolean>() {
-                            @Override public Boolean run() throws Exception { Hub.api().setPassword(u.id, r[0]); return true; }
-                            @Override public void ok(Boolean x) { UI.toast(host, "Senha redefinida"); }
-                            @Override public void err(Exception e) { UI.alert(host, "Ops", Async.msg(e)); }
-                        });
-                    }
+                final String a = p1.getText().toString();
+                if (!a.equals(p2.getText().toString())) { UI.toast(host, "As senhas não conferem"); return; }
+                Async.run(new Async.Job<Boolean>() {
+                    @Override public Boolean run() throws Exception { Hub.api().setPassword(u.id, a); return true; }
+                    @Override public void ok(Boolean x) { UI.toast(host, "Senha redefinida"); p1.setText(""); p2.setText(""); }
+                    @Override public void err(Exception e) { UI.alert(host, "Ops", Async.msg(e)); }
                 });
             }
         }));
-        root.addView(pw);
+    }
 
-        // ---- histórico
-        root.addView(UI.section(host, "Histórico"));
+    private void history(LinearLayout root, List<Txn> txns) {
         LinearLayout hist = UI.card(host);
         if (txns.isEmpty()) hist.addView(UI.caption(host, "Sem movimentações."));
-        for (int i = 0; i < Math.min(30, txns.size()); i++) hist.addView(Cards.txn(host, txns.get(i)));
+        else {
+            List<View> rows = new ArrayList<View>();
+            for (Txn t : txns) rows.add(Cards.txn(host, t));
+            hist.addView(new Paged(host, rows, 1, host.rowsFit(54, 100 + 56 + 52 + 40), 0));
+        }
         root.addView(hist);
     }
 

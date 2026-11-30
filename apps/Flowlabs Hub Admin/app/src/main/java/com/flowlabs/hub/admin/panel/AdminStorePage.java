@@ -10,12 +10,13 @@ import com.flowlabs.hub.admin.core.Models;
 import com.flowlabs.hub.admin.core.Models.StoreItem;
 import com.flowlabs.hub.admin.pages.Cards;
 import com.flowlabs.hub.admin.pages.Page;
+import com.flowlabs.hub.admin.ui.Paged;
 import com.flowlabs.hub.admin.ui.UI;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Lista de itens da loja (inclui ocultos) com acesso ao editor. */
+/** Loja do admin: todos os itens (inclusive ocultos), em páginas, com acesso ao editor. */
 public class AdminStorePage extends Page {
     private String filter;
     private List<StoreItem> items = new ArrayList<StoreItem>();
@@ -25,14 +26,13 @@ public class AdminStorePage extends Page {
 
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
-        root.addView(UI.button(host, "Enviar novo script / item", "plus", 0, new View.OnClickListener() {
+        root.addView(UI.button(host, "Novo item na loja", "plus", 0, new View.OnClickListener() {
             @Override public void onClick(View v) { host.push(new ItemEditorPage(null)); }
         }));
-        root.addView(UI.space(host, 12));
         HorizontalScrollView hs = new HorizontalScrollView(host);
         hs.setHorizontalScrollBarEnabled(false);
         chips = UI.hbox(host);
-        chips.setPadding(0, 0, 0, UI.dp(host, 12));
+        chips.setPadding(0, UI.dp(host, 10), 0, UI.dp(host, 10));
         hs.addView(chips);
         root.addView(hs);
         paintChips();
@@ -63,14 +63,13 @@ public class AdminStorePage extends Page {
         List<View> cards = new ArrayList<View>();
         for (final StoreItem it : items) {
             if (filter != null && !filter.equals(it.type)) continue;
-            LinearLayout c = Cards.item(host, it, false, new View.OnClickListener() {
+            cards.add(Cards.item(host, it, false, new View.OnClickListener() {
                 @Override public void onClick(View v) { host.push(new ItemEditorPage(it.id)); }
-            });
-            c.addView(UI.caption(host, it.sales + " vendas • editado " + UI.ago(it.updatedAt)));
-            cards.add(c);
+            }));
         }
-        if (cards.isEmpty()) { list.addView(UI.empty(host, "store", "Nenhum item", "Toque em \"Enviar novo\" para começar.")); return; }
-        list.addView(UI.grid(host, cards, host.cols(240), 12));
-        for (int i = 0; i < cards.size(); i++) UI.animateIn(cards.get(i), i);
+        if (cards.isEmpty()) { list.addView(UI.empty(host, "store", "Nenhum item", "Toque em \"Novo item\" para começar.")); return; }
+        int cols = Math.max(2, host.cols(170));
+        int rows = host.rowsFit(162, 60 + 58 + 52);
+        list.addView(new Paged(host, cards, cols, cols * rows, 10));
     }
 }

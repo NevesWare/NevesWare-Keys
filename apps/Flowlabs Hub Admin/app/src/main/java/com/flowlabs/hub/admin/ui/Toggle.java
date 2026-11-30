@@ -44,12 +44,21 @@ public class Toggle extends View {
 
     @Override protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight(), rad = h / 2f;
-        r.set(0, 0, w, h);
-        p.setColor(blend(Theme.stroke | 0x22000000, Theme.accent, pos));
+        r.set(1, 1, w - 1, h - 1);
+        // trilho: branco quando ligado (mono), vidro quando desligado
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(blend(Theme.field | 0x10000000, Theme.highlight(), pos));
         c.drawRoundRect(r, rad, rad, p);
-        float m = h * 0.12f;
+        if (pos < 1f) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, h * 0.04f));
+            p.setColor(Theme.alpha(Theme.textFaint, 0.6f * (1f - pos)));
+            c.drawRoundRect(r, rad, rad, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        float m = h * 0.14f;
         float cx = rad + (w - 2 * rad) * pos;
-        p.setColor(0xFFFFFFFF);
+        p.setColor(blend(Theme.textFaint, Theme.mono ? Theme.onAccent : 0xFFFFFFFF, pos));
         c.drawCircle(cx, h / 2f, rad - m, p);
     }
 

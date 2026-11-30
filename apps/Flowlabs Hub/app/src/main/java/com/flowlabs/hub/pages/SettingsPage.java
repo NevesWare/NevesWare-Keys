@@ -13,7 +13,10 @@ import com.flowlabs.hub.ui.Avatar;
 import com.flowlabs.hub.ui.Theme;
 import com.flowlabs.hub.ui.UI;
 
-/** Tela de configurações principal. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Ajustes em blocos: tudo visível numa tela só. */
 public class SettingsPage extends Page {
 
     private AppConfig cfg = new AppConfig();
@@ -34,67 +37,55 @@ public class SettingsPage extends Page {
         });
 
         LinearLayout prof = UI.card(host);
-        prof.setBackground(UI.ripple(host, UI.glass(host, 22, false), 22));
+        prof.setBackground(UI.ripple(host, UI.glass(host, 30, true), 30));
         LinearLayout pr = UI.hbox(host);
         Avatar av = new Avatar(host).set(u.nick, u.avatarPath);
-        av.setLayoutParams(UI.lp(UI.dp(host, 60), UI.dp(host, 60)));
+        av.setLayoutParams(UI.lp(UI.dp(host, 56), UI.dp(host, 56)));
         pr.addView(av);
         LinearLayout pt = UI.vbox(host);
         pt.setPadding(UI.dp(host, 14), 0, 0, 0);
         pt.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         LinearLayout nl = UI.hbox(host);
-        nl.addView(UI.h2(host, u.nick));
-        TextView role = UI.pill(host, UI.roleLabel(u.role), UI.roleColor(u.role));
+        nl.addView(UI.ellipsize(UI.text(host, u.nick, 19, Theme.text, true), 1));
+        TextView role = UI.pill(host, UI.roleLabel(u.role), UI.roleColor(u.role) == Theme.textFaint ? Theme.textDim : UI.roleColor(u.role));
         ((LinearLayout.LayoutParams) role.getLayoutParams()).leftMargin = UI.dp(host, 8);
         nl.addView(role);
         pt.addView(nl);
-        pt.addView(UI.caption(host, u.email == null || u.email.isEmpty() ? "Sem e-mail" : u.email));
+        pt.addView(UI.ellipsize(UI.caption(host, u.email == null || u.email.isEmpty() ? "Sem e-mail" : u.email), 1));
         pr.addView(pt);
-        pr.addView(UI.icon(host, "edit", Theme.textFaint, 20));
+        pr.addView(UI.icon(host, "next", Theme.textFaint, 18));
         prof.addView(pr);
         prof.setOnClickListener(go(new SettingsPages.Profile()));
         root.addView(prof);
         UI.animateIn(prof, 0);
 
-        root.addView(UI.section(host, "Conta"));
-        LinearLayout acc = UI.card(host);
-        acc.addView(UI.row(host, "user", "Perfil", "Foto, nick e bio", go(new SettingsPages.Profile())));
-        acc.addView(UI.row(host, "lock", "Conta e segurança", "E-mail, senha e sessão", go(new SettingsPages.Account())));
+        List<View> tiles = new ArrayList<View>();
+        tiles.add(Cards.miniTile(host, "user", "Perfil", go(new SettingsPages.Profile())));
+        tiles.add(Cards.miniTile(host, "lock", "Conta", go(new SettingsPages.Account())));
         if (!Flavor.ADMIN) {
-            acc.addView(UI.row(host, "wallet", "Carteira", UI.coins(u.balance) + " Flow Coins • códigos • histórico", go(new SettingsPages.Wallet())));
-            acc.addView(UI.row(host, "key", "Resgatar código", "Ganhe moedas e VIP com keys", new View.OnClickListener() {
+            tiles.add(Cards.miniTile(host, "wallet", "Carteira", go(new SettingsPages.Wallet())));
+            tiles.add(Cards.miniTile(host, "key", "Resgatar", new View.OnClickListener() {
                 @Override public void onClick(View v) { Cards.redeem(host, host.reloader()); }
             }));
         }
-        root.addView(acc);
-
-        root.addView(UI.section(host, "Personalização"));
-        LinearLayout look = UI.card(host);
-        look.addView(UI.row(host, "palette", "Aparência", "Tema, cor de destaque e vidro", go(new SettingsPages.Appearance())));
-        look.addView(UI.row(host, "sparkle", "Animações", "Velocidade, fundo animado", go(new SettingsPages.Animations())));
-        look.addView(UI.row(host, "monitor", "Tela e área de trabalho", "Retrato, paisagem e modo desktop", go(new SettingsPages.Display())));
-        root.addView(look);
-
-        root.addView(UI.section(host, "Aparelho"));
-        LinearLayout dev = UI.card(host);
-        dev.addView(UI.row(host, "phone", "Compatibilidade do aparelho", "Verifique e otimize o desempenho", go(new SettingsPages.Compat())));
-        dev.addView(UI.row(host, "trash", "Limpar cache", "Remove fotos antigas e arquivos temporários", new View.OnClickListener() {
+        tiles.add(Cards.miniTile(host, "palette", "Aparência", go(new SettingsPages.Appearance())));
+        tiles.add(Cards.miniTile(host, "sparkle", "Animações", go(new SettingsPages.Animations())));
+        tiles.add(Cards.miniTile(host, "monitor", "Tela", go(new SettingsPages.Display())));
+        tiles.add(Cards.miniTile(host, "phone", "Aparelho", go(new SettingsPages.Compat())));
+        tiles.add(Cards.miniTile(host, "trash", "Limpar cache", new View.OnClickListener() {
             @Override public void onClick(View v) { UI.toast(host, SettingsPages.clearCache(host)); }
         }));
-        root.addView(dev);
-
-        root.addView(UI.section(host, "Flowlabs"));
-        LinearLayout fl = UI.card(host);
-        fl.addView(UI.row(host, "globe", "Site da Flowlabs", "Em breve", new View.OnClickListener() {
+        tiles.add(Cards.miniTile(host, "globe", "Site", new View.OnClickListener() {
             @Override public void onClick(View v) { UI.open(host, cfg.siteUrl); }
         }));
-        fl.addView(UI.row(host, "discord", "Discord da Flowlabs", "Em breve", new View.OnClickListener() {
+        tiles.add(Cards.miniTile(host, "discord", "Discord", new View.OnClickListener() {
             @Override public void onClick(View v) { UI.open(host, cfg.discordUrl); }
         }));
-        fl.addView(UI.row(host, "info", "Sobre e atualizações", "Versão " + Hub.versionName(), go(new SettingsPages.About())));
-        root.addView(fl);
+        tiles.add(Cards.miniTile(host, "info", "Sobre", go(new SettingsPages.About())));
+        root.addView(UI.space(host, 4));
+        root.addView(UI.grid(host, tiles, host.wide() ? 6 : 3, 10));
+        for (int i = 0; i < tiles.size(); i++) UI.animateIn(tiles.get(i), i + 1);
 
-        root.addView(UI.space(host, 6));
         root.addView(UI.button(host, "Sair da conta", "logout", 2, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 UI.confirm(host, "Sair", "Deseja sair da sua conta?", "Sair", true, new Runnable() {

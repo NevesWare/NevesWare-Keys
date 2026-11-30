@@ -60,6 +60,8 @@ create table if not exists public.items (
   description   text not null default '',
   version       text not null default '1.0',
   price         bigint not null default 0 check (price >= 0),
+  old_price     bigint not null default 0 check (old_price >= 0),  -- preço "de" (promoção)
+  badge         text not null default '',                          -- selo: NOVO, PROMO…
   download_url  text not null default '',
   active        boolean not null default true,
   featured      boolean not null default false,

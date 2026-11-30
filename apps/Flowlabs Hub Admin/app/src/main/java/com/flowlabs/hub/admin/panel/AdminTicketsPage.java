@@ -26,6 +26,7 @@ public class AdminTicketsPage extends Page {
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
         final LinearLayout sw = UI.card(host);
+        sw.setPadding(UI.dp(host, 12), UI.dp(host, 4), UI.dp(host, 12), UI.dp(host, 4));
         root.addView(sw);
         Async.run(new Async.Job<AppConfig>() {
             @Override public AppConfig run() throws Exception { return Hub.api().getConfig(); }
@@ -75,13 +76,15 @@ public class AdminTicketsPage extends Page {
 
     private void render() {
         list.removeAllViews();
-        int n = 0;
+        List<View> rows = new ArrayList<View>();
         for (Ticket t : tickets) {
             if (filter != null && !filter.equals(t.status)) continue;
-            View c = SupportPage.ticketCard(host, t, true);
-            list.addView(c);
-            UI.animateIn(c, n++);
+            rows.add(SupportPage.ticketRow(host, t, true));
         }
-        if (n == 0) list.addView(UI.empty(host, "support", "Nenhum ticket aqui", null));
+        if (rows.isEmpty()) { list.addView(UI.empty(host, "support", "Nenhuma conversa aqui", null)); return; }
+        LinearLayout card = UI.card(host);
+        card.setPadding(UI.dp(host, 8), UI.dp(host, 6), UI.dp(host, 8), UI.dp(host, 6));
+        card.addView(new com.flowlabs.hub.admin.ui.Paged(host, rows, 1, host.rowsFit(76, 90 + 58 + 52), 0));
+        list.addView(card);
     }
 }

@@ -26,8 +26,8 @@ public class CodesPage extends Page {
             @Override public void onClick(View v) { edit(null); }
         }));
         root.addView(UI.space(host, 6));
-        TextView help = UI.caption(host, "Os clientes resgatam em Início → Resgatar código. Cada conta só usa cada código uma vez.");
-        help.setPadding(UI.dp(host, 4), 0, 0, UI.dp(host, 8));
+        TextView help = UI.centered(UI.caption(host, "Resgate no app: Início → Resgatar código · 1 uso por conta"));
+        help.setPadding(0, 0, 0, UI.dp(host, 8));
         root.addView(help);
         final LinearLayout list = UI.vbox(host);
         root.addView(list);
@@ -35,12 +35,10 @@ public class CodesPage extends Page {
             @Override public List<Code> run() throws Exception { return Hub.api().listCodes(); }
             @Override public void ok(List<Code> codes) {
                 if (codes.isEmpty()) { list.addView(UI.empty(host, "key", "Nenhum código", "Gere códigos para dar moedas ou VIP.")); return; }
-                int i = 0;
-                for (Code c : codes) {
-                    View card = card(c);
-                    list.addView(card);
-                    UI.animateIn(card, i++);
-                }
+                java.util.List<View> cards = new java.util.ArrayList<View>();
+                for (Code c : codes) cards.add(card(c));
+                int cols = host.wide() ? 2 : 1;
+                list.addView(new com.flowlabs.hub.admin.ui.Paged(host, cards, cols, cols * host.rowsFit(168, 60 + 40 + 52), 0));
             }
         });
         return root;

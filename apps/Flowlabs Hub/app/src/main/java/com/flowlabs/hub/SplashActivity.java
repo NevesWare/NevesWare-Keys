@@ -51,16 +51,28 @@ public class SplashActivity extends BaseActivity {
 
     private void showLogo() {
         LinearLayout box = UI.vbox(this);
-        box.setGravity(Gravity.CENTER);
-        View logo = Brand.logo(this, 96);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int p = UI.dp(this, 24);
+        box.setPadding(p, p, p, UI.dp(this, 28));
+        box.addView(UI.vflex(this));
+        View logo = Brand.logo(this, 112);
         box.addView(logo);
-        TextView t = UI.h1(this, Flavor.APP_NAME);
-        t.setPadding(0, UI.dp(this, 22), 0, UI.dp(this, 4));
+        TextView t = UI.centered(UI.text(this, Flavor.APP_NAME, 32, Theme.text, true));
+        t.setLetterSpacing(0.02f);
+        t.setPadding(0, UI.dp(this, 26), 0, UI.dp(this, 6));
         box.addView(t);
-        box.addView(UI.caption(this, "Carregando…"));
+        TextView s = UI.centered(UI.text(this, Flavor.ADMIN ? "Painel da equipe FlowLabs" : "Scripts, projetos e ferramentas para criadores",
+                15, Theme.textDim, false));
+        box.addView(s);
+        box.addView(UI.vflex(this));
+        box.addView(UI.centered(UI.caption(this, "versão " + Hub.versionName())));
+        TextView copy = UI.centered(UI.caption(this, "© 2026 FlowLabs. Todos os direitos reservados."));
+        copy.setPadding(0, UI.dp(this, 6), 0, 0);
+        box.addView(copy);
         addContent(box);
         UI.popIn(logo);
         UI.animateIn(t, 2);
+        UI.animateIn(s, 3);
     }
 
     private void decide(Boot r) {

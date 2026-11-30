@@ -24,7 +24,7 @@ public class Avatar extends View {
 
     public Avatar(Context c) {
         super(c);
-        tp.setColor(0xFFFFFFFF);
+        tp.setColor(0xFFFFFFFF); // trocado no onDraw conforme o tema
         tp.setTypeface(Typeface.DEFAULT_BOLD);
         tp.setTextAlign(Paint.Align.CENTER);
         ring.setStyle(Paint.Style.STROKE);
@@ -54,6 +54,7 @@ public class Avatar extends View {
         }
         c.drawCircle(w / 2f, h / 2f, r, p);
         if (bmp == null) {
+            tp.setColor(Theme.onAccent);
             tp.setTextSize(r * 0.8f);
             c.drawText(initials, w / 2f, h / 2f - (tp.descent() + tp.ascent()) / 2f, tp);
         }

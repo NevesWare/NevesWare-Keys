@@ -123,6 +123,14 @@ public class Icon extends View {
             case "bolt": poly(c, true, 13, 2.5f, 5, 13.5f, 11, 13.5f, 10, 21.5f, 19, 10, 13, 10); break;
             case "layers": poly(c, true, 12, 3, 21, 8, 12, 13, 3, 8); poly(c, false, 3, 12, 12, 17, 21, 12); poly(c, false, 3, 16, 12, 21, 21, 16); break;
             case "dot": dot(c, 12, 12, 4); break;
+            case "grid": rrect(c, 4, 4, 10.5f, 10.5f, 2.5f); rrect(c, 13.5f, 4, 20, 10.5f, 2.5f); rrect(c, 4, 13.5f, 10.5f, 20, 2.5f); rrect(c, 13.5f, 13.5f, 20, 20, 2.5f); break;
+            case "folder": poly(c, true, 3, 6, 3, 19, 21, 19, 21, 8.5f, 11.5f, 8.5f, 9.5f, 6); break;
+            case "tick": poly(c, false, 5, 12.5f, 9.5f, 17, 19, 7.5f); break;
+            case "ticks": poly(c, false, 2.5f, 12.5f, 6.5f, 16.5f, 15, 8); poly(c, false, 10.5f, 15.5f, 11.5f, 16.5f, 20.5f, 8); break;
+            case "cart": poly(c, false, 2.5f, 4, 5.5f, 4, 8, 15.5f, 18.5f, 15.5f, 20.5f, 7.5f, 6.5f, 7.5f); dot(c, 9, 19.5f, 1.5f); dot(c, 17.5f, 19.5f, 1.5f); break;
+            case "tag": poly(c, true, 3, 3, 11.5f, 3, 21, 12.5f, 12.5f, 21, 3, 11.5f); dot(c, 7.5f, 7.5f, 1.4f); break;
+            case "clock": circle(c, 12, 12, 9); poly(c, false, 12, 7, 12, 12, 15.5f, 14); break;
+            case "attach": path.reset(); path.moveTo(16.5f, 7); path.lineTo(8.5f, 15); path.cubicTo(7, 16.5f, 8.5f, 19, 10.5f, 17.5f); path.lineTo(18, 10); path.cubicTo(21, 7, 17, 2.5f, 14, 5.5f); path.lineTo(6, 13.5f); path.cubicTo(2, 17.5f, 7.5f, 23, 11.5f, 19); path.lineTo(17.5f, 13); c.drawPath(path, p); break;
             default: circle(c, 12, 12, 8);
         }
     }

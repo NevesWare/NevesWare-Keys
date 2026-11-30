@@ -42,8 +42,10 @@ public class LibraryPage extends Page {
                         @Override public void onClick(View v) { host.push(new ItemDetailPage(it.id)); }
                     }));
                 }
-                root.addView(UI.grid(host, cards, host.cols(240), 12));
-                for (int i = 0; i < cards.size(); i++) UI.animateIn(cards.get(i), i);
+                int cols = Math.max(2, host.cols(170));
+                int rows = host.rowsFit(162, 40 + 52);
+                root.addView(new com.flowlabs.hub.admin.ui.Paged(host, cards, cols, cols * rows, 10));
+                for (int i = 0; i < Math.min(cards.size(), cols * rows); i++) UI.animateIn(cards.get(i), i);
             }
         });
         return root;

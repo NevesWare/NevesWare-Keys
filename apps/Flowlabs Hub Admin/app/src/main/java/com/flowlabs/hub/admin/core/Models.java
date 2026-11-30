@@ -72,6 +72,10 @@ public final class Models {
         public String id, type = "script", name = "", game = "", shortDesc = "", description = "";
         public String version = "1.0", content = "", downloadUrl = "";
         public long price;
+        /** Preço "de" (riscado) para promoções. 0 = sem promoção. */
+        public long oldPrice;
+        /** Selo opcional no cartão (ex.: NOVO, PROMO, ATUALIZADO). */
+        public String badge = "";
         public boolean active = true, featured;
         public int sales;
         public long createdAt, updatedAt;
@@ -81,7 +85,8 @@ public final class Models {
                     .put("shortDesc", shortDesc).put("description", description).put("version", version)
                     .put("content", content).put("downloadUrl", downloadUrl).put("price", price)
                     .put("active", active).put("featured", featured).put("sales", sales)
-                    .put("createdAt", createdAt).put("updatedAt", updatedAt);
+                    .put("createdAt", createdAt).put("updatedAt", updatedAt)
+                    .put("oldPrice", oldPrice).put("badge", badge);
         }
 
         public static StoreItem fromJson(JSONObject o) {
@@ -91,6 +96,7 @@ public final class Models {
             i.version = o.optString("version", "1.0"); i.content = o.optString("content"); i.downloadUrl = o.optString("downloadUrl");
             i.price = o.optLong("price"); i.active = o.optBoolean("active", true); i.featured = o.optBoolean("featured");
             i.sales = o.optInt("sales"); i.createdAt = o.optLong("createdAt"); i.updatedAt = o.optLong("updatedAt");
+            i.oldPrice = o.optLong("oldPrice"); i.badge = o.optString("badge");
             return i;
         }
     }

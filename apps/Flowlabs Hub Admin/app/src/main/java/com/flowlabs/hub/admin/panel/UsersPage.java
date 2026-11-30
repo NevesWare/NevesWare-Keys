@@ -42,6 +42,7 @@ public class UsersPage extends Page {
         HorizontalScrollView hs = new HorizontalScrollView(host);
         hs.setHorizontalScrollBarEnabled(false);
         chips = UI.hbox(host);
+        chips.setPadding(0, 0, 0, UI.dp(host, 10));
         hs.addView(chips);
         root.addView(hs);
         paintChips();
@@ -75,18 +76,18 @@ public class UsersPage extends Page {
         if (list == null) return;
         list.removeAllViews();
         String q = query.trim().toLowerCase(Locale.ROOT);
-        LinearLayout card = UI.card(host);
-        int n = 0;
+        List<View> rows = new ArrayList<View>();
         for (User u : users) {
             if ("__banned".equals(role)) { if (!u.banned) continue; }
             else if (role != null && !role.equals(u.role)) continue;
             if (!q.isEmpty() && !(u.nick + " " + u.email + " " + u.id).toLowerCase(Locale.ROOT).contains(q)) continue;
-            card.addView(userRow(u));
-            n++;
+            rows.add(userRow(u));
         }
-        list.addView(UI.section(host, n + (n == 1 ? " conta" : " contas")));
-        if (n == 0) list.addView(UI.empty(host, "users", "Nenhuma conta encontrada", null));
-        else list.addView(card);
+        if (rows.isEmpty()) { list.addView(UI.empty(host, "users", "Nenhuma conta encontrada", null)); return; }
+        LinearLayout card = UI.card(host);
+        card.setPadding(UI.dp(host, 8), UI.dp(host, 6), UI.dp(host, 8), UI.dp(host, 6));
+        card.addView(new com.flowlabs.hub.admin.ui.Paged(host, rows, 1, host.rowsFit(64, 62 + 52 + 40 + 52), 0));
+        list.addView(card);
     }
 
     private View userRow(final User u) {

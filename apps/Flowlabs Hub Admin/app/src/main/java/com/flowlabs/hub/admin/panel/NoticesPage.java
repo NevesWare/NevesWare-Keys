@@ -30,16 +30,15 @@ public class NoticesPage extends Page {
             @Override public List<Notice> run() throws Exception { return Hub.api().notices(); }
             @Override public void ok(List<Notice> ns) {
                 if (ns.isEmpty()) { list.addView(UI.empty(host, "megaphone", "Nenhum aviso", "Os avisos aparecem no início do app do cliente.")); return; }
-                int i = 0;
+                java.util.List<View> rows = new java.util.ArrayList<View>();
                 for (final Notice n : ns) {
-                    LinearLayout c = Cards.notice(host, n);
-                    LinearLayout acts = UI.hbox(host);
-                    acts.setPadding(0, UI.dp(host, 10), 0, 0);
-                    LinearLayout e = UI.button(host, "Editar", "edit", 1, new View.OnClickListener() {
+                    LinearLayout r = Cards.noticeRow(host, n);
+                    r.setPadding(UI.dp(host, 6), UI.dp(host, 8), UI.dp(host, 4), UI.dp(host, 8));
+                    if (n.pinned) r.addView(UI.icon(host, "star", com.flowlabs.hub.admin.ui.Theme.warn, 16), 1);
+                    r.addView(UI.iconButton(host, "edit", 38, new View.OnClickListener() {
                         @Override public void onClick(View v) { edit(n); }
-                    });
-                    e.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-                    LinearLayout d = UI.button(host, "Apagar", "trash", 2, new View.OnClickListener() {
+                    }));
+                    View del = UI.iconButton(host, "trash", 38, new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             UI.confirm(host, "Apagar aviso", "Apagar \"" + n.title + "\"?", "Apagar", true, new Runnable() {
                                 @Override public void run() {
@@ -51,13 +50,14 @@ public class NoticesPage extends Page {
                             });
                         }
                     });
-                    d.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 8, 0, 0, 0));
-                    acts.addView(e);
-                    acts.addView(d);
-                    c.addView(acts);
-                    list.addView(c);
-                    UI.animateIn(c, i++);
+                    ((LinearLayout.LayoutParams) del.getLayoutParams()).leftMargin = UI.dp(host, 6);
+                    r.addView(del);
+                    rows.add(r);
                 }
+                LinearLayout card = UI.card(host);
+                card.setPadding(UI.dp(host, 8), UI.dp(host, 6), UI.dp(host, 8), UI.dp(host, 6));
+                card.addView(new com.flowlabs.hub.admin.ui.Paged(host, rows, 1, host.rowsFit(64, 62 + 52 + 40), 0));
+                list.addView(card);
             }
         });
         return root;

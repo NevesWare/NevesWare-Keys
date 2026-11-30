@@ -66,7 +66,7 @@ public final class SettingsPages {
             LinearLayout top = UI.card(host);
             top.setGravity(Gravity.CENTER_HORIZONTAL);
             Avatar av = new Avatar(host).set(u.nick, u.avatarPath);
-            av.setLayoutParams(UI.lp(UI.dp(host, 104), UI.dp(host, 104)));
+            av.setLayoutParams(UI.lp(UI.dp(host, 88), UI.dp(host, 88)));
             av.setOnClickListener(pick);
             top.addView(av);
             UI.popIn(av);
@@ -92,7 +92,7 @@ public final class SettingsPages {
             LinearLayout form = UI.card(host);
             final EditText nick = UI.input(host, "Nick", false);
             nick.setText(u.nick);
-            final EditText bio = UI.area(host, "Bio (opcional)", 3);
+            final EditText bio = UI.area(host, "Bio (opcional)", 2);
             bio.setText(u.bio);
             form.addView(UI.labeled(host, "Nick", nick));
             form.addView(UI.labeled(host, "Bio", bio));
@@ -263,34 +263,33 @@ public final class SettingsPages {
             User u = Hub.user();
             LinearLayout root = UI.vbox(host);
             LinearLayout card = UI.card(host);
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{Theme.alpha(Theme.accent, 0.85f), Theme.alpha(Theme.accent2, 0.75f)});
-            g.setCornerRadius(UI.dp(host, 24));
-            card.setBackground(g);
-            card.addView(UI.text(host, "Saldo disponível", 13.5f, 0xDDFFFFFF, true));
+            card.setBackground(UI.glass(host, 30, true));
+            card.addView(UI.centered(UI.text(host, "Saldo disponível", 14, Theme.textDim, false)));
             LinearLayout b = UI.hbox(host);
+            b.setGravity(android.view.Gravity.CENTER);
             b.setPadding(0, UI.dp(host, 6), 0, UI.dp(host, 14));
-            b.addView(UI.icon(host, "coin", 0xFFFFFFFF, 26));
-            TextView v = UI.text(host, UI.coins(u.balance) + " FC", 30, 0xFFFFFFFF, true);
-            v.setPadding(UI.dp(host, 10), 0, 0, 0);
+            b.addView(UI.icon(host, "coin", Theme.warn, 28));
+            TextView v = UI.text(host, UI.coins(u.balance), 34, Theme.text, true);
+            v.setPadding(UI.dp(host, 10), 0, UI.dp(host, 6), 0);
             b.addView(v);
+            b.addView(UI.text(host, "FC", 15, Theme.textDim, false));
             card.addView(b);
             LinearLayout btns = UI.hbox(host);
-            LinearLayout code = white(UI.button(host, "Resgatar código", "key", 1, new View.OnClickListener() {
+            LinearLayout code = UI.button(host, "Resgatar código", "key", 0, new View.OnClickListener() {
                 @Override public void onClick(View x) { Cards.redeem(host, host.reloader()); }
-            }));
-            code.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-            LinearLayout daily = white(UI.button(host, "Diária", "sparkle", 1, new View.OnClickListener() {
+            });
+            code.setLayoutParams(UI.lp(0, UI.WRAP, 1.2f));
+            LinearLayout daily = UI.button(host, "Diária", "sparkle", 1, new View.OnClickListener() {
                 @Override public void onClick(View x) { Cards.daily(host, host.reloader()); }
-            }));
+            });
             daily.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 0.8f), host, 10, 0, 0, 0));
             btns.addView(code);
             btns.addView(daily);
             card.addView(btns);
-            card.addView(UI.space(host, 10));
-            card.addView(white(UI.button(host, "Comprar Flow Coins (em breve)", "plus", 1, new View.OnClickListener() {
+            card.addView(UI.space(host, 6));
+            card.addView(UI.button(host, "Comprar Flow Coins · em breve", "plus", 3, new View.OnClickListener() {
                 @Override public void onClick(View x) { UI.alert(host, "Comprar moedas", "Os pacotes de Flow Coins chegam em breve!"); }
-            })));
+            }));
             root.addView(card);
 
             root.addView(UI.section(host, "Histórico"));
@@ -300,21 +299,15 @@ public final class SettingsPages {
             Async.run(new Async.Job<List<Txn>>() {
                 @Override public List<Txn> run() throws Exception { return Hub.api().transactions(uid); }
                 @Override public void ok(List<Txn> ts) {
-                    if (ts.isEmpty()) list.addView(UI.caption(host, "Nenhuma movimentação."));
-                    for (Txn t : ts) list.addView(Cards.txn(host, t));
+                    if (ts.isEmpty()) { list.addView(UI.caption(host, "Nenhuma movimentação.")); return; }
+                    java.util.List<View> rows = new java.util.ArrayList<View>();
+                    for (Txn t : ts) rows.add(Cards.txn(host, t));
+                    list.addView(new com.flowlabs.hub.ui.Paged(host, rows, 1, host.rowsFit(54, 300 + 40), 0));
                 }
             });
             return root;
         }
 
-        private LinearLayout white(LinearLayout b) {
-            b.setBackground(UI.ripple(host, UI.solid(host, 0x33FFFFFF, 16), 16));
-            ((Icon) b.getChildAt(0)).setColor(0xFFFFFFFF);
-            TextView t = (TextView) b.getChildAt(1);
-            t.setTextColor(0xFFFFFFFF);
-            t.setTextSize(13.5f);
-            return b;
-        }
     }
 
     // =================================================================== Aparência
@@ -333,34 +326,27 @@ public final class SettingsPages {
                 @Override public void on(int i) { Prefs.theme(keys[i]); host.rebuild(); }
             }));
 
-            root.addView(UI.section(host, "Cor de destaque"));
+            root.addView(UI.section(host, "Cor de destaque · " + Theme.ACCENT_NAMES[Math.max(0, Math.min(Theme.ACCENTS.length - 1, Prefs.accent()))]));
             LinearLayout sw = UI.card(host);
-            LinearLayout row = null;
-            int per = host.wide() ? 8 : 4;
+            LinearLayout row = UI.hbox(host);
             for (int i = 0; i < Theme.ACCENTS.length; i++) {
-                if (i % per == 0) { row = UI.hbox(host); row.setPadding(0, UI.dp(host, 4), 0, UI.dp(host, 4)); sw.addView(row); }
                 final int idx = i;
-                LinearLayout cell = UI.vbox(host);
-                cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+                FrameLayout cell = new FrameLayout(host);
+                cell.setLayoutParams(UI.lp(0, UI.dp(host, 40), 1f));
                 FrameLayout dot = new FrameLayout(host);
-                GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[]{Theme.ACCENTS[i], Theme.shiftHue(Theme.ACCENTS[i], 38f)});
+                GradientDrawable d = i == 0
+                        ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFF5F5F7, 0xFFF5F5F7, 0xFF111113, 0xFF111113})
+                        : new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Theme.ACCENTS[i], Theme.shiftHue(Theme.ACCENTS[i], 38f)});
                 d.setShape(GradientDrawable.OVAL);
-                if (i == Prefs.accent()) d.setStroke(UI.dp(host, 3), Theme.text);
+                d.setStroke(UI.dp(host, i == Prefs.accent() ? 3 : 1), i == Prefs.accent() ? Theme.text : Theme.stroke);
                 dot.setBackground(d);
-                if (i == Prefs.accent()) {
-                    dot.addView(UI.icon(host, "check", 0xFFFFFFFF, 20), new FrameLayout.LayoutParams(UI.dp(host, 20), UI.dp(host, 20), Gravity.CENTER));
-                }
-                cell.addView(dot, UI.lp(UI.dp(host, 44), UI.dp(host, 44)));
-                TextView l = UI.caption(host, Theme.ACCENT_NAMES[i]);
-                l.setPadding(0, UI.dp(host, 4), 0, 0);
-                cell.addView(l);
+                cell.addView(dot, new FrameLayout.LayoutParams(UI.dp(host, 34), UI.dp(host, 34), Gravity.CENTER));
                 cell.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) { Prefs.accent(idx); host.rebuild(); }
                 });
                 row.addView(cell);
             }
+            sw.addView(row);
             root.addView(sw);
 
             root.addView(UI.section(host, "Efeito vidro"));
@@ -377,16 +363,6 @@ public final class SettingsPages {
                 @Override public void on(boolean on) { Prefs.compactMode(on); host.rebuild(); }
             }));
             root.addView(gl);
-
-            root.addView(UI.section(host, "Prévia"));
-            LinearLayout pv = UI.card(host);
-            pv.addView(UI.h3(host, Flavor.APP_NAME));
-            pv.addView(UI.body(host, "É assim que os cartões e botões vão ficar."));
-            pv.addView(UI.space(host, 12));
-            pv.addView(UI.button(host, "Botão principal", "sparkle", 0, null));
-            pv.addView(UI.space(host, 8));
-            pv.addView(UI.button(host, "Botão vidro", null, 1, null));
-            root.addView(pv);
 
             root.addView(UI.space(host, 4));
             root.addView(UI.button(host, "Restaurar aparência padrão", "refresh", 1, new View.OnClickListener() {
@@ -525,39 +501,32 @@ public final class SettingsPages {
             root.addView(sum);
             UI.animateIn(sum, 0);
 
-            root.addView(UI.section(host, "Verificações"));
-            LinearLayout chk = UI.card(host);
-            chk.addView(check("Versão do Android", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", Build.VERSION.SDK_INT >= 28 ? 2 : 1));
-            chk.addView(check("Memória RAM", String.format(Locale.ROOT, "%.1f GB", d.ramGb), d.ramGb >= 3.5 ? 2 : d.ramGb >= 2 ? 1 : 0));
-            chk.addView(check("Desfoque (blur)", Build.VERSION.SDK_INT >= 31 ? "Suportado" : "Não suportado (Android 12+)", Build.VERSION.SDK_INT >= 31 ? 2 : 1));
-            chk.addView(check("Arquitetura", d.abi + (d.is64 ? " • 64 bits" : " • 32 bits"), d.is64 ? 2 : 1));
-            chk.addView(check("Tela", d.widthDp + "×" + d.heightDp + " dp • " + d.dpi + " dpi", d.widthDp >= 320 ? 2 : 1));
-            chk.addView(check("Taxa de atualização", Math.round(d.refresh) + " Hz", d.refresh >= 59 ? 2 : 1));
-            chk.addView(check("Animações do sistema", d.animScale == 0 ? "Desativadas no sistema" : d.animScale + "x", d.animScale == 0 ? 1 : 2));
-            chk.addView(check("Memória do aparelho", d.lowRam ? "Aparelho de baixa memória" : "Normal", d.lowRam ? 0 : 2));
-            chk.addView(check("Armazenamento livre", String.format(Locale.ROOT, "%.1f GB", d.freeGb), d.freeGb >= 1 ? 2 : d.freeGb >= 0.3 ? 1 : 0));
-            root.addView(chk);
+            java.util.List<View> chk = new java.util.ArrayList<View>();
+            chk.add(check("Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", Build.VERSION.SDK_INT >= 28 ? 2 : 1));
+            chk.add(check("RAM", String.format(Locale.ROOT, "%.1f GB", d.ramGb), d.ramGb >= 3.5 ? 2 : d.ramGb >= 2 ? 1 : 0));
+            chk.add(check("Desfoque", Build.VERSION.SDK_INT >= 31 ? "Suportado" : "Android 12+", Build.VERSION.SDK_INT >= 31 ? 2 : 1));
+            chk.add(check("Arquitetura", d.is64 ? "64 bits" : "32 bits", d.is64 ? 2 : 1));
+            chk.add(check("Tela", d.widthDp + "×" + d.heightDp + " dp", d.widthDp >= 320 ? 2 : 1));
+            chk.add(check("Atualização", Math.round(d.refresh) + " Hz", d.refresh >= 59 ? 2 : 1));
+            chk.add(check("Animações", d.animScale == 0 ? "Desligadas" : d.animScale + "x", d.animScale == 0 ? 1 : 2));
+            chk.add(check("Armazenamento", String.format(Locale.ROOT, "%.1f GB livres", d.freeGb), d.freeGb >= 1 ? 2 : d.freeGb >= 0.3 ? 1 : 0));
+            root.addView(UI.grid(host, chk, host.wide() ? 4 : 2, 10));
 
-            root.addView(UI.section(host, "Aparelho"));
-            LinearLayout dev = UI.card(host);
-            dev.addView(UI.body(host, Build.MANUFACTURER + " " + Build.MODEL));
-            dev.addView(UI.caption(host, "Build " + Build.DISPLAY));
-            root.addView(dev);
+            root.addView(UI.centered(UI.caption(host, Build.MANUFACTURER + " " + Build.MODEL + " · " + Build.DISPLAY)));
             return root;
         }
 
         private View check(String title, String value, int level) {
-            LinearLayout r = UI.hbox(host);
-            r.setPadding(UI.dp(host, 4), UI.dp(host, 8), UI.dp(host, 4), UI.dp(host, 8));
+            LinearLayout r = UI.card(host);
+            r.setPadding(UI.dp(host, 14), UI.dp(host, 10), UI.dp(host, 12), UI.dp(host, 10));
             int col = level == 2 ? Theme.success : level == 1 ? Theme.warn : Theme.danger;
-            r.addView(UI.icon(host, level == 2 ? "check" : "info", col, 20));
-            LinearLayout t = UI.vbox(host);
-            t.setPadding(UI.dp(host, 12), 0, 0, 0);
+            LinearLayout h = UI.hbox(host);
+            TextView t = UI.ellipsize(UI.text(host, title, 14, Theme.text, true), 1);
             t.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-            t.addView(UI.text(host, title, 14.5f, Theme.text, true));
-            t.addView(UI.caption(host, value));
-            r.addView(t);
-            r.addView(UI.pill(host, level == 2 ? "OK" : level == 1 ? "PARCIAL" : "BAIXO", col));
+            h.addView(t);
+            h.addView(UI.icon(host, level == 2 ? "check" : "info", col, 18));
+            r.addView(h);
+            r.addView(UI.ellipsize(UI.caption(host, value), 1));
             return r;
         }
     }

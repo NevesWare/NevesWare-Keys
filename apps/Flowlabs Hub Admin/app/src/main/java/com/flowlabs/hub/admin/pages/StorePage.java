@@ -72,6 +72,12 @@ public class StorePage extends Page {
             @SuppressWarnings("unchecked")
             @Override public void ok(Object[] r) {
                 items = (List<StoreItem>) r[0];
+                java.util.Collections.sort(items, new java.util.Comparator<StoreItem>() {
+                    @Override public int compare(StoreItem a, StoreItem b) {
+                        if (a.featured != b.featured) return a.featured ? -1 : 1;
+                        return Long.compare(b.updatedAt, a.updatedAt);
+                    }
+                });
                 owned = (List<String>) r[1];
                 render();
             }
@@ -112,7 +118,9 @@ public class StorePage extends Page {
             else list.addView(UI.empty(host, "search", "Nada encontrado", "Tente outra busca ou categoria."));
             return;
         }
-        list.addView(UI.grid(host, cards, host.cols(240), 12));
-        for (int i = 0; i < cards.size(); i++) UI.animateIn(cards.get(i), i);
+        int cols = Math.max(2, host.cols(170));
+        int rows = host.rowsFit(162, 58 + 52 + 52);
+        list.addView(new com.flowlabs.hub.admin.ui.Paged(host, cards, cols, cols * rows, 10));
+        for (int i = 0; i < Math.min(cards.size(), cols * rows); i++) UI.animateIn(cards.get(i), i);
     }
 }

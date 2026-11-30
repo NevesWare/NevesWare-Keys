@@ -30,7 +30,7 @@ public class ChatPage extends Page {
         @Override public void run() {
             if (!active) return;
             load();
-            Async.later(this, 3000);
+            Async.later(this, 2000);
         }
     };
 
@@ -40,16 +40,10 @@ public class ChatPage extends Page {
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
 
-        LinearLayout head = UI.hbox(host);
-        head.setBackground(UI.glass(host, 16, false));
-        head.setPadding(UI.dp(host, 14), UI.dp(host, 10), UI.dp(host, 14), UI.dp(host, 10));
-        head.addView(UI.icon(host, "dot", Theme.success, 14));
-        status = UI.text(host, "Conectado", 13.5f, Theme.text, true);
-        status.setPadding(UI.dp(host, 6), 0, 0, 0);
-        status.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-        head.addView(status);
-        head.addView(UI.caption(host, Flavor.ADMIN ? "Segure para apagar" : "Seja respeitoso"));
-        root.addView(head);
+        status = UI.ellipsize(UI.caption(host, "conectando…"), 1);
+        status.setTextColor(Theme.success);
+        TextView title = UI.text(host, "Chat global", 16, Theme.text, true);
+        root.addView(Bubbles.header(host, "chat", null, title, status, null));
 
         list = UI.vbox(host);
         list.setPadding(0, UI.dp(host, 10), 0, UI.dp(host, 6));
@@ -60,9 +54,11 @@ public class ChatPage extends Page {
             @Override public void send(final String text, final EditText field) {
                 if (text.trim().isEmpty()) return;
                 final User u = Hub.user();
+                field.setText("");
                 Async.run(new Async.Job<Boolean>() {
                     @Override public Boolean run() throws Exception { Hub.api().sendChat(u, text); return true; }
-                    @Override public void ok(Boolean v) { field.setText(""); load(); }
+                    @Override public void ok(Boolean v) { load(); }
+                    @Override public void err(Exception e) { field.setText(text); UI.toast(host, Async.msg(e)); }
                 });
             }
         }));
@@ -81,13 +77,14 @@ public class ChatPage extends Page {
             @Override public void ok(Object[] r) {
                 List<ChatMsg> msgs = (List<ChatMsg>) r[0];
                 AppConfig cfg = (AppConfig) r[1];
-                status.setText(cfg.chatEnabled ? "Conectado" : "Chat desativado pela equipe");
+                status.setText(cfg.chatEnabled ? "online · " + msgs.size() + " mensagens" + (Flavor.ADMIN ? " · segure para apagar" : "") : "chat desativado pela equipe");
+                status.setTextColor(cfg.chatEnabled ? Theme.success : Theme.textFaint);
                 String key = msgs.size() + ":" + (msgs.isEmpty() ? "" : msgs.get(msgs.size() - 1).id);
                 if (key.equals(lastKey)) return;
                 lastKey = key;
                 render(msgs);
             }
-            @Override public void err(Exception e) { status.setText("Sem conexão…"); }
+            @Override public void err(Exception e) { status.setText("sem conexão…"); status.setTextColor(Theme.textFaint); }
         });
     }
 
@@ -95,8 +92,14 @@ public class ChatPage extends Page {
         list.removeAllViews();
         if (msgs.isEmpty()) list.addView(UI.empty(host, "chat", "Nenhuma mensagem", "Seja o primeiro a falar!"));
         String me = Hub.user().id;
+        long prev = 0;
+        String prevUser = "";
         for (final ChatMsg m : msgs) {
-            LinearLayout b = Bubbles.bubble(host, m.nick, m.role, m.text, m.at, m.userId.equals(me));
+            if (prev == 0 || !Bubbles.sameDay(prev, m.at)) { list.addView(Bubbles.dateChip(host, m.at)); prevUser = ""; }
+            boolean showNick = !m.userId.equals(prevUser);
+            prev = m.at;
+            prevUser = m.userId;
+            LinearLayout b = Bubbles.bubble(host, m.nick, m.role, m.text, m.at, m.userId.equals(me), showNick, Bubbles.TICK_NONE);
             if (Flavor.ADMIN) {
                 b.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {

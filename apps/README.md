@@ -22,6 +22,23 @@ Dois projetos Android em **Java 7** (compila no **AIDE**), **sem nenhuma depend�
 - compileSdk/targetSdk 29, minSdk 24 (Android 7.0+). O desfoque do Android 12+ é ativado por reflexão, então compila com o SDK 29.
 - Para publicar uma versão nova, aumente `versionCode` / `versionName` em `app/build.gradle`.
 
+## Design (v1.2)
+
+- Visual no estilo do **FlowLabs Studio**: grafite com brilho suave, vidro, cantos bem arredondados,
+  botão principal branco em pílula e ícones de contorno. Temas **Escuro**, **Claro** e **AMOLED**.
+  A cor de destaque padrão é **Mono** (branco/preto), e as 8 cores antigas continuam disponíveis em Aparência.
+- Splash e login **centralizados**, com a logo F· desenhada em código e o ícone do app trocado pelo da FlowLabs.
+- **Hotbar** de vidro flutuante, com o item selecionado em destaque. Em paisagem ou área de trabalho vira menu lateral.
+- **Sem rolagem nas telas**: listas grandes viram **páginas** (‹ 1/3 ›, ou deslize para o lado),
+  e formulários grandes do admin viram **abas** (Info/Conteúdo/Venda, Dados/Saldo/Senha/Histórico,
+  Status/Versão/Links/Recursos/Dev). Só as conversas rolam por dentro, como no WhatsApp.
+  As páginas são calculadas para celulares a partir de ~360 × 740 dp. Em telas menores ainda existe rolagem de segurança.
+- **Suporte estilo WhatsApp**: lista de conversas com horário, prévia, tique e contador de não lidas.
+  A conversa tem balões, separador de data e atualização automática a cada 2 s ("tempo real").
+  Também dá para abrir uma conversa direto pelo item, com o botão "Falar com o suporte".
+- **Loja editável pelo admin**: tipo, nome, textos, script, link, preço, **preço promocional (riscado)**, **selo** (NOVO, PROMO…),
+  destaque e visibilidade.
+
 ## Conta de teste
 
 | Nick | E-mail | Cargo |

@@ -38,7 +38,7 @@ public class MainActivity extends BaseActivity {
 
     private FrameLayout content;
     private TextView titleView, subtitleView;
-    private View backBtn;
+    private View backBtn, logoView;
     private LinearLayout badgeHolder;
     private Avatar avatar;
     private final List<View> navItems = new ArrayList<View>();
@@ -142,20 +142,25 @@ public class MainActivity extends BaseActivity {
 
     private View buildTopBar() {
         LinearLayout bar = UI.hbox(this);
-        int p = UI.dp(this, 16);
-        bar.setPadding(p, UI.dp(this, 12), p, UI.dp(this, 10));
+        int p = UI.dp(this, 18);
+        bar.setPadding(p, UI.dp(this, 14), p, UI.dp(this, 10));
 
-        backBtn = UI.iconButton(this, "back", 40, new View.OnClickListener() {
+        backBtn = UI.iconButton(this, "back", 46, new View.OnClickListener() {
             @Override public void onClick(View v) { pop(); }
         });
-        LinearLayout.LayoutParams bp = UI.lp(UI.dp(this, 40), UI.dp(this, 40));
-        bp.rightMargin = UI.dp(this, 12);
+        LinearLayout.LayoutParams bp = UI.lp(UI.dp(this, 46), UI.dp(this, 46));
+        bp.rightMargin = UI.dp(this, 14);
         backBtn.setLayoutParams(bp);
         bar.addView(backBtn);
+        logoView = Brand.logo(this, 44);
+        LinearLayout.LayoutParams lp2 = UI.lp(UI.dp(this, 44), UI.dp(this, 44));
+        lp2.rightMargin = UI.dp(this, 14);
+        logoView.setLayoutParams(lp2);
+        bar.addView(logoView);
 
         LinearLayout titles = UI.vbox(this);
         titles.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-        titleView = UI.h2(this, "");
+        titleView = UI.text(this, "", 22, Theme.text, true);
         titleView.setSingleLine(true);
         subtitleView = UI.caption(this, "");
         titles.addView(titleView);
@@ -166,7 +171,7 @@ public class MainActivity extends BaseActivity {
         bar.addView(badgeHolder);
 
         avatar = new Avatar(this);
-        LinearLayout.LayoutParams ap = UI.lp(UI.dp(this, 40), UI.dp(this, 40));
+        LinearLayout.LayoutParams ap = UI.lp(UI.dp(this, 44), UI.dp(this, 44));
         ap.leftMargin = UI.dp(this, 10);
         avatar.setLayoutParams(ap);
         avatar.setOnClickListener(new View.OnClickListener() {
@@ -180,7 +185,7 @@ public class MainActivity extends BaseActivity {
     private View buildRail() {
         boolean labels = Prefs.desktopMode() || getResources().getConfiguration().screenWidthDp >= 900;
         LinearLayout rail = UI.vbox(this);
-        rail.setBackground(UI.glass(this, 24, false));
+        rail.setBackground(UI.glass(this, 32, true));
         int p = UI.dp(this, 10);
         rail.setPadding(p, UI.dp(this, 16), p, UI.dp(this, 16));
         LinearLayout.LayoutParams rp = UI.lp(labels ? UI.dp(this, 210) : UI.dp(this, 76), UI.MATCH);
@@ -189,11 +194,11 @@ public class MainActivity extends BaseActivity {
 
         LinearLayout brand = UI.hbox(this);
         brand.setGravity(labels ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
-        brand.addView(Brand.logo(this, 40));
+        brand.addView(Brand.logo(this, 44));
         if (labels) {
             LinearLayout bt = UI.vbox(this);
             bt.setPadding(UI.dp(this, 10), 0, 0, 0);
-            bt.addView(UI.text(this, "Flowlabs", 16, Theme.text, true));
+            bt.addView(UI.text(this, "FlowLabs", 16, Theme.text, true));
             bt.addView(UI.caption(this, Flavor.ADMIN ? "Admin" : "Hub"));
             brand.addView(bt);
         }
@@ -215,9 +220,9 @@ public class MainActivity extends BaseActivity {
 
     private View buildBottomNav() {
         LinearLayout bar = UI.hbox(this);
-        bar.setBackground(UI.glass(this, 26, true));
-        bar.setElevation(UI.dp(this, 8));
-        int p = UI.dp(this, 6);
+        bar.setBackground(UI.glass(this, 36, true));
+        bar.setElevation(UI.dp(this, 10));
+        int p = UI.dp(this, 7);
         bar.setPadding(p, p, p, p);
         boolean scroll = tabs.size() > 6;
         for (int i = 0; i < tabs.size(); i++) {
@@ -239,11 +244,11 @@ public class MainActivity extends BaseActivity {
         Page.Tab t = tabs.get(idx);
         LinearLayout it = rail && labels ? UI.hbox(this) : UI.vbox(this);
         it.setGravity(rail && labels ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
-        int p = UI.dp(this, rail ? 10 : 7);
-        it.setPadding(rail && labels ? UI.dp(this, 12) : 0, p, 0, p);
-        Icon ic = UI.icon(this, t.icon, Theme.textDim, rail ? 22 : 21);
+        int p = UI.dp(this, rail ? 11 : 8);
+        it.setPadding(rail && labels ? UI.dp(this, 14) : UI.dp(this, 2), p, UI.dp(this, 2), p);
+        Icon ic = UI.icon(this, t.icon, Theme.textDim, rail ? 23 : 24);
         it.addView(ic);
-        TextView lb = UI.text(this, t.label, rail && labels ? 14.5f : 10.5f, Theme.textDim, true);
+        TextView lb = UI.text(this, t.label, rail && labels ? 15f : 12f, Theme.textDim, false);
         lb.setSingleLine(true);
         if (rail && labels) lb.setPadding(UI.dp(this, 14), 0, 0, 0);
         else lb.setPadding(0, UI.dp(this, 3), 0, 0);
@@ -263,11 +268,10 @@ public class MainActivity extends BaseActivity {
             View it = navItems.get(i);
             Object[] parts = (Object[]) it.getTag();
             boolean sel = (i % tabs.size()) == current;
-            int col = sel ? (wide ? Theme.onAccent : Theme.accent) : Theme.textDim;
-            ((Icon) parts[0]).setColor(col);
+            int col = sel ? Theme.text : Theme.textDim;
+            ((Icon) parts[0]).setColor(sel && !Theme.mono ? Theme.accent : col);
             ((TextView) parts[1]).setTextColor(col);
-            if (wide) it.setBackground(sel ? UI.gradient(this, 16) : null);
-            else it.setBackground(sel ? UI.solid(this, Theme.alpha(Theme.accent, 0.14f), 18) : null);
+            it.setBackground(sel ? UI.solid(this, Theme.dark ? 0x1FFFFFFF : 0x14000000, 28) : null);
         }
     }
 
@@ -326,6 +330,7 @@ public class MainActivity extends BaseActivity {
         subtitleView.setText(stack.size() == 1 && current == 0 ? greeting() : "");
         subtitleView.setVisibility(subtitleView.getText().length() == 0 ? View.GONE : View.VISIBLE);
         backBtn.setVisibility(stack.size() > 1 ? View.VISIBLE : View.GONE);
+        logoView.setVisibility(stack.size() > 1 || wide ? View.GONE : View.VISIBLE);
         paintNav();
         if (animate) UI.animateIn(shown, 0);
     }
@@ -341,7 +346,18 @@ public class MainActivity extends BaseActivity {
     public boolean wide() { return wide; }
 
     /** Espaço reservado para a barra de navegação flutuante. */
-    public int navSpace() { return UI.dp(this, 96); }
+    public int navSpace() { return UI.dp(this, 104); }
+
+    /** Altura útil (dp) da área de conteúdo, para as páginas caberem sem rolar. */
+    public int contentHeightDp() {
+        int h = getResources().getConfiguration().screenHeightDp;
+        return h - 76 - (wide ? 16 : 104) - 8;
+    }
+
+    /** Quantas linhas de altura rowDp cabem, descontando reservedDp já usados na página. */
+    public int rowsFit(int rowDp, int reservedDp) {
+        return Math.max(1, (contentHeightDp() - reservedDp) / rowDp);
+    }
 
     /** Quantas colunas cabem para cartões com largura mínima minDp. */
     public int cols(int minDp) {
