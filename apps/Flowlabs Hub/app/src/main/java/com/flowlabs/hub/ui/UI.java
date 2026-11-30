@@ -252,7 +252,7 @@ public final class UI {
 
     // ------------------------------------------------------------ botões
 
-    public static LinearLayout button(Context c, String label, String icon, int style, View.OnClickListener click) {
+    public static LinearLayout button(Context c, String label, String icon, int style, final View.OnClickListener click) {
         // style: 0 = principal (gradiente), 1 = vidro, 2 = perigo, 3 = texto
         LinearLayout b = hbox(c);
         b.setGravity(Gravity.CENTER);
@@ -278,12 +278,14 @@ public final class UI {
             b.addView(t);
         }
         b.setClickable(true);
-        b.setOnClickListener(v -> { press(v); if (click != null) click.onClick(v); });
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { press(v); if (click != null) click.onClick(v); }
+        });
         b.setLayoutParams(lp(MATCH, WRAP));
         return b;
     }
 
-    public static FrameLayout iconButton(Context c, String icon, float sizeDp, View.OnClickListener click) {
+    public static FrameLayout iconButton(Context c, String icon, float sizeDp, final View.OnClickListener click) {
         FrameLayout f = new FrameLayout(c);
         GradientDrawable g = glass(c, sizeDp / 2f, true);
         f.setBackground(ripple(c, g, sizeDp / 2f));
@@ -292,7 +294,9 @@ public final class UI {
         int s = dp(c, sizeDp * 0.5f);
         f.addView(i, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
         f.setClickable(true);
-        f.setOnClickListener(v -> { press(v); if (click != null) click.onClick(v); });
+        f.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { press(v); if (click != null) click.onClick(v); }
+        });
         return f;
     }
 
@@ -315,7 +319,7 @@ public final class UI {
     }
 
     /** Controle segmentado (ex.: Escuro | Claro | AMOLED). */
-    public static LinearLayout segmented(Context c, String[] options, int selected, OnIndex on) {
+    public static LinearLayout segmented(Context c, String[] options, int selected, final OnIndex on) {
         LinearLayout box = hbox(c);
         box.setBackground(glass(c, 14, false));
         box.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4));
@@ -327,7 +331,9 @@ public final class UI {
             t.setPadding(0, dp(c, 9), 0, dp(c, 9));
             if (i == selected) t.setBackground(gradient(c, 11));
             t.setLayoutParams(lp(0, WRAP, 1f));
-            t.setOnClickListener(v -> on.on(idx));
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { on.on(idx); }
+            });
             box.addView(t);
         }
         return box;
@@ -408,21 +414,23 @@ public final class UI {
 
     public static LinearLayout toggleRow(Context c, String icon, String title, String subtitle, boolean checked, OnBool on) {
         LinearLayout r = row(c, icon, title, subtitle, null);
-        Toggle tg = new Toggle(c, checked);
+        final Toggle tg = new Toggle(c, checked);
         tg.setLayoutParams(lp(dp(c, 48), dp(c, 28)));
         tg.setListener(on);
         r.addView(tg);
-        r.setOnClickListener(v -> tg.toggle());
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { tg.toggle(); }
+        });
         return r;
     }
 
-    public static LinearLayout sliderRow(Context c, String title, int min, int max, int value, String suffix, OnIndex on) {
+    public static LinearLayout sliderRow(Context c, String title, final int min, int max, int value, final String suffix, final OnIndex on) {
         LinearLayout box = vbox(c);
         box.setPadding(dp(c, 10), dp(c, 6), dp(c, 10), dp(c, 6));
         LinearLayout head = hbox(c);
         TextView tt = text(c, title, 15, Theme.text, true);
         tt.setLayoutParams(lp(0, WRAP, 1f));
-        TextView val = text(c, value + suffix, 13.5f, Theme.accent, true);
+        final TextView val = text(c, value + suffix, 13.5f, Theme.accent, true);
         head.addView(tt);
         head.addView(val);
         box.addView(head);
@@ -473,29 +481,36 @@ public final class UI {
         v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(d).setInterpolator(new OvershootInterpolator(1.4f)).start();
     }
 
-    public static void press(View v) {
-        long d = Theme.dur(90);
+    public static void press(final View v) {
+        final long d = Theme.dur(90);
         if (d == 0) return;
-        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(d)
-                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(d).start()).start();
+        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(d).withEndAction(new Runnable() {
+            @Override public void run() { v.animate().scaleX(1f).scaleY(1f).setDuration(d).start(); }
+        }).start();
     }
 
-    public static void shake(View v) {
-        long d = Theme.dur(60);
+    public static void shake(final View v) {
+        final long d = Theme.dur(60);
         if (d == 0) return;
-        float o = dp(v.getContext(), 8);
-        v.animate().translationX(o).setDuration(d).withEndAction(() ->
-                v.animate().translationX(-o).setDuration(d).withEndAction(() ->
-                        v.animate().translationX(o / 2).setDuration(d).withEndAction(() ->
-                                v.animate().translationX(0).setDuration(d).start()).start()).start()).start();
+        final float o = dp(v.getContext(), 8);
+        final float[] steps = {o, -o, o / 2, 0};
+        final int[] i = {0};
+        final Runnable[] next = new Runnable[1];
+        next[0] = new Runnable() {
+            @Override public void run() {
+                if (i[0] >= steps.length) return;
+                v.animate().translationX(steps[i[0]++]).setDuration(d).withEndAction(next[0]).start();
+            }
+        };
+        next[0].run();
     }
 
     // ------------------------------------------------------------ diálogos
 
     /** Diálogo glass genérico. Retorna o Dialog já exibido. */
     public static Dialog dialog(Activity a, String title, String message, View extra,
-                                String okLabel, Runnable ok, String cancelLabel, boolean dangerOk) {
-        Dialog d = new Dialog(a);
+                                String okLabel, final Runnable ok, String cancelLabel, boolean dangerOk) {
+        final Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = vbox(a);
         GradientDrawable bg = solid(a, Theme.dark ? 0xF0161829 : 0xF7FFFFFF, 26);
@@ -517,12 +532,16 @@ public final class UI {
         btns.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         btns.setPadding(0, dp(a, 12), 0, 0);
         if (cancelLabel != null) {
-            LinearLayout cb = button(a, cancelLabel, null, 3, v -> d.dismiss());
+            LinearLayout cb = button(a, cancelLabel, null, 3, new View.OnClickListener() {
+                @Override public void onClick(View v) { d.dismiss(); }
+            });
             cb.setLayoutParams(lp(WRAP, WRAP));
             btns.addView(cb);
         }
         if (okLabel != null) {
-            LinearLayout ob = button(a, okLabel, null, dangerOk ? 2 : 0, v -> { if (ok != null) ok.run(); d.dismiss(); });
+            LinearLayout ob = button(a, okLabel, null, dangerOk ? 2 : 0, new View.OnClickListener() {
+                @Override public void onClick(View v) { if (ok != null) ok.run(); d.dismiss(); }
+            });
             ob.setLayoutParams(margins(lp(WRAP, WRAP), a, 8, 0, 0, 0));
             btns.addView(ob);
         }
@@ -554,28 +573,32 @@ public final class UI {
     }
 
     /** Diálogo com vários campos de texto. hints[i] / initial[i]; multiline marca áreas maiores. */
-    public static void prompt(Activity a, String title, String[] hints, String[] initial, boolean[] multiline, String okLabel, OnTexts on) {
+    public static void prompt(Activity a, String title, String[] hints, String[] initial, boolean[] multiline, String okLabel, final OnTexts on) {
         LinearLayout fields = vbox(a);
-        EditText[] es = new EditText[hints.length];
+        final EditText[] es = new EditText[hints.length];
         for (int i = 0; i < hints.length; i++) {
             boolean ml = multiline != null && multiline[i];
             es[i] = ml ? area(a, hints[i], 4) : input(a, hints[i], hints[i].toLowerCase(Locale.ROOT).contains("senha"));
             if (initial != null && initial[i] != null) es[i].setText(initial[i]);
             fields.addView(es[i]);
         }
-        dialog(a, title, null, fields, okLabel, () -> {
-            String[] out = new String[es.length];
-            for (int i = 0; i < es.length; i++) out[i] = es[i].getText().toString();
-            on.on(out);
+        dialog(a, title, null, fields, okLabel, new Runnable() {
+            @Override public void run() {
+                String[] out = new String[es.length];
+                for (int i = 0; i < es.length; i++) out[i] = es[i].getText().toString();
+                on.on(out);
+            }
         }, "Cancelar", false);
     }
 
-    public static void choose(Activity a, String title, String[] options, OnIndex on) {
+    public static void choose(Activity a, String title, String[] options, final OnIndex on) {
         LinearLayout list = vbox(a);
         final Dialog[] ref = new Dialog[1];
         for (int i = 0; i < options.length; i++) {
             final int idx = i;
-            LinearLayout r = row(a, null, options[i], null, v -> { if (ref[0] != null) ref[0].dismiss(); on.on(idx); });
+            LinearLayout r = row(a, null, options[i], null, new View.OnClickListener() {
+                @Override public void onClick(View v) { if (ref[0] != null) ref[0].dismiss(); on.on(idx); }
+            });
             list.addView(r);
         }
         ref[0] = dialog(a, title, null, list, null, null, "Cancelar", false);

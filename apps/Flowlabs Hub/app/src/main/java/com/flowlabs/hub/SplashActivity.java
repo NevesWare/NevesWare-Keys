@@ -1,5 +1,7 @@
 package com.flowlabs.hub;
 
+import android.app.Dialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -24,21 +26,27 @@ public class SplashActivity extends BaseActivity {
         super.onCreate(b);
         showLogo();
         final long start = System.currentTimeMillis();
-        Async.call(() -> {
-            Boot r = new Boot();
-            r.cfg = Hub.api().getConfig();
-            String uid = Prefs.sessionUserId();
-            if (uid != null) {
-                try {
-                    User u = Hub.api().getUser(uid);
-                    if (!u.banned && (!Flavor.ADMIN || u.isStaff())) r.user = u;
-                } catch (Exception ignored) {}
+        Async.run(new Async.Job<Boot>() {
+            @Override public Boot run() throws Exception {
+                Boot r = new Boot();
+                r.cfg = Hub.api().getConfig();
+                String uid = Prefs.sessionUserId();
+                if (uid != null) {
+                    try {
+                        User u = Hub.api().getUser(uid);
+                        if (!u.banned && (!Flavor.ADMIN || u.isStaff())) r.user = u;
+                    } catch (Exception ignored) {}
+                }
+                return r;
             }
-            return r;
-        }, r -> {
-            long wait = Math.max(0, Theme.dur(1100) - (System.currentTimeMillis() - start));
-            Async.later(() -> decide(r), wait);
-        }, e -> showError(e.getMessage()));
+
+            @Override public void ok(final Boot r) {
+                long wait = Math.max(0, Theme.dur(1100) - (System.currentTimeMillis() - start));
+                Async.later(new Runnable() { @Override public void run() { decide(r); } }, wait);
+            }
+
+            @Override public void err(Exception e) { showError(Async.msg(e)); }
+        });
     }
 
     private void showLogo() {
@@ -64,12 +72,13 @@ public class SplashActivity extends BaseActivity {
     }
 
     private void proceed(User u) {
+        if (isFinishing()) return;
         startActivity(new Intent(this, u != null ? MainActivity.class : LoginActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
     }
 
-    private void showMaintenance(AppConfig cfg) {
+    private void showMaintenance(final AppConfig cfg) {
         setupChrome();
         LinearLayout box = UI.vbox(this);
         box.setGravity(Gravity.CENTER);
@@ -86,24 +95,36 @@ public class SplashActivity extends BaseActivity {
         m.setGravity(Gravity.CENTER);
         card.addView(m);
         card.addView(UI.space(this, 20));
-        card.addView(UI.button(this, "Tentar novamente", "refresh", 0, v -> recreate()));
+        card.addView(UI.button(this, "Tentar novamente", "refresh", 0, new View.OnClickListener() {
+            @Override public void onClick(View v) { recreate(); }
+        }));
         card.addView(UI.space(this, 8));
-        card.addView(UI.button(this, "Discord da Flowlabs", "discord", 1, v -> UI.open(this, cfg.discordUrl)));
+        card.addView(UI.button(this, "Discord da Flowlabs", "discord", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) { UI.open(SplashActivity.this, cfg.discordUrl); }
+        }));
         card.setLayoutParams(UI.lp(Math.min(getResources().getDisplayMetrics().widthPixels - 2 * p, UI.dp(this, 460)), UI.WRAP));
         box.addView(card);
         addContent(box);
         UI.animateIn(card, 0);
     }
 
-    private void showUpdate(AppConfig cfg, User u) {
+    private void showUpdate(final AppConfig cfg, final User u) {
         String msg = "Versão " + cfg.latestVersionName + " disponível (você tem a " + Hub.versionName() + ").";
         if (cfg.changelog != null && !cfg.changelog.isEmpty()) msg += "\n\nNovidades:\n" + cfg.changelog;
         if (cfg.forceUpdate) msg += "\n\nEsta atualização é obrigatória.";
-        android.app.Dialog d = UI.dialog(this, "Nova atualização", msg, null, "Baixar",
-                () -> { UI.open(this, cfg.apkUrl); if (!cfg.forceUpdate) proceed(u); else Async.later(() -> showUpdate(cfg, u), 600); },
-                cfg.forceUpdate ? null : "Depois", false);
+        Dialog d = UI.dialog(this, "Nova atualização", msg, null, "Baixar", new Runnable() {
+            @Override public void run() {
+                UI.open(SplashActivity.this, cfg.apkUrl);
+                if (!cfg.forceUpdate) proceed(u);
+                else Async.later(new Runnable() { @Override public void run() { showUpdate(cfg, u); } }, 600);
+            }
+        }, cfg.forceUpdate ? null : "Depois", false);
         d.setCancelable(false);
-        if (!cfg.forceUpdate) d.setOnDismissListener(x -> { if (!isFinishing()) proceed(u); });
+        if (!cfg.forceUpdate) {
+            d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface x) { proceed(u); }
+            });
+        }
     }
 
     private void showError(String msg) {
@@ -111,7 +132,9 @@ public class SplashActivity extends BaseActivity {
         LinearLayout box = UI.vbox(this);
         box.setGravity(Gravity.CENTER);
         box.addView(UI.empty(this, "info", "Não foi possível conectar", msg));
-        LinearLayout btn = UI.button(this, "Tentar novamente", "refresh", 0, v -> recreate());
+        LinearLayout btn = UI.button(this, "Tentar novamente", "refresh", 0, new View.OnClickListener() {
+            @Override public void onClick(View v) { recreate(); }
+        });
         btn.setLayoutParams(UI.lp(UI.WRAP, UI.WRAP));
         box.addView(btn);
         addContent(box);

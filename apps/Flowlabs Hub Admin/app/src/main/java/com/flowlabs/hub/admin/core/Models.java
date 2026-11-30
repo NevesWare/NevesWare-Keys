@@ -42,6 +42,10 @@ public final class Models {
         public long balance;
         public boolean banned;
         public long createdAt;
+        /** VIP temporário (por código de resgate). 0 = sem prazo. */
+        public long vipUntil;
+        /** Última recompensa diária resgatada. */
+        public long lastDaily;
 
         public boolean isStaff() { return ROLE_STAFF.equals(role) || ROLE_ADMIN.equals(role); }
         public boolean isAdmin() { return ROLE_ADMIN.equals(role); }
@@ -49,7 +53,8 @@ public final class Models {
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("id", id).put("nick", nick).put("email", email).put("role", role)
                     .put("avatarPath", avatarPath).put("bio", bio).put("passHash", passHash).put("salt", salt)
-                    .put("balance", balance).put("banned", banned).put("createdAt", createdAt);
+                    .put("balance", balance).put("banned", banned).put("createdAt", createdAt)
+                    .put("vipUntil", vipUntil).put("lastDaily", lastDaily);
         }
 
         public static User fromJson(JSONObject o) {
@@ -58,6 +63,7 @@ public final class Models {
             u.role = o.optString("role", ROLE_USER); u.avatarPath = o.optString("avatarPath");
             u.bio = o.optString("bio"); u.passHash = o.optString("passHash"); u.salt = o.optString("salt");
             u.balance = o.optLong("balance"); u.banned = o.optBoolean("banned"); u.createdAt = o.optLong("createdAt");
+            u.vipUntil = o.optLong("vipUntil"); u.lastDaily = o.optLong("lastDaily");
             return u;
         }
     }
@@ -129,7 +135,7 @@ public final class Models {
         public static final String OPEN = "aberto", ANSWERED = "respondido", CLOSED = "fechado";
         public String id, userId, userNick, subject, status = OPEN;
         public long createdAt, updatedAt;
-        public List<TicketMsg> messages = new ArrayList<>();
+        public List<TicketMsg> messages = new ArrayList<TicketMsg>();
 
         public JSONObject toJson() throws JSONException {
             JSONArray arr = new JSONArray();
@@ -184,6 +190,39 @@ public final class Models {
         }
     }
 
+    /** Código de resgate (key): dá Flow Coins e/ou dias de VIP. */
+    public static class Code {
+        public String code = "", note = "";
+        public long coins;
+        public int vipDays;
+        public int maxUses = 1, uses;
+        public long expiresAt; // 0 = não expira
+        public boolean active = true;
+        public long createdAt;
+        public List<String> usedBy = new ArrayList<String>();
+
+        public boolean expired() { return expiresAt > 0 && System.currentTimeMillis() > expiresAt; }
+        public boolean exhausted() { return maxUses > 0 && uses >= maxUses; }
+
+        public JSONObject toJson() throws JSONException {
+            JSONArray arr = new JSONArray();
+            for (String u : usedBy) arr.put(u);
+            return new JSONObject().put("code", code).put("note", note).put("coins", coins).put("vipDays", vipDays)
+                    .put("maxUses", maxUses).put("uses", uses).put("expiresAt", expiresAt).put("active", active)
+                    .put("createdAt", createdAt).put("usedBy", arr);
+        }
+
+        public static Code fromJson(JSONObject o) {
+            Code c = new Code();
+            c.code = o.optString("code"); c.note = o.optString("note"); c.coins = o.optLong("coins");
+            c.vipDays = o.optInt("vipDays"); c.maxUses = o.optInt("maxUses", 1); c.uses = o.optInt("uses");
+            c.expiresAt = o.optLong("expiresAt"); c.active = o.optBoolean("active", true); c.createdAt = o.optLong("createdAt");
+            JSONArray arr = o.optJSONArray("usedBy");
+            if (arr != null) for (int i = 0; i < arr.length(); i++) c.usedBy.add(arr.optString(i));
+            return c;
+        }
+    }
+
     /** Configuração global controlada pelo app admin. */
     public static class AppConfig {
         public boolean maintenance;
@@ -195,13 +234,14 @@ public final class Models {
         public String siteUrl = "", discordUrl = "";
         public boolean supportOnline = true, chatEnabled = true, registerEnabled = false;
         public long startCoins = 500;
+        public long dailyReward = 50;
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("maintenance", maintenance).put("maintenanceMsg", maintenanceMsg)
                     .put("latestVersionCode", latestVersionCode).put("latestVersionName", latestVersionName)
                     .put("apkUrl", apkUrl).put("changelog", changelog).put("forceUpdate", forceUpdate)
                     .put("siteUrl", siteUrl).put("discordUrl", discordUrl).put("supportOnline", supportOnline)
-                    .put("chatEnabled", chatEnabled).put("registerEnabled", registerEnabled).put("startCoins", startCoins);
+                    .put("chatEnabled", chatEnabled).put("registerEnabled", registerEnabled).put("startCoins", startCoins).put("dailyReward", dailyReward);
         }
 
         public static AppConfig fromJson(JSONObject o) {
@@ -213,6 +253,7 @@ public final class Models {
             c.siteUrl = o.optString("siteUrl"); c.discordUrl = o.optString("discordUrl");
             c.supportOnline = o.optBoolean("supportOnline", true); c.chatEnabled = o.optBoolean("chatEnabled", true);
             c.registerEnabled = o.optBoolean("registerEnabled"); c.startCoins = o.optLong("startCoins", 500);
+            c.dailyReward = o.optLong("dailyReward", 50);
             return c;
         }
     }

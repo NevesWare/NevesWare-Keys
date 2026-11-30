@@ -25,13 +25,16 @@ public class ItemEditorPage extends Page {
     @Override public String title() { return itemId == null ? "Novo item" : "Editar item"; }
 
     @Override public View build() {
-        LinearLayout root = UI.vbox(host);
+        final LinearLayout root = UI.vbox(host);
         if (item != null) { form(root); return root; }
         if (itemId == null) {
             item = new StoreItem();
             form(root);
         } else {
-            Async.call(() -> Hub.api().getItem(itemId), it -> { item = it; form(root); });
+            Async.run(new Async.Job<StoreItem>() {
+                @Override public StoreItem run() throws Exception { return Hub.api().getItem(itemId); }
+                @Override public void ok(StoreItem it) { item = it; form(root); }
+            });
         }
         return root;
     }
@@ -73,7 +76,6 @@ public class ItemEditorPage extends Page {
         content = UI.area(host, "Cole aqui o script (Luau) ou o conteúdo de texto", 8);
         content.setTypeface(Typeface.MONOSPACE);
         content.setTextSize(12.5f);
-        content.setHorizontallyScrolling(false);
         content.setText(item.content);
         cc.addView(UI.labeled(host, "Script / conteúdo (liberado após a compra)", content));
         url = UI.input(host, "https://…", false);
@@ -83,16 +85,31 @@ public class ItemEditorPage extends Page {
 
         root.addView(UI.section(host, "Visibilidade"));
         LinearLayout vc = UI.card(host);
-        vc.addView(UI.toggleRow(host, "eye", "Ativo na loja", "Desligado = oculto para os clientes", item.active, on -> item.active = on));
-        vc.addView(UI.toggleRow(host, "star", "Destaque", "Aparece em Destaques no início", item.featured, on -> item.featured = on));
+        vc.addView(UI.toggleRow(host, "eye", "Ativo na loja", "Desligado = oculto para os clientes", item.active, new UI.OnBool() {
+            @Override public void on(boolean on) { item.active = on; }
+        }));
+        vc.addView(UI.toggleRow(host, "star", "Destaque", "Aparece em Destaques no início", item.featured, new UI.OnBool() {
+            @Override public void on(boolean on) { item.featured = on; }
+        }));
         root.addView(vc);
 
-        root.addView(UI.button(host, itemId == null ? "Publicar item" : "Salvar alterações", "check", 0, v -> save()));
+        root.addView(UI.button(host, itemId == null ? "Publicar item" : "Salvar alterações", "check", 0, new View.OnClickListener() {
+            @Override public void onClick(View v) { save(); }
+        }));
         if (itemId != null) {
             root.addView(UI.space(host, 8));
-            root.addView(UI.button(host, "Excluir item", "trash", 2, v ->
-                    UI.confirm(host, "Excluir item", "Excluir \"" + item.name + "\"? Quem já comprou perde o acesso.", "Excluir", true, () ->
-                            Async.call(() -> { Hub.api().deleteItem(item.id); return true; }, ok -> { UI.toast(host, "Item excluído"); host.pop(); }))));
+            root.addView(UI.button(host, "Excluir item", "trash", 2, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    UI.confirm(host, "Excluir item", "Excluir \"" + item.name + "\"? Quem já comprou perde o acesso.", "Excluir", true, new Runnable() {
+                        @Override public void run() {
+                            Async.run(new Async.Job<Boolean>() {
+                                @Override public Boolean run() throws Exception { Hub.api().deleteItem(item.id); return true; }
+                                @Override public void ok(Boolean x) { UI.toast(host, "Item excluído"); host.pop(); }
+                            });
+                        }
+                    });
+                }
+            }));
             root.addView(UI.space(host, 8));
             root.addView(UI.caption(host, item.sales + " vendas • criado em " + UI.date(item.createdAt)));
         }
@@ -109,7 +126,9 @@ public class ItemEditorPage extends Page {
         typeChips.removeAllViews();
         for (int i = 0; i < Models.ITEM_TYPES.length; i++) {
             final String t = Models.ITEM_TYPES[i];
-            typeChips.addView(UI.chip(host, Models.ITEM_TYPE_LABELS[i], t.equals(item.type), v -> { item.type = t; paintTypes(); }));
+            typeChips.addView(UI.chip(host, Models.ITEM_TYPE_LABELS[i], t.equals(item.type), new View.OnClickListener() {
+                @Override public void onClick(View v) { item.type = t; paintTypes(); }
+            }));
         }
     }
 
@@ -123,9 +142,13 @@ public class ItemEditorPage extends Page {
         item.content = content.getText().toString();
         item.downloadUrl = url.getText().toString().trim();
         final StoreItem it = item;
-        Async.call(() -> { Hub.api().saveItem(it); return true; }, ok -> {
-            UI.toast(host, itemId == null ? "Item publicado!" : "Alterações salvas");
-            host.pop();
-        }, e -> UI.alert(host, "Não foi possível salvar", e.getMessage()));
+        Async.run(new Async.Job<Boolean>() {
+            @Override public Boolean run() throws Exception { Hub.api().saveItem(it); return true; }
+            @Override public void ok(Boolean v) {
+                UI.toast(host, itemId == null ? "Item publicado!" : "Alterações salvas");
+                host.pop();
+            }
+            @Override public void err(Exception e) { UI.alert(host, "Não foi possível salvar", Async.msg(e)); }
+        });
     }
 }

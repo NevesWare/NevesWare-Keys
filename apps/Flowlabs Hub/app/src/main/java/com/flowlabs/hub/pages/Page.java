@@ -24,15 +24,12 @@ public abstract class Page {
 
     public void onResult(int requestCode, int resultCode, Intent data) {}
 
-    public interface Factory { Page create(); }
-
-    /** Aba da navegação principal. */
+    /** Aba da navegação principal. A página é criada por {@code Flavor.create(id)}. */
     public static class Tab {
         public final String id, label, icon;
-        public final Factory factory;
 
-        public Tab(String id, String label, String icon, Factory factory) {
-            this.id = id; this.label = label; this.icon = icon; this.factory = factory;
+        public Tab(String id, String label, String icon) {
+            this.id = id; this.label = label; this.icon = icon;
         }
     }
 }

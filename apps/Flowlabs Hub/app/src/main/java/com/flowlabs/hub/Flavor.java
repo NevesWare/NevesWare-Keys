@@ -3,6 +3,7 @@ package com.flowlabs.hub;
 import com.flowlabs.hub.pages.ChatPage;
 import com.flowlabs.hub.pages.HomePage;
 import com.flowlabs.hub.pages.LibraryPage;
+import com.flowlabs.hub.pages.Page;
 import com.flowlabs.hub.pages.Page.Tab;
 import com.flowlabs.hub.pages.SettingsPage;
 import com.flowlabs.hub.pages.StorePage;
@@ -20,12 +21,21 @@ public final class Flavor {
 
     public static List<Tab> tabs() {
         return Arrays.asList(
-                new Tab("home", "Início", "home", HomePage::new),
-                new Tab("store", "Loja", "store", StorePage::new),
-                new Tab("library", "Biblioteca", "library", LibraryPage::new),
-                new Tab("chat", "Chat", "chat", ChatPage::new),
-                new Tab("support", "Suporte", "support", SupportPage::new),
-                new Tab("settings", "Ajustes", "settings", SettingsPage::new)
+                new Tab("home", "Início", "home"),
+                new Tab("store", "Loja", "store"),
+                new Tab("library", "Biblioteca", "library"),
+                new Tab("chat", "Chat", "chat"),
+                new Tab("support", "Suporte", "support"),
+                new Tab("settings", "Ajustes", "settings")
         );
+    }
+
+    public static Page create(String tabId) {
+        if ("store".equals(tabId)) return new StorePage();
+        if ("library".equals(tabId)) return new LibraryPage();
+        if ("chat".equals(tabId)) return new ChatPage();
+        if ("support".equals(tabId)) return new SupportPage();
+        if ("settings".equals(tabId)) return new SettingsPage();
+        return new HomePage();
     }
 }

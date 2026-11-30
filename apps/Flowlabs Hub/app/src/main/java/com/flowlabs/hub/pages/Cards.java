@@ -32,7 +32,7 @@ public final class Cards {
 
     public static String price(long p) { return p <= 0 ? "Grátis" : UI.coins(p) + " FC"; }
 
-    public static LinearLayout item(Context c, StoreItem it, boolean owned, View.OnClickListener click) {
+    public static LinearLayout item(Context c, StoreItem it, boolean owned, final View.OnClickListener click) {
         LinearLayout card = UI.card(c);
         card.setBackground(UI.ripple(c, UI.glass(c, 22, false), 22));
         int tc = typeColor(it.type);
@@ -60,7 +60,9 @@ public final class Cards {
         if (it.featured) foot.addView(UI.icon(c, "star", Theme.warn, 16));
         if (!it.active) foot.addView(UI.pill(c, "OCULTO", Theme.danger));
         card.addView(foot);
-        card.setOnClickListener(v -> { UI.press(v); click.onClick(v); });
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { UI.press(v); click.onClick(v); }
+        });
         return card;
     }
 
@@ -105,6 +107,36 @@ public final class Cards {
         r.addView(tx);
         r.addView(UI.text(c, (in ? "+" : "−") + UI.coins(Math.abs(t.delta)), 15, in ? Theme.success : Theme.danger, true));
         return r;
+    }
+
+    /** Diálogo para resgatar um código (key). after roda depois do sucesso. */
+    public static void redeem(final com.flowlabs.hub.MainActivity host, final Runnable after) {
+        UI.prompt(host, "Resgatar código", new String[]{"Ex.: FLOWLABS"}, null, null, "Resgatar", new UI.OnTexts() {
+            @Override public void on(final String[] v) {
+                final String uid = com.flowlabs.hub.core.Hub.user().id;
+                com.flowlabs.hub.core.Async.run(new com.flowlabs.hub.core.Async.Job<String>() {
+                    @Override public String run() throws Exception { return com.flowlabs.hub.core.Hub.api().redeemCode(uid, v[0]); }
+                    @Override public void ok(String msg) {
+                        UI.alert(host, "Código resgatado!", msg);
+                        host.refreshUser(after);
+                    }
+                    @Override public void err(Exception e) { UI.alert(host, "Não deu certo", com.flowlabs.hub.core.Async.msg(e)); }
+                });
+            }
+        });
+    }
+
+    /** Resgata a recompensa diária. */
+    public static void daily(final com.flowlabs.hub.MainActivity host, final Runnable after) {
+        final String uid = com.flowlabs.hub.core.Hub.user().id;
+        com.flowlabs.hub.core.Async.run(new com.flowlabs.hub.core.Async.Job<Long>() {
+            @Override public Long run() throws Exception { return com.flowlabs.hub.core.Hub.api().claimDaily(uid); }
+            @Override public void ok(Long amount) {
+                UI.toast(host, "+" + UI.coins(amount) + " Flow Coins!");
+                host.refreshUser(after);
+            }
+            @Override public void err(Exception e) { UI.alert(host, "Recompensa diária", com.flowlabs.hub.core.Async.msg(e)); }
+        });
     }
 
     public static LinearLayout stat(Context c, String icon, String label, String value, int color) {

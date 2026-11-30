@@ -33,7 +33,7 @@ public class MainActivity extends BaseActivity {
 
     private List<Page.Tab> tabs;
     private int current;
-    private final ArrayList<Page> stack = new ArrayList<>();
+    private final ArrayList<Page> stack = new ArrayList<Page>();
     private Page visible;
 
     private FrameLayout content;
@@ -41,7 +41,7 @@ public class MainActivity extends BaseActivity {
     private View backBtn;
     private LinearLayout badgeHolder;
     private Avatar avatar;
-    private final List<View> navItems = new ArrayList<>();
+    private final List<View> navItems = new ArrayList<View>();
     private boolean wide;
 
     private final Runnable heartbeat = new Runnable() {
@@ -103,7 +103,7 @@ public class MainActivity extends BaseActivity {
     // ------------------------------------------------------------------ montagem
 
     private Page newRoot(int idx) {
-        Page p = tabs.get(idx).factory.create();
+        Page p = Flavor.create(tabs.get(idx).id);
         p.attach(this);
         return p;
     }
@@ -145,7 +145,9 @@ public class MainActivity extends BaseActivity {
         int p = UI.dp(this, 16);
         bar.setPadding(p, UI.dp(this, 12), p, UI.dp(this, 10));
 
-        backBtn = UI.iconButton(this, "back", 40, v -> pop());
+        backBtn = UI.iconButton(this, "back", 40, new View.OnClickListener() {
+            @Override public void onClick(View v) { pop(); }
+        });
         LinearLayout.LayoutParams bp = UI.lp(UI.dp(this, 40), UI.dp(this, 40));
         bp.rightMargin = UI.dp(this, 12);
         backBtn.setLayoutParams(bp);
@@ -167,7 +169,9 @@ public class MainActivity extends BaseActivity {
         LinearLayout.LayoutParams ap = UI.lp(UI.dp(this, 40), UI.dp(this, 40));
         ap.leftMargin = UI.dp(this, 10);
         avatar.setLayoutParams(ap);
-        avatar.setOnClickListener(v -> push(new SettingsPages.Profile()));
+        avatar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { push(new SettingsPages.Profile()); }
+        });
         bar.addView(avatar);
         refreshHeader();
         return bar;
@@ -231,7 +235,7 @@ public class MainActivity extends BaseActivity {
         return hs;
     }
 
-    private View navItem(int idx, boolean labels, boolean rail) {
+    private View navItem(final int idx, boolean labels, boolean rail) {
         Page.Tab t = tabs.get(idx);
         LinearLayout it = rail && labels ? UI.hbox(this) : UI.vbox(this);
         it.setGravity(rail && labels ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
@@ -245,7 +249,9 @@ public class MainActivity extends BaseActivity {
         else lb.setPadding(0, UI.dp(this, 3), 0, 0);
         if (rail && !labels) lb.setVisibility(View.GONE);
         it.addView(lb);
-        it.setOnClickListener(v -> { UI.press(v); selectTab(idx); });
+        it.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { UI.press(v); selectTab(idx); }
+        });
         if (rail) it.setLayoutParams(UI.margins(UI.lp(UI.MATCH, UI.WRAP), this, 0, 0, 0, 4));
         it.setTag(new Object[]{ic, lb});
         navItems.add(it);
@@ -351,26 +357,41 @@ public class MainActivity extends BaseActivity {
         if (Flavor.ADMIN) badgeHolder.addView(UI.pill(this, UI.roleLabel(u.role), UI.roleColor(u.role)));
         else {
             LinearLayout coins = UI.coinPill(this, u.balance);
-            coins.setOnClickListener(v -> push(new SettingsPages.Wallet()));
+            coins.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { push(new SettingsPages.Wallet()); }
+            });
             badgeHolder.addView(coins);
         }
     }
 
     /** Busca a conta atualizada (saldo, cargo…) e atualiza o topo. */
-    public void refreshUser(Runnable after) {
+    public void refreshUser(final Runnable after) {
+        if (Hub.user() == null) return;
         final String id = Hub.user().id;
-        Async.call(() -> Hub.api().getUser(id), u -> {
-            Hub.user(u);
-            refreshHeader();
-            if (after != null) after.run();
-        }, e -> {});
+        Async.run(new Async.Job<User>() {
+            @Override public User run() throws Exception { return Hub.api().getUser(id); }
+            @Override public void ok(User u) {
+                Hub.user(u);
+                refreshHeader();
+                if (after != null) after.run();
+            }
+            @Override public void err(Exception e) {}
+        });
+    }
+
+    /** Atalho: recarrega a página atual depois de atualizar o usuário. */
+    public Runnable reloader() {
+        return new Runnable() { @Override public void run() { reload(); } };
     }
 
     /** Verifica manutenção, banimento e atualização obrigatória. */
     private void checkStatus() {
         if (Hub.user() == null) return;
         final String id = Hub.user().id;
-        Async.call(() -> new Object[]{Hub.api().getConfig(), Hub.api().getUser(id)}, r -> {
+        Async.run(new Async.Job<Object[]>() {
+            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().getConfig(), Hub.api().getUser(id)}; }
+            @Override public void err(Exception e) {}
+            @Override public void ok(Object[] r) {
             com.flowlabs.hub.core.Models.AppConfig cfg = (com.flowlabs.hub.core.Models.AppConfig) r[0];
             User u = (User) r[1];
             Hub.user(u);
@@ -380,10 +401,11 @@ public class MainActivity extends BaseActivity {
                     || (!Flavor.ADMIN && !u.isStaff() && (cfg.maintenance || (cfg.forceUpdate && cfg.latestVersionCode > Hub.versionCode())));
             if (blocked) {
                 if (u.banned || (Flavor.ADMIN && !u.isStaff())) Hub.logout();
-                startActivity(new Intent(this, SplashActivity.class));
+                startActivity(new Intent(MainActivity.this, SplashActivity.class));
                 finish();
             }
-        }, e -> {});
+            }
+        });
     }
 
     public void logout() {

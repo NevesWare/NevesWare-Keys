@@ -54,25 +54,29 @@ final class Bubbles {
         return wrap;
     }
 
-    static LinearLayout inputBar(Context c, String hint, OnSend on) {
+    static LinearLayout inputBar(Context c, String hint, final OnSend on) {
         LinearLayout bar = UI.hbox(c);
         bar.setPadding(0, UI.dp(c, 8), 0, 0);
-        EditText e = UI.input(c, hint, false);
+        final EditText e = UI.input(c, hint, false);
         e.setImeOptions(EditorInfo.IME_ACTION_SEND);
         e.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         bar.addView(e);
-        View send = UI.iconButton(c, "send", 48, v -> on.send(e.getText().toString(), e));
+        View send = UI.iconButton(c, "send", 48, new View.OnClickListener() {
+            @Override public void onClick(View v) { on.send(e.getText().toString(), e); }
+        });
         send.setBackground(UI.ripple(c, UI.gradient(c, 24), 24));
         ((com.flowlabs.hub.admin.ui.Icon) ((android.widget.FrameLayout) send).getChildAt(0)).setColor(0xFFFFFFFF);
         LinearLayout.LayoutParams sp = UI.lp(UI.dp(c, 48), UI.dp(c, 48));
         sp.leftMargin = UI.dp(c, 8);
         send.setLayoutParams(sp);
         bar.addView(send);
-        e.setOnEditorActionListener((v, id, ev) -> { on.send(e.getText().toString(), e); return true; });
+        e.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int id, android.view.KeyEvent ev) { on.send(e.getText().toString(), e); return true; }
+        });
         return bar;
     }
 
-    static void scrollToBottom(ScrollView sv) {
-        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+    static void scrollToBottom(final ScrollView sv) {
+        sv.post(new Runnable() { @Override public void run() { sv.fullScroll(View.FOCUS_DOWN); } });
     }
 }

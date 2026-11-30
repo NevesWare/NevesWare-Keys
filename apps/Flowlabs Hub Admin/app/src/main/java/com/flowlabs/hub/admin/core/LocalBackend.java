@@ -10,10 +10,18 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Backend local (offline): salva tudo num JSON dentro do app.
@@ -24,13 +32,14 @@ public class LocalBackend implements Backend {
 
     private final File file;
     private AppConfig config = new AppConfig();
-    private final List<User> users = new ArrayList<>();
-    private final List<StoreItem> items = new ArrayList<>();
-    private final Map<String, Set<String>> purchases = new HashMap<>();
-    private final List<Txn> txns = new ArrayList<>();
-    private final List<Notice> notices = new ArrayList<>();
-    private final List<Ticket> tickets = new ArrayList<>();
-    private final List<ChatMsg> chat = new ArrayList<>();
+    private final List<User> users = new ArrayList<User>();
+    private final List<StoreItem> items = new ArrayList<StoreItem>();
+    private final Map<String, Set<String>> purchases = new HashMap<String, Set<String>>();
+    private final List<Txn> txns = new ArrayList<Txn>();
+    private final List<Notice> notices = new ArrayList<Notice>();
+    private final List<Ticket> tickets = new ArrayList<Ticket>();
+    private final List<ChatMsg> chat = new ArrayList<ChatMsg>();
+    private final List<Code> codes = new ArrayList<Code>();
 
     public LocalBackend(Context c) {
         file = new File(c.getFilesDir(), "flowlabs_db.json");
@@ -42,11 +51,13 @@ public class LocalBackend implements Backend {
 
     private synchronized void load() {
         if (!file.exists()) return;
-        try (FileInputStream in = new FileInputStream(file)) {
+        FileInputStream in = null;
+        try {
+            in = new FileInputStream(file);
             byte[] buf = new byte[(int) file.length()];
             int off = 0, r;
             while (off < buf.length && (r = in.read(buf, off, buf.length - off)) > 0) off += r;
-            JSONObject o = new JSONObject(new String(buf, 0, off, StandardCharsets.UTF_8));
+            JSONObject o = new JSONObject(new String(buf, 0, off, "UTF-8"));
             config = AppConfig.fromJson(o.optJSONObject("config"));
             JSONArray a;
             if ((a = o.optJSONArray("users")) != null) for (int i = 0; i < a.length(); i++) users.add(User.fromJson(a.getJSONObject(i)));
@@ -55,19 +66,22 @@ public class LocalBackend implements Backend {
             if ((a = o.optJSONArray("notices")) != null) for (int i = 0; i < a.length(); i++) notices.add(Notice.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("tickets")) != null) for (int i = 0; i < a.length(); i++) tickets.add(Ticket.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("chat")) != null) for (int i = 0; i < a.length(); i++) chat.add(ChatMsg.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("codes")) != null) for (int i = 0; i < a.length(); i++) codes.add(Code.fromJson(a.getJSONObject(i)));
             JSONObject p = o.optJSONObject("purchases");
             if (p != null) {
                 Iterator<String> keys = p.keys();
                 while (keys.hasNext()) {
                     String k = keys.next();
                     JSONArray ids = p.getJSONArray(k);
-                    Set<String> s = new HashSet<>();
+                    Set<String> s = new HashSet<String>();
                     for (int i = 0; i < ids.length(); i++) s.add(ids.getString(i));
                     purchases.put(k, s);
                 }
             }
         } catch (Exception e) {
-            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear();
+            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear(); codes.clear();
+        } finally {
+            if (in != null) try { in.close(); } catch (Exception ignored) {}
         }
     }
 
@@ -81,11 +95,13 @@ public class LocalBackend implements Backend {
             a = new JSONArray(); for (Notice n : notices) a.put(n.toJson()); o.put("notices", a);
             a = new JSONArray(); for (Ticket t : tickets) a.put(t.toJson()); o.put("tickets", a);
             a = new JSONArray(); for (ChatMsg m : chat) a.put(m.toJson()); o.put("chat", a);
+            a = new JSONArray(); for (Code c : codes) a.put(c.toJson()); o.put("codes", a);
             JSONObject p = new JSONObject();
             for (Map.Entry<String, Set<String>> e : purchases.entrySet()) p.put(e.getKey(), new JSONArray(e.getValue()));
             o.put("purchases", p);
             File tmp = new File(file.getPath() + ".tmp");
-            try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+            FileOutputStream out = new FileOutputStream(tmp);
+            try { out.write(o.toString().getBytes("UTF-8")); } finally { out.close(); }
             if (!tmp.renameTo(file)) throw new RuntimeException("rename");
         } catch (Exception e) {
             throw new RuntimeException("Falha ao salvar dados locais", e);
@@ -105,7 +121,7 @@ public class LocalBackend implements Backend {
     static String hash(String salt, String pass) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return hex(md.digest((salt + ":" + pass).getBytes(StandardCharsets.UTF_8)));
+            return hex(md.digest((salt + ":" + pass).getBytes("UTF-8")));
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 
@@ -131,6 +147,15 @@ public class LocalBackend implements Backend {
     }
 
     private static User copy(User u) { return User.fromJson(safeJson(u)); }
+
+    /** VIP temporário venceu? volta para membro. */
+    private boolean expireVip(User u) {
+        if (Models.ROLE_VIP.equals(u.role) && u.vipUntil > 0 && u.vipUntil < System.currentTimeMillis()) {
+            u.role = Models.ROLE_USER; u.vipUntil = 0;
+            return true;
+        }
+        return false;
+    }
     private static JSONObject safeJson(User u) { try { return u.toJson(); } catch (Exception e) { throw new RuntimeException(e); } }
 
     // ------------------------------------------------------------------ config
@@ -148,6 +173,7 @@ public class LocalBackend implements Backend {
             if (u.nick.equalsIgnoreCase(q) || (u.email != null && u.email.equalsIgnoreCase(q))) {
                 if (!hash(u.salt, password).equals(u.passHash)) throw new Exception("Senha incorreta");
                 if (u.banned) throw new Exception("Esta conta está suspensa. Fale com o suporte.");
+                if (expireVip(u)) save();
                 return copy(u);
             }
         }
@@ -172,11 +198,17 @@ public class LocalBackend implements Backend {
         return copy(u);
     }
 
-    @Override public synchronized User getUser(String id) throws Exception { return copy(findUser(id)); }
+    @Override public synchronized User getUser(String id) throws Exception {
+        User u = findUser(id);
+        if (expireVip(u)) save();
+        return copy(u);
+    }
 
     @Override public synchronized List<User> listUsers() {
-        List<User> out = new ArrayList<>();
-        for (User u : users) out.add(copy(u));
+        List<User> out = new ArrayList<User>();
+        boolean changed = false;
+        for (User u : users) { changed |= expireVip(u); out.add(copy(u)); }
+        if (changed) save();
         return out;
     }
 
@@ -187,6 +219,8 @@ public class LocalBackend implements Backend {
         // No Supabase, cargo e banimento só podem ser alterados pela equipe (RLS).
         u.nick = nu.nick; u.email = nu.email; u.role = nu.role; u.avatarPath = nu.avatarPath; u.bio = nu.bio;
         u.banned = nu.banned;
+        // VIP: prazo só vale para cargo VIP (0 = permanente)
+        u.vipUntil = Models.ROLE_VIP.equals(u.role) ? Math.max(0, nu.vipUntil) : 0;
         save();
     }
 
@@ -205,9 +239,11 @@ public class LocalBackend implements Backend {
     // ------------------------------------------------------------------ loja
 
     @Override public synchronized List<StoreItem> listItems(boolean includeInactive) throws Exception {
-        List<StoreItem> out = new ArrayList<>();
+        List<StoreItem> out = new ArrayList<StoreItem>();
         for (StoreItem i : items) if (includeInactive || i.active) out.add(StoreItem.fromJson(i.toJson()));
-        Collections.sort(out, (a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+        Collections.sort(out, new Comparator<StoreItem>() {
+            @Override public int compare(StoreItem a, StoreItem b) { return Long.compare(b.updatedAt, a.updatedAt); }
+        });
         return out;
     }
 
@@ -233,7 +269,7 @@ public class LocalBackend implements Backend {
 
     @Override public synchronized List<String> purchasedIds(String userId) {
         Set<String> s = purchases.get(userId);
-        return s == null ? new ArrayList<>() : new ArrayList<>(s);
+        return s == null ? new ArrayList<String>() : new ArrayList<String>(s);
     }
 
     @Override public synchronized void purchase(String userId, String itemId) throws Exception {
@@ -241,7 +277,7 @@ public class LocalBackend implements Backend {
         StoreItem it = findItem(itemId);
         if (!it.active) throw new Exception("Este item não está disponível");
         Set<String> owned = purchases.get(userId);
-        if (owned == null) { owned = new HashSet<>(); purchases.put(userId, owned); }
+        if (owned == null) { owned = new HashSet<String>(); purchases.put(userId, owned); }
         if (owned.contains(itemId)) throw new Exception("Você já possui este item");
         if (u.balance < it.price) throw new Exception("Saldo insuficiente");
         u.balance -= it.price;
@@ -260,7 +296,7 @@ public class LocalBackend implements Backend {
     }
 
     @Override public synchronized List<Txn> transactions(String userId) {
-        List<Txn> out = new ArrayList<>();
+        List<Txn> out = new ArrayList<Txn>();
         for (int i = txns.size() - 1; i >= 0; i--) if (txns.get(i).userId.equals(userId)) out.add(txns.get(i));
         return out;
     }
@@ -276,8 +312,12 @@ public class LocalBackend implements Backend {
     // ------------------------------------------------------------------ avisos
 
     @Override public synchronized List<Notice> notices() {
-        List<Notice> out = new ArrayList<>(notices);
-        Collections.sort(out, (a, b) -> a.pinned != b.pinned ? (a.pinned ? -1 : 1) : Long.compare(b.createdAt, a.createdAt));
+        List<Notice> out = new ArrayList<Notice>(notices);
+        Collections.sort(out, new Comparator<Notice>() {
+            @Override public int compare(Notice a, Notice b) {
+                return a.pinned != b.pinned ? (a.pinned ? -1 : 1) : Long.compare(b.createdAt, a.createdAt);
+            }
+        });
         return out;
     }
 
@@ -298,9 +338,11 @@ public class LocalBackend implements Backend {
     // ------------------------------------------------------------------ suporte
 
     @Override public synchronized List<Ticket> tickets(String userIdOrNull) throws Exception {
-        List<Ticket> out = new ArrayList<>();
+        List<Ticket> out = new ArrayList<Ticket>();
         for (Ticket t : tickets) if (userIdOrNull == null || t.userId.equals(userIdOrNull)) out.add(Ticket.fromJson(t.toJson()));
-        Collections.sort(out, (a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+        Collections.sort(out, new Comparator<Ticket>() {
+            @Override public int compare(Ticket a, Ticket b) { return Long.compare(b.updatedAt, a.updatedAt); }
+        });
         return out;
     }
 
@@ -337,11 +379,100 @@ public class LocalBackend implements Backend {
         save();
     }
 
+    // ------------------------------------------------------------------ códigos e recompensa diária
+
+    private Code findCode(String code) {
+        for (Code c : codes) if (c.code.equalsIgnoreCase(code.trim())) return c;
+        return null;
+    }
+
+    @Override public synchronized List<Code> listCodes() throws Exception {
+        List<Code> out = new ArrayList<Code>();
+        for (Code c : codes) out.add(Code.fromJson(c.toJson()));
+        Collections.sort(out, new Comparator<Code>() {
+            @Override public int compare(Code a, Code b) { return Long.compare(b.createdAt, a.createdAt); }
+        });
+        return out;
+    }
+
+    @Override public synchronized void saveCode(Code c) throws Exception {
+        c.code = c.code.trim().toUpperCase(java.util.Locale.ROOT);
+        if (c.code.length() < 4) throw new Exception("O código precisa ter pelo menos 4 caracteres");
+        if (c.coins < 0 || c.vipDays < 0) throw new Exception("Valores inválidos");
+        if (c.coins == 0 && c.vipDays == 0) throw new Exception("O código precisa dar moedas ou dias de VIP");
+        Code cur = findCode(c.code);
+        if (cur == null) {
+            c.createdAt = System.currentTimeMillis();
+            codes.add(Code.fromJson(c.toJson()));
+        } else {
+            c.uses = cur.uses; c.usedBy = cur.usedBy; c.createdAt = cur.createdAt;
+            codes.set(codes.indexOf(cur), Code.fromJson(c.toJson()));
+        }
+        save();
+    }
+
+    @Override public synchronized void deleteCode(String code) throws Exception {
+        Code c = findCode(code);
+        if (c == null) throw new Exception("Código não encontrado");
+        codes.remove(c);
+        save();
+    }
+
+    @Override public synchronized String redeemCode(String userId, String code) throws Exception {
+        if (code == null || code.trim().isEmpty()) throw new Exception("Digite um código");
+        User u = findUser(userId);
+        Code c = findCode(code);
+        if (c == null || !c.active) throw new Exception("Código inválido");
+        if (c.expired()) throw new Exception("Este código expirou");
+        if (c.usedBy.contains(userId)) throw new Exception("Você já resgatou este código");
+        if (c.exhausted()) throw new Exception("Este código já atingiu o limite de usos");
+        StringBuilder msg = new StringBuilder("Você ganhou");
+        if (c.coins > 0) {
+            u.balance += c.coins;
+            addTxn(userId, c.coins, "Código " + c.code);
+            msg.append(" ").append(c.coins).append(" Flow Coins");
+        }
+        if (c.vipDays > 0) {
+            long base = Math.max(System.currentTimeMillis(), u.vipUntil);
+            if (Models.ROLE_USER.equals(u.role)) u.role = Models.ROLE_VIP;
+            if (Models.ROLE_VIP.equals(u.role)) {
+                u.vipUntil = base + c.vipDays * 86400000L;
+                msg.append(c.coins > 0 ? " e " : " ").append(c.vipDays).append(c.vipDays == 1 ? " dia" : " dias").append(" de VIP");
+            } else if (c.coins == 0) {
+                msg.append(" o código, mas sua conta já tem cargo acima de VIP");
+            }
+        }
+        c.uses++;
+        c.usedBy.add(userId);
+        save();
+        return msg.append("!").toString();
+    }
+
+    @Override public synchronized long claimDaily(String userId) throws Exception {
+        User u = findUser(userId);
+        long now = System.currentTimeMillis();
+        long next = u.lastDaily + DAILY_INTERVAL;
+        if (now < next) {
+            long h = (next - now) / 3600000L, m = ((next - now) / 60000L) % 60;
+            throw new Exception("Próxima recompensa em " + h + "h " + m + "min");
+        }
+        long amount = Math.max(0, config.dailyReward);
+        if (amount == 0) throw new Exception("Recompensa diária desativada");
+        u.lastDaily = now;
+        u.balance += amount;
+        addTxn(userId, amount, "Recompensa diária");
+        save();
+        return amount;
+    }
+
+    /** Intervalo entre recompensas diárias (20 h, para não exigir o mesmo horário todo dia). */
+    public static final long DAILY_INTERVAL = 20L * 3600000L;
+
     // ------------------------------------------------------------------ chat
 
     @Override public synchronized List<ChatMsg> chat(int limit) {
         int from = Math.max(0, chat.size() - limit);
-        return new ArrayList<>(chat.subList(from, chat.size()));
+        return new ArrayList<ChatMsg>(chat.subList(from, chat.size()));
     }
 
     @Override public synchronized void sendChat(User u, String text) throws Exception {
@@ -409,6 +540,11 @@ public class LocalBackend implements Backend {
         p.id = "nt_store"; p.title = "Loja aberta"; p.kind = "promo"; p.createdAt = now - 1000;
         p.body = "Scripts para Roblox Studio, projetos, sites e muito mais.";
         notices.add(p);
+
+        Code welcome = new Code();
+        welcome.code = "FLOWLABS"; welcome.coins = 100; welcome.maxUses = 0; welcome.note = "Código de lançamento";
+        welcome.createdAt = now;
+        codes.add(welcome);
 
         ChatMsg m = new ChatMsg();
         m.id = "ch_welcome"; m.userId = "system"; m.nick = "Flowlabs"; m.role = Models.ROLE_ADMIN; m.at = now;

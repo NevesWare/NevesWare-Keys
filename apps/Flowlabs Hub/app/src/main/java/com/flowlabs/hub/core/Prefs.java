@@ -55,6 +55,19 @@ public final class Prefs {
     public static String lastLogin() { return sp.getString("last_login", ""); }
     public static void lastLogin(String v) { sp.edit().putString("last_login", v).apply(); }
 
+    /** Itens favoritos (salvos no aparelho, por conta). */
+    public static java.util.Set<String> favorites(String uid) {
+        return new java.util.HashSet<String>(sp.getStringSet("fav_" + uid, new java.util.HashSet<String>()));
+    }
+
+    public static boolean toggleFavorite(String uid, String itemId) {
+        java.util.Set<String> s = favorites(uid);
+        boolean now = !s.contains(itemId);
+        if (now) s.add(itemId); else s.remove(itemId);
+        sp.edit().putStringSet("fav_" + uid, s).apply();
+        return now;
+    }
+
     public static boolean compatChecked() { return sp.getBoolean("compat_checked", false); }
     public static void compatChecked(boolean v) { sp.edit().putBoolean("compat_checked", v).apply(); }
 }

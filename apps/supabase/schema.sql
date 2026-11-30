@@ -15,6 +15,8 @@ create table if not exists public.profiles (
   avatar_url  text default '',
   bio         text default '',
   banned      boolean not null default false,
+  vip_until   timestamptz,               -- VIP temporário (null = sem prazo)
+  last_daily  timestamptz,               -- última recompensa diária
   created_at  timestamptz not null default now()
 );
 
@@ -43,7 +45,8 @@ create table if not exists public.app_config (
   support_online      boolean not null default true,
   chat_enabled        boolean not null default true,
   register_enabled    boolean not null default false,
-  start_coins         bigint not null default 500
+  start_coins         bigint not null default 500,
+  daily_reward        bigint not null default 50
 );
 insert into public.app_config (id) values (1) on conflict do nothing;
 
@@ -127,6 +130,27 @@ create table if not exists public.chat_messages (
   created_at timestamptz not null default now()
 );
 
+-- ---------- códigos de resgate (keys) ----------
+create table if not exists public.codes (
+  code       text primary key check (code = upper(code) and char_length(code) >= 4),
+  coins      bigint not null default 0 check (coins >= 0),
+  vip_days   int not null default 0 check (vip_days >= 0),
+  max_uses   int not null default 1 check (max_uses >= 0),   -- 0 = ilimitado
+  uses       int not null default 0,
+  expires_at timestamptz,
+  active     boolean not null default true,
+  note       text not null default '',
+  created_at timestamptz not null default now(),
+  check (coins > 0 or vip_days > 0)
+);
+
+create table if not exists public.code_redemptions (
+  code       text references public.codes(code) on delete cascade,
+  user_id    uuid references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (code, user_id)
+);
+
 -- =====================================================================
 -- Gatilhos
 -- =====================================================================
@@ -152,6 +176,12 @@ begin
   if current_setting('flowlabs.trusted', true) = 'on' then return new; end if;
   if new.balance <> old.balance then
     raise exception 'Saldo só muda por compra ou ajuste da equipe';
+  end if;
+  if new.last_daily is distinct from old.last_daily then
+    raise exception 'Recompensa diária só pelo servidor';
+  end if;
+  if new.vip_until is distinct from old.vip_until and not is_staff() then
+    raise exception 'Prazo de VIP só muda por código ou pela equipe';
   end if;
   if (new.role <> old.role or new.banned <> old.banned) and not is_admin() and not (is_staff() and new.role = old.role) then
     raise exception 'Sem permissão para alterar cargo/banimento';
@@ -219,6 +249,69 @@ begin
 end $$;
 grant execute on function public.buy_item(uuid) to authenticated;
 
+-- resgatar código: moedas e/ou dias de VIP, 1 vez por conta
+create or replace function public.redeem_code(p_code text) returns text
+language plpgsql security definer set search_path = public as $$
+declare c codes; me profiles; msg text := 'Você ganhou';
+begin
+  select * into me from profiles where id = auth.uid() for update;
+  if me is null or me.banned then raise exception 'Conta inválida'; end if;
+  select * into c from codes where code = upper(trim(p_code)) for update;
+  if c is null or not c.active then raise exception 'Código inválido'; end if;
+  if c.expires_at is not null and c.expires_at < now() then raise exception 'Este código expirou'; end if;
+  if exists (select 1 from code_redemptions where code = c.code and user_id = me.id) then
+    raise exception 'Você já resgatou este código';
+  end if;
+  if c.max_uses > 0 and c.uses >= c.max_uses then raise exception 'Este código já atingiu o limite de usos'; end if;
+  perform set_config('flowlabs.trusted', 'on', true);
+  if c.coins > 0 then
+    update profiles set balance = balance + c.coins where id = me.id;
+    insert into transactions (user_id, delta, reason) values (me.id, c.coins, 'Código ' || c.code);
+    msg := msg || ' ' || c.coins || ' Flow Coins';
+  end if;
+  if c.vip_days > 0 and me.role in ('user', 'vip') then
+    update profiles set role = 'vip',
+      vip_until = greatest(now(), coalesce(vip_until, now())) + make_interval(days => c.vip_days)
+      where id = me.id;
+    msg := msg || case when c.coins > 0 then ' e ' else ' ' end || c.vip_days || ' dias de VIP';
+  end if;
+  update codes set uses = uses + 1 where code = c.code;
+  insert into code_redemptions (code, user_id) values (c.code, me.id);
+  return msg || '!';
+end $$;
+grant execute on function public.redeem_code(text) to authenticated;
+
+-- recompensa diária (a cada 20 h)
+create or replace function public.claim_daily() returns bigint
+language plpgsql security definer set search_path = public as $$
+declare me profiles; amount bigint;
+begin
+  select * into me from profiles where id = auth.uid() for update;
+  if me is null or me.banned then raise exception 'Conta inválida'; end if;
+  select daily_reward into amount from app_config where id = 1;
+  if coalesce(amount, 0) <= 0 then raise exception 'Recompensa diária desativada'; end if;
+  if me.last_daily is not null and me.last_daily > now() - interval '20 hours' then
+    raise exception 'Próxima recompensa em %', to_char(me.last_daily + interval '20 hours' - now(), 'HH24"h "MI"min"');
+  end if;
+  perform set_config('flowlabs.trusted', 'on', true);
+  update profiles set balance = balance + amount, last_daily = now() where id = me.id;
+  insert into transactions (user_id, delta, reason) values (me.id, amount, 'Recompensa diária');
+  return amount;
+end $$;
+grant execute on function public.claim_daily() to authenticated;
+
+-- VIP vencido volta para membro (chame num cron do Supabase, ex.: a cada hora)
+create or replace function public.expire_vips() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform set_config('flowlabs.trusted', 'on', true);
+  update profiles set role = 'user', vip_until = null where role = 'vip' and vip_until is not null and vip_until < now();
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.expire_vips() from public;
+
 -- ajuste de saldo pela equipe (app admin)
 create or replace function public.admin_adjust_balance(p_user uuid, p_delta bigint, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -244,6 +337,8 @@ alter table public.notices         enable row level security;
 alter table public.tickets         enable row level security;
 alter table public.ticket_messages enable row level security;
 alter table public.chat_messages   enable row level security;
+alter table public.codes           enable row level security;
+alter table public.code_redemptions enable row level security;
 
 create policy "perfil: ler o próprio ou equipe" on public.profiles for select using (id = auth.uid() or is_staff());
 create policy "perfil: editar o próprio ou equipe" on public.profiles for update using (id = auth.uid() or is_staff());
@@ -278,6 +373,9 @@ create policy "msgs ticket: enviar" on public.ticket_messages for insert
 create policy "chat: logados leem" on public.chat_messages for select using (auth.role() = 'authenticated');
 create policy "chat: enviar como si" on public.chat_messages for insert with check (auth.role() = 'authenticated');
 create policy "chat: equipe apaga" on public.chat_messages for delete using (is_staff());
+
+create policy "códigos: só a equipe" on public.codes for all using (is_staff()) with check (is_staff());
+create policy "resgates: próprios ou equipe" on public.code_redemptions for select using (user_id = auth.uid() or is_staff());
 
 -- ---------- Storage: fotos de perfil ----------
 insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict do nothing;

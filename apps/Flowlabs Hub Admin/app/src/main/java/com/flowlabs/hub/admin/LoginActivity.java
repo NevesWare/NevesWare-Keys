@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -32,16 +33,18 @@ public class LoginActivity extends BaseActivity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Async.call(() -> Hub.api().getConfig(), c -> cfg = c, e -> {});
+        Async.run(new Async.Job<AppConfig>() {
+            @Override public AppConfig run() throws Exception { return Hub.api().getConfig(); }
+            @Override public void ok(AppConfig c) { cfg = c; }
+            @Override public void err(Exception e) {}
+        });
         build();
     }
 
     private void build() {
         boolean wide = isWide();
         int pad = UI.dp(this, wide ? 40 : 22);
-
         LinearLayout form = buildForm();
-
         View content;
         if (wide) {
             LinearLayout h = UI.hbox(this);
@@ -82,7 +85,7 @@ public class LoginActivity extends BaseActivity {
             hero.addView(UI.space(this, 22));
             String[][] feats = Flavor.ADMIN
                     ? new String[][]{{"store", "Gerencie a loja e os preços"}, {"users", "Contas, saldos e permissões"}, {"power", "Manutenção e atualizações"}}
-                    : new String[][]{{"store", "Loja com Flow Coins"}, {"chat", "Chat global e suporte"}, {"shield", "Conta protegida"}};
+                    : new String[][]{{"store", "Loja com Flow Coins"}, {"chat", "Chat global e suporte"}, {"key", "Códigos de resgate e VIP"}};
             int i = 3;
             for (String[] f : feats) {
                 LinearLayout r = UI.hbox(this);
@@ -119,33 +122,41 @@ public class LoginActivity extends BaseActivity {
         pass = UI.input(this, "Senha", true);
         pass.setPadding(UI.dp(this, 16), UI.dp(this, 13), UI.dp(this, 52), UI.dp(this, 13));
         pass.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        pass.setOnEditorActionListener((v, id, ev) -> { doLogin(); return true; });
+        pass.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int id, KeyEvent ev) { doLogin(); return true; }
+        });
         pf.addView(pass);
-        Icon eye = new Icon(this, "eye", Theme.textFaint);
+        final Icon eye = new Icon(this, "eye", Theme.textFaint);
         FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(UI.dp(this, 22), UI.dp(this, 22), Gravity.END | Gravity.CENTER_VERTICAL);
         ep.rightMargin = UI.dp(this, 16);
         ep.bottomMargin = UI.dp(this, 5);
-        eye.setOnClickListener(v -> {
-            showPass = !showPass;
-            int sel = pass.getSelectionEnd();
-            pass.setInputType(InputType.TYPE_CLASS_TEXT | (showPass ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
-            pass.setSelection(Math.max(0, sel));
-            eye.set(showPass ? "eyeoff" : "eye", Theme.textFaint);
+        eye.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                showPass = !showPass;
+                int sel = pass.getSelectionEnd();
+                pass.setInputType(InputType.TYPE_CLASS_TEXT | (showPass ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+                pass.setSelection(Math.max(0, sel));
+                eye.set(showPass ? "eyeoff" : "eye", Theme.textFaint);
+            }
         });
         pf.addView(eye, ep);
         card.addView(pf);
 
         LinearLayout opts = UI.hbox(this);
-        Toggle rem = new Toggle(this, Prefs.remember());
+        final Toggle rem = new Toggle(this, Prefs.remember());
         rem.setLayoutParams(UI.lp(UI.dp(this, 40), UI.dp(this, 24)));
-        rem.setListener(Prefs::remember);
+        rem.setListener(new UI.OnBool() { @Override public void on(boolean v) { Prefs.remember(v); } });
         opts.addView(rem);
         TextView rl = UI.text(this, "Lembrar de mim", 13.5f, Theme.textDim, false);
         rl.setPadding(UI.dp(this, 10), 0, 0, 0);
-        rl.setOnClickListener(v -> rem.toggle());
+        rl.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { rem.toggle(); } });
         opts.addView(rl);
         opts.addView(UI.flex(this));
-        opts.addView(UI.link(this, "Esqueci a senha", v -> UI.alert(this, "Recuperar senha", "Em breve! Por enquanto, abra um ticket ou fale com a equipe no Discord.")));
+        opts.addView(UI.link(this, "Esqueci a senha", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                UI.alert(LoginActivity.this, "Recuperar senha", "Em breve! Por enquanto, fale com a equipe no Discord ou peça para um admin redefinir sua senha.");
+            }
+        }));
         card.addView(opts);
 
         error = UI.text(this, "", 13.5f, Theme.danger, true);
@@ -154,7 +165,9 @@ public class LoginActivity extends BaseActivity {
         card.addView(error);
 
         card.addView(UI.space(this, 14));
-        btn = UI.button(this, "Entrar", null, 0, v -> doLogin());
+        btn = UI.button(this, "Entrar", null, 0, new View.OnClickListener() {
+            @Override public void onClick(View v) { doLogin(); }
+        });
         btnLabel = (TextView) btn.getChildAt(0);
         card.addView(btn);
 
@@ -163,11 +176,12 @@ public class LoginActivity extends BaseActivity {
             orRow.setPadding(0, UI.dp(this, 14), 0, UI.dp(this, 14));
             View l1 = UI.divider(this); l1.setLayoutParams(UI.lp(0, UI.dp(this, 1), 1f));
             View l2 = UI.divider(this); l2.setLayoutParams(UI.lp(0, UI.dp(this, 1), 1f));
-            TextView or = UI.caption(this, "  ou  ");
-            orRow.addView(l1); orRow.addView(or); orRow.addView(l2);
+            orRow.addView(l1); orRow.addView(UI.caption(this, "  ou  ")); orRow.addView(l2);
             card.addView(orRow);
 
-            LinearLayout g = UI.button(this, "Continuar com Google", "google", 1, v -> UI.toast(this, "Login com Google em breve!"));
+            LinearLayout g = UI.button(this, "Continuar com Google", "google", 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { UI.toast(LoginActivity.this, "Login com Google em breve!"); }
+            });
             g.addView(soon());
             card.addView(g);
 
@@ -175,16 +189,22 @@ public class LoginActivity extends BaseActivity {
             reg.setGravity(Gravity.CENTER);
             reg.setPadding(0, UI.dp(this, 10), 0, 0);
             reg.addView(UI.caption(this, "Não tem conta?"));
-            reg.addView(UI.link(this, "Criar conta", v -> register()));
+            reg.addView(UI.link(this, "Criar conta", new View.OnClickListener() {
+                @Override public void onClick(View v) { register(); }
+            }));
             reg.addView(soon());
             card.addView(reg);
         }
 
         LinearLayout links = UI.hbox(this);
         links.setPadding(0, UI.dp(this, 14), 0, 0);
-        LinearLayout site = UI.button(this, "Site", "globe", 1, v -> UI.open(this, cfg.siteUrl));
+        LinearLayout site = UI.button(this, "Site", "globe", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) { UI.open(LoginActivity.this, cfg.siteUrl); }
+        });
         site.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-        LinearLayout disc = UI.button(this, "Discord", "discord", 1, v -> UI.open(this, cfg.discordUrl));
+        LinearLayout disc = UI.button(this, "Discord", "discord", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) { UI.open(LoginActivity.this, cfg.discordUrl); }
+        });
         disc.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), this, 10, 0, 0, 0));
         links.addView(site);
         links.addView(disc);
@@ -208,8 +228,15 @@ public class LoginActivity extends BaseActivity {
 
     private void register() {
         if (!cfg.registerEnabled) { UI.toast(this, "Criação de conta em breve!"); return; }
-        UI.prompt(this, "Criar conta", new String[]{"Nick", "E-mail", "Senha (mín. 6)"}, null, null, "Criar", v ->
-                Async.call(() -> Hub.api().register(v[0], v[1], v[2]), this::enter, e -> UI.alert(this, "Ops", e.getMessage())));
+        UI.prompt(this, "Criar conta", new String[]{"Nick", "E-mail", "Senha (mín. 6)"}, null, null, "Criar", new UI.OnTexts() {
+            @Override public void on(final String[] v) {
+                Async.run(new Async.Job<User>() {
+                    @Override public User run() throws Exception { return Hub.api().register(v[0], v[1], v[2]); }
+                    @Override public void ok(User u) { enter(u); }
+                    @Override public void err(Exception e) { UI.alert(LoginActivity.this, "Ops", Async.msg(e)); }
+                });
+            }
+        });
     }
 
     private void doLogin() {
@@ -219,20 +246,26 @@ public class LoginActivity extends BaseActivity {
         btnLabel.setText("Entrando…");
         btn.setAlpha(0.7f);
         final String l = login.getText().toString(), s = pass.getText().toString();
-        Async.call(() -> {
-            User u = Hub.api().login(l, s);
-            if (Flavor.ADMIN && !u.isStaff()) throw new Exception("Acesso restrito à equipe Flowlabs");
-            return u;
-        }, u -> {
-            Prefs.lastLogin(l.trim());
-            enter(u);
-        }, e -> {
-            busy = false;
-            btnLabel.setText("Entrar");
-            btn.setAlpha(1f);
-            error.setText(e.getMessage());
-            error.setVisibility(View.VISIBLE);
-            UI.shake(btn);
+        Async.run(new Async.Job<User>() {
+            @Override public User run() throws Exception {
+                User u = Hub.api().login(l, s);
+                if (Flavor.ADMIN && !u.isStaff()) throw new Exception("Acesso restrito à equipe Flowlabs");
+                return u;
+            }
+
+            @Override public void ok(User u) {
+                Prefs.lastLogin(l.trim());
+                enter(u);
+            }
+
+            @Override public void err(Exception e) {
+                busy = false;
+                btnLabel.setText("Entrar");
+                btn.setAlpha(1f);
+                error.setText(Async.msg(e));
+                error.setVisibility(View.VISIBLE);
+                UI.shake(btn);
+            }
         });
     }
 

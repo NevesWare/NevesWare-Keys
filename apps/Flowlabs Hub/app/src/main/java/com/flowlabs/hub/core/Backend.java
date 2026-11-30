@@ -50,6 +50,15 @@ public interface Backend {
     void replyTicket(String ticketId, User author, String text, boolean staff) throws Exception;
     void setTicketStatus(String ticketId, String status) throws Exception;
 
+    // ---- Códigos de resgate (keys) e recompensa diária ----
+    List<Code> listCodes() throws Exception;
+    void saveCode(Code c) throws Exception;
+    void deleteCode(String code) throws Exception;
+    /** Resgata um código e devolve uma mensagem do que foi ganho. */
+    String redeemCode(String userId, String code) throws Exception;
+    /** Dá a recompensa diária; devolve quantas moedas ganhou. */
+    long claimDaily(String userId) throws Exception;
+
     // ---- Chat global ----
     List<ChatMsg> chat(int limit) throws Exception;
     void sendChat(User u, String text) throws Exception;

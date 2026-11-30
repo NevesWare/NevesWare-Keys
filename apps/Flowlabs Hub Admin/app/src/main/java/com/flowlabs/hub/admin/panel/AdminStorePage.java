@@ -18,14 +18,16 @@ import java.util.List;
 /** Lista de itens da loja (inclui ocultos) com acesso ao editor. */
 public class AdminStorePage extends Page {
     private String filter;
-    private List<StoreItem> items = new ArrayList<>();
+    private List<StoreItem> items = new ArrayList<StoreItem>();
     private LinearLayout list, chips;
 
     @Override public String title() { return "Gerenciar loja"; }
 
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
-        root.addView(UI.button(host, "Enviar novo script / item", "plus", 0, v -> host.push(new ItemEditorPage(null))));
+        root.addView(UI.button(host, "Enviar novo script / item", "plus", 0, new View.OnClickListener() {
+            @Override public void onClick(View v) { host.push(new ItemEditorPage(null)); }
+        }));
         root.addView(UI.space(host, 12));
         HorizontalScrollView hs = new HorizontalScrollView(host);
         hs.setHorizontalScrollBarEnabled(false);
@@ -36,25 +38,34 @@ public class AdminStorePage extends Page {
         paintChips();
         list = UI.vbox(host);
         root.addView(list);
-        Async.call(() -> Hub.api().listItems(true), r -> { items = r; render(); });
+        Async.run(new Async.Job<List<StoreItem>>() {
+            @Override public List<StoreItem> run() throws Exception { return Hub.api().listItems(true); }
+            @Override public void ok(List<StoreItem> r) { items = r; render(); }
+        });
         return root;
+    }
+
+    private void chip(String label, final String value) {
+        boolean sel = value == null ? filter == null : value.equals(filter);
+        chips.addView(UI.chip(host, label, sel, new View.OnClickListener() {
+            @Override public void onClick(View v) { filter = value; paintChips(); render(); }
+        }));
     }
 
     private void paintChips() {
         chips.removeAllViews();
-        chips.addView(UI.chip(host, "Todos", filter == null, v -> { filter = null; paintChips(); render(); }));
-        for (int i = 0; i < Models.ITEM_TYPES.length; i++) {
-            final String t = Models.ITEM_TYPES[i];
-            chips.addView(UI.chip(host, Models.ITEM_TYPE_LABELS[i], t.equals(filter), v -> { filter = t; paintChips(); render(); }));
-        }
+        chip("Todos", null);
+        for (int i = 0; i < Models.ITEM_TYPES.length; i++) chip(Models.ITEM_TYPE_LABELS[i], Models.ITEM_TYPES[i]);
     }
 
     private void render() {
         list.removeAllViews();
-        List<View> cards = new ArrayList<>();
-        for (StoreItem it : items) {
+        List<View> cards = new ArrayList<View>();
+        for (final StoreItem it : items) {
             if (filter != null && !filter.equals(it.type)) continue;
-            LinearLayout c = Cards.item(host, it, false, v -> host.push(new ItemEditorPage(it.id)));
+            LinearLayout c = Cards.item(host, it, false, new View.OnClickListener() {
+                @Override public void onClick(View v) { host.push(new ItemEditorPage(it.id)); }
+            });
             c.addView(UI.caption(host, it.sales + " vendas • editado " + UI.ago(it.updatedAt)));
             cards.add(c);
         }

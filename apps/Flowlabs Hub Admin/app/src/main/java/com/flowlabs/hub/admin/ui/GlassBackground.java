@@ -28,7 +28,9 @@ public class GlassBackground extends View {
             anim.setDuration(Math.max(8000, Theme.dur(26000)));
             anim.setRepeatCount(ValueAnimator.INFINITE);
             anim.setInterpolator(new LinearInterpolator());
-            anim.addUpdateListener(a -> { t = (float) a.getAnimatedValue(); invalidate(); });
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) { t = (float) a.getAnimatedValue(); invalidate(); }
+            });
             anim.start();
         }
     }

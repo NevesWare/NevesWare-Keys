@@ -14,16 +14,21 @@ import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.flowlabs.hub.admin.Brand;
+import com.flowlabs.hub.admin.Flavor;
 import com.flowlabs.hub.admin.core.Async;
 import com.flowlabs.hub.admin.core.Hub;
+import com.flowlabs.hub.admin.core.Models;
 import com.flowlabs.hub.admin.core.Models.AppConfig;
 import com.flowlabs.hub.admin.core.Models.Txn;
 import com.flowlabs.hub.admin.core.Models.User;
 import com.flowlabs.hub.admin.core.Prefs;
 import com.flowlabs.hub.admin.ui.Avatar;
+import com.flowlabs.hub.admin.ui.Icon;
 import com.flowlabs.hub.admin.ui.Theme;
 import com.flowlabs.hub.admin.ui.UI;
 
@@ -31,10 +36,20 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
 
 /** Subpáginas de Ajustes. */
 public final class SettingsPages {
     private SettingsPages() {}
+
+    /** Salva o usuário atual no backend e recarrega a página. */
+    static void saveUser(final com.flowlabs.hub.admin.MainActivity host, final User u, final String okMsg) {
+        Async.run(new Async.Job<Boolean>() {
+            @Override public Boolean run() throws Exception { Hub.api().updateUser(u); return true; }
+            @Override public void ok(Boolean v) { UI.toast(host, okMsg); host.refreshUser(host.reloader()); }
+            @Override public void err(Exception e) { UI.alert(host, "Ops", Async.msg(e)); host.refreshUser(null); }
+        });
+    }
 
     // =================================================================== Perfil
 
@@ -46,12 +61,13 @@ public final class SettingsPages {
         @Override public View build() {
             User u = Hub.user();
             LinearLayout root = UI.vbox(host);
+            View.OnClickListener pick = new View.OnClickListener() { @Override public void onClick(View v) { pick(); } };
 
             LinearLayout top = UI.card(host);
             top.setGravity(Gravity.CENTER_HORIZONTAL);
             Avatar av = new Avatar(host).set(u.nick, u.avatarPath);
             av.setLayoutParams(UI.lp(UI.dp(host, 104), UI.dp(host, 104)));
-            av.setOnClickListener(v -> pick());
+            av.setOnClickListener(pick);
             top.addView(av);
             UI.popIn(av);
             TextView n = UI.h2(host, u.nick);
@@ -60,11 +76,13 @@ public final class SettingsPages {
             top.addView(UI.caption(host, "Membro desde " + UI.date(u.createdAt).substring(0, 10)));
             LinearLayout br = UI.hbox(host);
             br.setPadding(0, UI.dp(host, 14), 0, 0);
-            LinearLayout ch = UI.button(host, "Alterar foto", "image", 1, v -> pick());
+            LinearLayout ch = UI.button(host, "Alterar foto", "image", 1, pick);
             ch.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
             br.addView(ch);
             if (u.avatarPath != null && !u.avatarPath.isEmpty()) {
-                LinearLayout rm = UI.button(host, "Remover", "trash", 2, v -> savePhoto(""));
+                LinearLayout rm = UI.button(host, "Remover", "trash", 2, new View.OnClickListener() {
+                    @Override public void onClick(View v) { savePhoto(""); }
+                });
                 rm.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 10, 0, 0, 0));
                 br.addView(rm);
             }
@@ -72,22 +90,21 @@ public final class SettingsPages {
             root.addView(top);
 
             LinearLayout form = UI.card(host);
-            EditText nick = UI.input(host, "Nick", false);
+            final EditText nick = UI.input(host, "Nick", false);
             nick.setText(u.nick);
-            EditText bio = UI.area(host, "Bio (opcional)", 3);
+            final EditText bio = UI.area(host, "Bio (opcional)", 3);
             bio.setText(u.bio);
             form.addView(UI.labeled(host, "Nick", nick));
             form.addView(UI.labeled(host, "Bio", bio));
-            form.addView(UI.button(host, "Salvar perfil", "check", 0, v -> {
-                String nn = nick.getText().toString().trim();
-                if (nn.length() < 3) { UI.toast(host, "O nick precisa ter pelo menos 3 caracteres"); return; }
-                User c = Hub.user();
-                c.nick = nn;
-                c.bio = bio.getText().toString().trim();
-                Async.call(() -> { Hub.api().updateUser(c); return true; }, ok -> {
-                    UI.toast(host, "Perfil salvo!");
-                    host.refreshUser(host::reload);
-                }, e -> { UI.alert(host, "Ops", e.getMessage()); host.refreshUser(null); });
+            form.addView(UI.button(host, "Salvar perfil", "check", 0, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    String nn = nick.getText().toString().trim();
+                    if (nn.length() < 3) { UI.toast(host, "O nick precisa ter pelo menos 3 caracteres"); return; }
+                    User c = Hub.user();
+                    c.nick = nn;
+                    c.bio = bio.getText().toString().trim();
+                    saveUser(host, c, "Perfil salvo!");
+                }
             }));
             root.addView(form);
             return root;
@@ -106,38 +123,51 @@ public final class SettingsPages {
             final Uri uri = data.getData();
             final Context c = host.getApplicationContext();
             final String uid = Hub.user().id;
-            Async.call(() -> {
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inJustDecodeBounds = true;
-                try (InputStream in = c.getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
-                int sample = 1;
-                while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 512) sample *= 2;
-                BitmapFactory.Options o2 = new BitmapFactory.Options();
-                o2.inSampleSize = sample;
-                Bitmap b;
-                try (InputStream in = c.getContentResolver().openInputStream(uri)) { b = BitmapFactory.decodeStream(in, null, o2); }
-                if (b == null) throw new Exception("Imagem inválida");
-                int side = Math.min(b.getWidth(), b.getHeight());
-                Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side);
-                Bitmap out = Bitmap.createScaledBitmap(sq, 384, 384, true);
-                File dir = new File(c.getFilesDir(), "avatars");
-                if (!dir.exists() && !dir.mkdirs()) throw new Exception("Sem espaço para salvar a foto");
-                File f = new File(dir, uid + "_" + System.currentTimeMillis() + ".jpg");
-                try (FileOutputStream fo = new FileOutputStream(f)) { out.compress(Bitmap.CompressFormat.JPEG, 88, fo); }
-                return f.getAbsolutePath();
-            }, this::savePhoto, e -> UI.alert(host, "Não foi possível usar a foto", e.getMessage()));
+            Async.run(new Async.Job<String>() {
+                @Override public String run() throws Exception {
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    InputStream in = c.getContentResolver().openInputStream(uri);
+                    try { BitmapFactory.decodeStream(in, null, o); } finally { if (in != null) in.close(); }
+                    int sample = 1;
+                    while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 512) sample *= 2;
+                    BitmapFactory.Options o2 = new BitmapFactory.Options();
+                    o2.inSampleSize = sample;
+                    Bitmap b;
+                    in = c.getContentResolver().openInputStream(uri);
+                    try { b = BitmapFactory.decodeStream(in, null, o2); } finally { if (in != null) in.close(); }
+                    if (b == null) throw new Exception("Imagem inválida");
+                    int side = Math.min(b.getWidth(), b.getHeight());
+                    Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side);
+                    Bitmap out = Bitmap.createScaledBitmap(sq, 384, 384, true);
+                    File dir = new File(c.getFilesDir(), "avatars");
+                    if (!dir.exists() && !dir.mkdirs()) throw new Exception("Sem espaço para salvar a foto");
+                    File f = new File(dir, uid + "_" + System.currentTimeMillis() + ".jpg");
+                    FileOutputStream fo = new FileOutputStream(f);
+                    try { out.compress(Bitmap.CompressFormat.JPEG, 88, fo); } finally { fo.close(); }
+                    return f.getAbsolutePath();
+                }
+                @Override public void ok(String path) { savePhoto(path); }
+                @Override public void err(Exception e) { UI.alert(host, "Não foi possível usar a foto", Async.msg(e)); }
+            });
         }
 
-        private void savePhoto(String path) {
-            User u = Hub.user();
-            String old = u.avatarPath;
+        private void savePhoto(final String path) {
+            final User u = Hub.user();
+            final String old = u.avatarPath;
             u.avatarPath = path;
-            Async.call(() -> {
-                Hub.api().updateUser(u);
-                if (old != null && !old.isEmpty() && !old.equals(path)) //noinspection ResultOfMethodCallIgnored
-                    new File(old).delete();
-                return true;
-            }, ok -> { UI.toast(host, path.isEmpty() ? "Foto removida" : "Foto atualizada!"); host.refreshUser(host::reload); });
+            Async.run(new Async.Job<Boolean>() {
+                @Override public Boolean run() throws Exception {
+                    Hub.api().updateUser(u);
+                    if (old != null && !old.isEmpty() && !old.equals(path)) //noinspection ResultOfMethodCallIgnored
+                        new File(old).delete();
+                    return true;
+                }
+                @Override public void ok(Boolean v) {
+                    UI.toast(host, path.isEmpty() ? "Foto removida" : "Foto atualizada!");
+                    host.refreshUser(host.reloader());
+                }
+            });
         }
     }
 
@@ -147,46 +177,66 @@ public final class SettingsPages {
         @Override public String title() { return "Conta e segurança"; }
 
         @Override public View build() {
-            User u = Hub.user();
+            final User u = Hub.user();
             LinearLayout root = UI.vbox(host);
             LinearLayout info = UI.card(host);
             info.addView(infoRow("ID da conta", u.id));
             info.addView(infoRow("Nick", u.nick));
             info.addView(infoRow("E-mail", u.email == null || u.email.isEmpty() ? "—" : u.email));
             info.addView(infoRow("Cargo", UI.roleLabel(u.role)));
+            if (u.vipUntil > 0) info.addView(infoRow("VIP até", UI.date(u.vipUntil)));
             info.addView(infoRow("Criada em", UI.date(u.createdAt)));
             root.addView(info);
 
             root.addView(UI.section(host, "Segurança"));
             LinearLayout sec = UI.card(host);
-            sec.addView(UI.row(host, "globe", "Alterar e-mail", null, v ->
-                    UI.prompt(host, "Alterar e-mail", new String[]{"Novo e-mail"}, new String[]{u.email}, null, "Salvar", r -> {
-                        String em = r[0].trim();
-                        if (!em.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(em).matches()) { UI.toast(host, "E-mail inválido"); return; }
-                        User c = Hub.user();
-                        c.email = em;
-                        Async.call(() -> { Hub.api().updateUser(c); return true; }, ok -> { UI.toast(host, "E-mail atualizado"); host.refreshUser(host::reload); });
-                    })));
-            sec.addView(UI.row(host, "key", "Alterar senha", null, v ->
-                    UI.prompt(host, "Alterar senha", new String[]{"Senha atual", "Nova senha", "Confirmar nova senha"}, null, null, "Alterar", r -> {
-                        if (!r[1].equals(r[2])) { UI.toast(host, "As senhas não conferem"); return; }
-                        final String id = Hub.user().id;
-                        Async.call(() -> {
-                            if (!Hub.api().checkPassword(id, r[0])) throw new Exception("Senha atual incorreta");
-                            Hub.api().setPassword(id, r[1]);
-                            return true;
-                        }, ok -> UI.toast(host, "Senha alterada!"), e -> UI.alert(host, "Ops", e.getMessage()));
-                    })));
-            sec.addView(UI.toggleRow(host, "check", "Manter conectado", "Entrar automaticamente ao abrir o app", Prefs.remember(), on -> {
-                Prefs.remember(on);
-                Prefs.sessionUserId(on ? Hub.user().id : null);
+            sec.addView(UI.row(host, "globe", "Alterar e-mail", null, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    UI.prompt(host, "Alterar e-mail", new String[]{"Novo e-mail"}, new String[]{u.email}, null, "Salvar", new UI.OnTexts() {
+                        @Override public void on(String[] r) {
+                            String em = r[0].trim();
+                            if (!em.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(em).matches()) { UI.toast(host, "E-mail inválido"); return; }
+                            User c = Hub.user();
+                            c.email = em;
+                            saveUser(host, c, "E-mail atualizado");
+                        }
+                    });
+                }
+            }));
+            sec.addView(UI.row(host, "key", "Alterar senha", null, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    UI.prompt(host, "Alterar senha", new String[]{"Senha atual", "Nova senha", "Confirmar nova senha"}, null, null, "Alterar", new UI.OnTexts() {
+                        @Override public void on(final String[] r) {
+                            if (!r[1].equals(r[2])) { UI.toast(host, "As senhas não conferem"); return; }
+                            final String id = Hub.user().id;
+                            Async.run(new Async.Job<Boolean>() {
+                                @Override public Boolean run() throws Exception {
+                                    if (!Hub.api().checkPassword(id, r[0])) throw new Exception("Senha atual incorreta");
+                                    Hub.api().setPassword(id, r[1]);
+                                    return true;
+                                }
+                                @Override public void ok(Boolean x) { UI.toast(host, "Senha alterada!"); }
+                                @Override public void err(Exception e) { UI.alert(host, "Ops", Async.msg(e)); }
+                            });
+                        }
+                    });
+                }
+            }));
+            sec.addView(UI.toggleRow(host, "check", "Manter conectado", "Entrar automaticamente ao abrir o app", Prefs.remember(), new UI.OnBool() {
+                @Override public void on(boolean on) {
+                    Prefs.remember(on);
+                    Prefs.sessionUserId(on ? Hub.user().id : null);
+                }
             }));
             root.addView(sec);
 
             root.addView(UI.section(host, "Zona de perigo"));
             LinearLayout dz = UI.card(host);
-            dz.addView(UI.row(host, "trash", "Excluir conta", "Em breve — fale com o suporte", v ->
-                    UI.alert(host, "Excluir conta", "Em breve. Por enquanto, abra um ticket no Suporte pedindo a exclusão.")));
+            dz.addView(UI.row(host, "trash", "Excluir conta", "Em breve — fale com o suporte", new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    UI.alert(host, "Excluir conta", "Em breve. Por enquanto, abra um ticket no Suporte pedindo a exclusão.");
+                }
+            }));
             root.addView(dz);
             return root;
         }
@@ -225,24 +275,45 @@ public final class SettingsPages {
             v.setPadding(UI.dp(host, 10), 0, 0, 0);
             b.addView(v);
             card.addView(b);
-            LinearLayout buy = UI.button(host, "Comprar Flow Coins (em breve)", "plus", 1, x ->
-                    UI.alert(host, "Comprar moedas", "Os pacotes de Flow Coins chegam em breve!"));
-            buy.setBackground(UI.ripple(host, UI.solid(host, 0x33FFFFFF, 16), 16));
-            ((com.flowlabs.hub.admin.ui.Icon) buy.getChildAt(0)).setColor(0xFFFFFFFF);
-            ((TextView) buy.getChildAt(1)).setTextColor(0xFFFFFFFF);
-            card.addView(buy);
+            LinearLayout btns = UI.hbox(host);
+            LinearLayout code = white(UI.button(host, "Resgatar código", "key", 1, new View.OnClickListener() {
+                @Override public void onClick(View x) { Cards.redeem(host, host.reloader()); }
+            }));
+            code.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+            LinearLayout daily = white(UI.button(host, "Diária", "sparkle", 1, new View.OnClickListener() {
+                @Override public void onClick(View x) { Cards.daily(host, host.reloader()); }
+            }));
+            daily.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 0.8f), host, 10, 0, 0, 0));
+            btns.addView(code);
+            btns.addView(daily);
+            card.addView(btns);
+            card.addView(UI.space(host, 10));
+            card.addView(white(UI.button(host, "Comprar Flow Coins (em breve)", "plus", 1, new View.OnClickListener() {
+                @Override public void onClick(View x) { UI.alert(host, "Comprar moedas", "Os pacotes de Flow Coins chegam em breve!"); }
+            })));
             root.addView(card);
 
             root.addView(UI.section(host, "Histórico"));
-            LinearLayout list = UI.card(host);
+            final LinearLayout list = UI.card(host);
             root.addView(list);
             final String uid = u.id;
-            Async.call(() -> Hub.api().transactions(uid), (List<Txn> ts) -> {
-                if (ts.isEmpty()) list.addView(UI.caption(host, "Nenhuma movimentação."));
-                for (Txn t : ts) list.addView(Cards.txn(host, t));
+            Async.run(new Async.Job<List<Txn>>() {
+                @Override public List<Txn> run() throws Exception { return Hub.api().transactions(uid); }
+                @Override public void ok(List<Txn> ts) {
+                    if (ts.isEmpty()) list.addView(UI.caption(host, "Nenhuma movimentação."));
+                    for (Txn t : ts) list.addView(Cards.txn(host, t));
+                }
             });
-            host.refreshUser(null);
             return root;
+        }
+
+        private LinearLayout white(LinearLayout b) {
+            b.setBackground(UI.ripple(host, UI.solid(host, 0x33FFFFFF, 16), 16));
+            ((Icon) b.getChildAt(0)).setColor(0xFFFFFFFF);
+            TextView t = (TextView) b.getChildAt(1);
+            t.setTextColor(0xFFFFFFFF);
+            t.setTextSize(13.5f);
+            return b;
         }
     }
 
@@ -255,10 +326,12 @@ public final class SettingsPages {
             LinearLayout root = UI.vbox(host);
 
             root.addView(UI.section(host, "Tema"));
-            String[] keys = {Prefs.THEME_DARK, Prefs.THEME_LIGHT, Prefs.THEME_AMOLED};
+            final String[] keys = {Prefs.THEME_DARK, Prefs.THEME_LIGHT, Prefs.THEME_AMOLED};
             int sel = 0;
             for (int i = 0; i < keys.length; i++) if (keys[i].equals(Prefs.theme())) sel = i;
-            root.addView(UI.segmented(host, new String[]{"Escuro", "Claro", "AMOLED"}, sel, i -> { Prefs.theme(keys[i]); host.rebuild(); }));
+            root.addView(UI.segmented(host, new String[]{"Escuro", "Claro", "AMOLED"}, sel, new UI.OnIndex() {
+                @Override public void on(int i) { Prefs.theme(keys[i]); host.rebuild(); }
+            }));
 
             root.addView(UI.section(host, "Cor de destaque"));
             LinearLayout sw = UI.card(host);
@@ -270,42 +343,58 @@ public final class SettingsPages {
                 LinearLayout cell = UI.vbox(host);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
                 cell.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-                android.widget.FrameLayout dot = new android.widget.FrameLayout(host);
+                FrameLayout dot = new FrameLayout(host);
                 GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                         new int[]{Theme.ACCENTS[i], Theme.shiftHue(Theme.ACCENTS[i], 38f)});
                 d.setShape(GradientDrawable.OVAL);
                 if (i == Prefs.accent()) d.setStroke(UI.dp(host, 3), Theme.text);
                 dot.setBackground(d);
                 if (i == Prefs.accent()) {
-                    dot.addView(UI.icon(host, "check", 0xFFFFFFFF, 20), new android.widget.FrameLayout.LayoutParams(UI.dp(host, 20), UI.dp(host, 20), Gravity.CENTER));
+                    dot.addView(UI.icon(host, "check", 0xFFFFFFFF, 20), new FrameLayout.LayoutParams(UI.dp(host, 20), UI.dp(host, 20), Gravity.CENTER));
                 }
                 cell.addView(dot, UI.lp(UI.dp(host, 44), UI.dp(host, 44)));
                 TextView l = UI.caption(host, Theme.ACCENT_NAMES[i]);
                 l.setPadding(0, UI.dp(host, 4), 0, 0);
                 cell.addView(l);
-                cell.setOnClickListener(v -> { Prefs.accent(idx); host.rebuild(); });
+                cell.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { Prefs.accent(idx); host.rebuild(); }
+                });
                 row.addView(cell);
             }
             root.addView(sw);
 
             root.addView(UI.section(host, "Efeito vidro"));
             LinearLayout gl = UI.card(host);
-            gl.addView(UI.sliderRow(host, "Intensidade do vidro", 0, 100, Prefs.glassLevel(), "%", v -> { Prefs.glassLevel(v); host.rebuild(); }));
+            gl.addView(UI.sliderRow(host, "Intensidade do vidro", 0, 100, Prefs.glassLevel(), "%", new UI.OnIndex() {
+                @Override public void on(int v) { Prefs.glassLevel(v); host.rebuild(); }
+            }));
             boolean blurOk = Build.VERSION.SDK_INT >= 31;
             gl.addView(UI.toggleRow(host, "layers", "Desfoque do fundo", blurOk ? "Fundo mais suave (Android 12+)" : "Requer Android 12 ou superior",
-                    Prefs.glassBlur() && blurOk, on -> { Prefs.glassBlur(on); host.rebuild(); }));
-            gl.addView(UI.toggleRow(host, "sliders", "Modo compacto", "Menos espaço entre os elementos", Prefs.compactMode(), on -> { Prefs.compactMode(on); host.rebuild(); }));
+                    Prefs.glassBlur() && blurOk, new UI.OnBool() {
+                        @Override public void on(boolean on) { Prefs.glassBlur(on); host.rebuild(); }
+                    }));
+            gl.addView(UI.toggleRow(host, "sliders", "Modo compacto", "Menos espaço entre os elementos", Prefs.compactMode(), new UI.OnBool() {
+                @Override public void on(boolean on) { Prefs.compactMode(on); host.rebuild(); }
+            }));
             root.addView(gl);
 
             root.addView(UI.section(host, "Prévia"));
             LinearLayout pv = UI.card(host);
-            pv.addView(UI.h3(host, "Flowlabs Hub"));
+            pv.addView(UI.h3(host, Flavor.APP_NAME));
             pv.addView(UI.body(host, "É assim que os cartões e botões vão ficar."));
             pv.addView(UI.space(host, 12));
-            pv.addView(UI.button(host, "Botão principal", "sparkle", 0, v -> {}));
+            pv.addView(UI.button(host, "Botão principal", "sparkle", 0, null));
             pv.addView(UI.space(host, 8));
-            pv.addView(UI.button(host, "Botão vidro", null, 1, v -> {}));
+            pv.addView(UI.button(host, "Botão vidro", null, 1, null));
             root.addView(pv);
+
+            root.addView(UI.space(host, 4));
+            root.addView(UI.button(host, "Restaurar aparência padrão", "refresh", 1, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Prefs.theme(Prefs.THEME_DARK); Prefs.accent(0); Prefs.glassLevel(55); Prefs.compactMode(false);
+                    host.rebuild();
+                }
+            }));
             return root;
         }
     }
@@ -318,25 +407,37 @@ public final class SettingsPages {
         @Override public View build() {
             LinearLayout root = UI.vbox(host);
             LinearLayout c = UI.card(host);
-            c.addView(UI.toggleRow(host, "sparkle", "Animações da interface", "Transições, entradas e toques", Prefs.animations(), on -> { Prefs.animations(on); host.rebuild(); }));
-            c.addView(UI.toggleRow(host, "layers", "Fundo animado", "Bolhas de cor em movimento", Prefs.animatedBackground(), on -> { Prefs.animatedBackground(on); host.rebuild(); }));
-            c.addView(UI.sliderRow(host, "Velocidade", 50, 200, Prefs.animSpeed(), "%", v -> { Prefs.animSpeed(v); host.reload(); }));
+            c.addView(UI.toggleRow(host, "sparkle", "Animações da interface", "Transições, entradas e toques", Prefs.animations(), new UI.OnBool() {
+                @Override public void on(boolean on) { Prefs.animations(on); host.rebuild(); }
+            }));
+            c.addView(UI.toggleRow(host, "layers", "Fundo animado", "Bolhas de cor em movimento", Prefs.animatedBackground(), new UI.OnBool() {
+                @Override public void on(boolean on) { Prefs.animatedBackground(on); host.rebuild(); }
+            }));
+            c.addView(UI.sliderRow(host, "Velocidade", 50, 200, Prefs.animSpeed(), "%", new UI.OnIndex() {
+                @Override public void on(int v) { Prefs.animSpeed(v); host.reload(); }
+            }));
             root.addView(c);
 
             root.addView(UI.section(host, "Testar"));
             LinearLayout t = UI.card(host);
-            View box = UI.iconTile(host, "bolt", Theme.accent, 64);
+            final View box = UI.iconTile(host, "bolt", Theme.accent, 64);
             LinearLayout center = UI.vbox(host);
             center.setGravity(Gravity.CENTER_HORIZONTAL);
             center.setPadding(0, UI.dp(host, 8), 0, UI.dp(host, 16));
             center.addView(box);
             t.addView(center);
             LinearLayout r = UI.hbox(host);
-            LinearLayout a = UI.button(host, "Pulo", null, 1, v -> UI.popIn(box));
+            LinearLayout a = UI.button(host, "Pulo", null, 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { UI.popIn(box); }
+            });
             a.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
-            LinearLayout b = UI.button(host, "Tremer", null, 1, v -> UI.shake(box));
+            LinearLayout b = UI.button(host, "Tremer", null, 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { UI.shake(box); }
+            });
             b.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 8, 0, 0, 0));
-            LinearLayout d = UI.button(host, "Entrada", null, 1, v -> UI.animateIn(box, 0));
+            LinearLayout d = UI.button(host, "Entrada", null, 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { UI.animateIn(box, 0); }
+            });
             d.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 8, 0, 0, 0));
             r.addView(a); r.addView(b); r.addView(d);
             t.addView(r);
@@ -354,13 +455,15 @@ public final class SettingsPages {
         @Override public View build() {
             LinearLayout root = UI.vbox(host);
             root.addView(UI.section(host, "Orientação"));
-            String[] keys = {Prefs.ORIENT_AUTO, Prefs.ORIENT_PORTRAIT, Prefs.ORIENT_LANDSCAPE};
+            final String[] keys = {Prefs.ORIENT_AUTO, Prefs.ORIENT_PORTRAIT, Prefs.ORIENT_LANDSCAPE};
             int sel = 0;
             for (int i = 0; i < keys.length; i++) if (keys[i].equals(Prefs.orientation())) sel = i;
-            View seg = UI.segmented(host, new String[]{"Automática", "Retrato", "Paisagem"}, sel, i -> {
-                Prefs.orientation(keys[i]);
-                host.applyOrientation();
-                host.reload();
+            View seg = UI.segmented(host, new String[]{"Automática", "Retrato", "Paisagem"}, sel, new UI.OnIndex() {
+                @Override public void on(int i) {
+                    Prefs.orientation(keys[i]);
+                    host.applyOrientation();
+                    host.reload();
+                }
             });
             if (Prefs.desktopMode()) seg.setAlpha(0.5f);
             root.addView(seg);
@@ -374,7 +477,9 @@ public final class SettingsPages {
             LinearLayout dm = UI.card(host);
             dm.addView(UI.toggleRow(host, "monitor", "Ativar modo área de trabalho",
                     "Menu lateral com nomes, layout em colunas e tela em paisagem — ideal para tablets, DeX e monitores",
-                    Prefs.desktopMode(), on -> { Prefs.desktopMode(on); host.rebuild(); }));
+                    Prefs.desktopMode(), new UI.OnBool() {
+                        @Override public void on(boolean on) { Prefs.desktopMode(on); host.rebuild(); }
+                    }));
             root.addView(dm);
 
             root.addView(UI.section(host, "Informações da tela"));
@@ -410,10 +515,12 @@ public final class SettingsPages {
             sr.addView(st);
             sum.addView(sr);
             sum.addView(UI.space(host, 14));
-            sum.addView(UI.button(host, "Otimizar automaticamente", "bolt", 0, v -> {
-                String r = autoOptimize(host, true);
-                UI.toast(host, r == null ? "Seu aparelho já está com as melhores configurações" : r);
-                host.rebuild();
+            sum.addView(UI.button(host, "Otimizar automaticamente", "bolt", 0, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    String r = autoOptimize(host, true);
+                    UI.toast(host, r == null ? "Seu aparelho já está com as melhores configurações" : r);
+                    host.rebuild();
+                }
             }));
             root.addView(sum);
             UI.animateIn(sum, 0);
@@ -421,13 +528,14 @@ public final class SettingsPages {
             root.addView(UI.section(host, "Verificações"));
             LinearLayout chk = UI.card(host);
             chk.addView(check("Versão do Android", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", Build.VERSION.SDK_INT >= 28 ? 2 : 1));
-            chk.addView(check("Memória RAM", String.format(java.util.Locale.ROOT, "%.1f GB", d.ramGb), d.ramGb >= 3.5 ? 2 : d.ramGb >= 2 ? 1 : 0));
+            chk.addView(check("Memória RAM", String.format(Locale.ROOT, "%.1f GB", d.ramGb), d.ramGb >= 3.5 ? 2 : d.ramGb >= 2 ? 1 : 0));
             chk.addView(check("Desfoque (blur)", Build.VERSION.SDK_INT >= 31 ? "Suportado" : "Não suportado (Android 12+)", Build.VERSION.SDK_INT >= 31 ? 2 : 1));
             chk.addView(check("Arquitetura", d.abi + (d.is64 ? " • 64 bits" : " • 32 bits"), d.is64 ? 2 : 1));
             chk.addView(check("Tela", d.widthDp + "×" + d.heightDp + " dp • " + d.dpi + " dpi", d.widthDp >= 320 ? 2 : 1));
             chk.addView(check("Taxa de atualização", Math.round(d.refresh) + " Hz", d.refresh >= 59 ? 2 : 1));
             chk.addView(check("Animações do sistema", d.animScale == 0 ? "Desativadas no sistema" : d.animScale + "x", d.animScale == 0 ? 1 : 2));
-            chk.addView(check("Modo de economia de RAM", d.lowRam ? "Aparelho de baixa memória" : "Normal", d.lowRam ? 0 : 2));
+            chk.addView(check("Memória do aparelho", d.lowRam ? "Aparelho de baixa memória" : "Normal", d.lowRam ? 0 : 2));
+            chk.addView(check("Armazenamento livre", String.format(Locale.ROOT, "%.1f GB", d.freeGb), d.freeGb >= 1 ? 2 : d.freeGb >= 0.3 ? 1 : 0));
             root.addView(chk);
 
             root.addView(UI.section(host, "Aparelho"));
@@ -456,7 +564,7 @@ public final class SettingsPages {
 
     /** Informações do aparelho usadas na compatibilidade. */
     public static class DeviceInfo {
-        public double ramGb; public boolean lowRam, is64; public String abi;
+        public double ramGb, freeGb; public boolean lowRam, is64; public String abi;
         public int widthDp, heightDp, dpi; public float refresh, animScale;
 
         public static DeviceInfo read(Activity a) {
@@ -465,6 +573,7 @@ public final class SettingsPages {
             ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
             if (am != null) { am.getMemoryInfo(mi); d.lowRam = am.isLowRamDevice(); }
             d.ramGb = mi.totalMem / 1024.0 / 1024.0 / 1024.0;
+            d.freeGb = a.getFilesDir().getUsableSpace() / 1024.0 / 1024.0 / 1024.0;
             d.abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?";
             d.is64 = Build.SUPPORTED_64_BIT_ABIS.length > 0;
             DisplayMetrics dm = a.getResources().getDisplayMetrics();
@@ -510,6 +619,31 @@ public final class SettingsPages {
         return weak ? "Ajustamos os efeitos para o seu aparelho rodar liso" : "Efeitos visuais ativados para o seu aparelho";
     }
 
+    /** Apaga o cache e fotos de perfil que não estão mais em uso. */
+    public static String clearCache(Activity a) {
+        long freed = 0;
+        freed += deleteTree(a.getCacheDir(), false);
+        File av = new File(a.getFilesDir(), "avatars");
+        String current = Hub.user() != null ? Hub.user().avatarPath : "";
+        File[] files = av.listFiles();
+        if (files != null) for (File f : files) {
+            if (!f.getAbsolutePath().equals(current)) { long len = f.length(); if (f.delete()) freed += len; }
+        }
+        return freed > 0 ? "Liberados " + String.format(Locale.ROOT, "%.1f", freed / 1024.0 / 1024.0) + " MB" : "O cache já está limpo";
+    }
+
+    private static long deleteTree(File dir, boolean self) {
+        long n = 0;
+        File[] fs = dir.listFiles();
+        if (fs != null) for (File f : fs) {
+            if (f.isDirectory()) n += deleteTree(f, true);
+            else { long len = f.length(); if (f.delete()) n += len; }
+        }
+        if (self) //noinspection ResultOfMethodCallIgnored
+            dir.delete();
+        return n;
+    }
+
     // =================================================================== Sobre
 
     public static class About extends Page {
@@ -519,37 +653,47 @@ public final class SettingsPages {
             LinearLayout root = UI.vbox(host);
             LinearLayout top = UI.card(host);
             top.setGravity(Gravity.CENTER_HORIZONTAL);
-            View logo = com.flowlabs.hub.admin.Brand.logo(host, 80);
+            View logo = Brand.logo(host, 80);
             top.addView(logo);
             UI.popIn(logo);
-            TextView n = UI.h2(host, com.flowlabs.hub.admin.Flavor.APP_NAME);
+            TextView n = UI.h2(host, Flavor.APP_NAME);
             n.setPadding(0, UI.dp(host, 12), 0, 0);
             top.addView(n);
             top.addView(UI.caption(host, "Versão " + Hub.versionName() + " (" + Hub.versionCode() + ")"));
             root.addView(top);
 
-            LinearLayout up = UI.card(host);
-            TextView st = UI.body(host, "Verificando atualizações…");
+            final LinearLayout up = UI.card(host);
+            final TextView st = UI.body(host, "Verificando atualizações…");
             up.addView(st);
             up.addView(UI.space(host, 12));
-            LinearLayout btn = UI.button(host, "Verificar novamente", "refresh", 1, v -> host.reload());
+            final LinearLayout btn = UI.button(host, "Verificar novamente", "refresh", 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { host.reload(); }
+            });
             up.addView(btn);
             root.addView(up);
-            Async.call(() -> Hub.api().getConfig(), (AppConfig cfg) -> {
-                if (cfg.latestVersionCode > Hub.versionCode()) {
-                    st.setText("Nova versão " + cfg.latestVersionName + " disponível!" + (cfg.changelog.isEmpty() ? "" : "\n\n" + cfg.changelog));
-                    st.setTextColor(Theme.text);
-                    up.removeView(btn);
-                    up.addView(UI.button(host, "Baixar atualização", "download", 0, v -> UI.open(host, cfg.apkUrl)));
-                } else st.setText("Você está na versão mais recente.");
-            });
 
-            LinearLayout links = UI.card(host);
-            final AppConfig[] cfg = {new AppConfig()};
-            Async.call(() -> Hub.api().getConfig(), c -> cfg[0] = c, e -> {});
-            links.addView(UI.row(host, "globe", "Site da Flowlabs", "Em breve", v -> UI.open(host, cfg[0].siteUrl)));
-            links.addView(UI.row(host, "discord", "Discord da Flowlabs", "Em breve", v -> UI.open(host, cfg[0].discordUrl)));
+            final LinearLayout links = UI.card(host);
             root.addView(links);
+
+            Async.run(new Async.Job<AppConfig>() {
+                @Override public AppConfig run() throws Exception { return Hub.api().getConfig(); }
+                @Override public void ok(final AppConfig cfg) {
+                    if (cfg.latestVersionCode > Hub.versionCode()) {
+                        st.setText("Nova versão " + cfg.latestVersionName + " disponível!" + (cfg.changelog.isEmpty() ? "" : "\n\n" + cfg.changelog));
+                        st.setTextColor(Theme.text);
+                        up.removeView(btn);
+                        up.addView(UI.button(host, "Baixar atualização", "download", 0, new View.OnClickListener() {
+                            @Override public void onClick(View v) { UI.open(host, cfg.apkUrl); }
+                        }));
+                    } else st.setText("Você está na versão mais recente.");
+                    links.addView(UI.row(host, "globe", "Site da Flowlabs", cfg.siteUrl.isEmpty() ? "Em breve" : cfg.siteUrl, new View.OnClickListener() {
+                        @Override public void onClick(View v) { UI.open(host, cfg.siteUrl); }
+                    }));
+                    links.addView(UI.row(host, "discord", "Discord da Flowlabs", cfg.discordUrl.isEmpty() ? "Em breve" : cfg.discordUrl, new View.OnClickListener() {
+                        @Override public void onClick(View v) { UI.open(host, cfg.discordUrl); }
+                    }));
+                }
+            });
 
             TextView cr = UI.caption(host, "Feito com carinho pela Flowlabs.");
             cr.setGravity(Gravity.CENTER);
@@ -558,4 +702,7 @@ public final class SettingsPages {
             return root;
         }
     }
+
+    /** Usado pelo admin para mostrar o nome do tipo. */
+    public static String typeName(String t) { return Models.typeLabel(t); }
 }

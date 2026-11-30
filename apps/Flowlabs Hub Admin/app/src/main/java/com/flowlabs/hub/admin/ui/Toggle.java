@@ -19,7 +19,9 @@ public class Toggle extends View {
         super(c);
         on = checked;
         pos = checked ? 1f : 0f;
-        setOnClickListener(v -> toggle());
+        setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggle(); }
+        });
     }
 
     public void setListener(UI.OnBool l) { listener = l; }
@@ -32,7 +34,9 @@ public class Toggle extends View {
         else {
             ValueAnimator a = ValueAnimator.ofFloat(pos, on ? 1f : 0f);
             a.setDuration(d);
-            a.addUpdateListener(x -> { pos = (float) x.getAnimatedValue(); invalidate(); });
+            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator x) { pos = (float) x.getAnimatedValue(); invalidate(); }
+            });
             a.start();
         }
         if (listener != null) listener.on(on);

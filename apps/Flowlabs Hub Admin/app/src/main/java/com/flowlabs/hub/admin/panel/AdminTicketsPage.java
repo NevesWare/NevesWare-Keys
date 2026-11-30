@@ -18,20 +18,29 @@ import java.util.List;
 /** Todos os tickets de suporte, com filtro por status e chave de "suporte online". */
 public class AdminTicketsPage extends Page {
     private String filter = Ticket.OPEN;
-    private List<Ticket> tickets = new ArrayList<>();
+    private List<Ticket> tickets = new ArrayList<Ticket>();
     private LinearLayout list, chips;
 
     @Override public String title() { return "Tickets de suporte"; }
 
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
-        LinearLayout sw = UI.card(host);
+        final LinearLayout sw = UI.card(host);
         root.addView(sw);
-        Async.call(() -> Hub.api().getConfig(), (AppConfig cfg) ->
-                sw.addView(UI.toggleRow(host, "support", "Suporte online", "Mostra aos clientes que a equipe está disponível", cfg.supportOnline, on -> {
-                    cfg.supportOnline = on;
-                    Async.call(() -> { Hub.api().saveConfig(cfg); return true; }, ok -> UI.toast(host, on ? "Suporte online" : "Suporte offline"));
-                })));
+        Async.run(new Async.Job<AppConfig>() {
+            @Override public AppConfig run() throws Exception { return Hub.api().getConfig(); }
+            @Override public void ok(final AppConfig cfg) {
+                sw.addView(UI.toggleRow(host, "support", "Suporte online", "Mostra aos clientes que a equipe está disponível", cfg.supportOnline, new UI.OnBool() {
+                    @Override public void on(final boolean on) {
+                        cfg.supportOnline = on;
+                        Async.run(new Async.Job<Boolean>() {
+                            @Override public Boolean run() throws Exception { Hub.api().saveConfig(cfg); return true; }
+                            @Override public void ok(Boolean v) { UI.toast(host, on ? "Suporte online" : "Suporte offline"); }
+                        });
+                    }
+                }));
+            }
+        });
 
         HorizontalScrollView hs = new HorizontalScrollView(host);
         hs.setHorizontalScrollBarEnabled(false);
@@ -42,19 +51,26 @@ public class AdminTicketsPage extends Page {
         paintChips();
         list = UI.vbox(host);
         root.addView(list);
-        Async.call(() -> Hub.api().tickets(null), r -> { tickets = r; render(); });
+        Async.run(new Async.Job<List<Ticket>>() {
+            @Override public List<Ticket> run() throws Exception { return Hub.api().tickets(null); }
+            @Override public void ok(List<Ticket> r) { tickets = r; render(); }
+        });
         return root;
+    }
+
+    private void chip(String label, final String value) {
+        boolean sel = value == null ? filter == null : value.equals(filter);
+        chips.addView(UI.chip(host, label, sel, new View.OnClickListener() {
+            @Override public void onClick(View v) { filter = value; paintChips(); render(); }
+        }));
     }
 
     private void paintChips() {
         chips.removeAllViews();
-        String[] keys = {Ticket.OPEN, Ticket.ANSWERED, Ticket.CLOSED, null};
-        String[] names = {"Abertos", "Respondidos", "Fechados", "Todos"};
-        for (int i = 0; i < keys.length; i++) {
-            final String k = keys[i];
-            boolean sel = k == null ? filter == null : k.equals(filter);
-            chips.addView(UI.chip(host, names[i], sel, v -> { filter = k; paintChips(); render(); }));
-        }
+        chip("Abertos", Ticket.OPEN);
+        chip("Respondidos", Ticket.ANSWERED);
+        chip("Fechados", Ticket.CLOSED);
+        chip("Todos", null);
     }
 
     private void render() {

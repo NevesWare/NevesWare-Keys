@@ -2,8 +2,6 @@ package com.flowlabs.hub.admin;
 
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -27,7 +25,9 @@ public abstract class BaseActivity extends Activity {
         super.onCreate(b);
         Theme.load();
         applyOrientation();
-        Async.setDefaultError(e -> UI.toast(this, e.getMessage() == null ? "Erro inesperado" : e.getMessage()));
+        Async.setDefaultError(new Async.Err() {
+            @Override public void err(Exception e) { UI.toast(BaseActivity.this, Async.msg(e)); }
+        });
         root = new FrameLayout(this);
         setContentView(root);
         setupChrome();
@@ -47,10 +47,24 @@ public abstract class BaseActivity extends Activity {
         w.getDecorView().setSystemUiVisibility(flags);
         root.removeAllViews();
         background = new GlassBackground(this);
-        if (Build.VERSION.SDK_INT >= 31 && Prefs.glassBlur()) {
-            background.setRenderEffect(RenderEffect.createBlurEffect(UI.dp(this, 28), UI.dp(this, 28), Shader.TileMode.CLAMP));
-        }
+        if (Build.VERSION.SDK_INT >= 31 && Prefs.glassBlur()) applyBlur(background, UI.dp(this, 28));
         root.addView(background, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /**
+     * Desfoque via RenderEffect (Android 12+). Usa reflexão para compilar no AIDE
+     * mesmo com android.jar antigo (API 29).
+     */
+    private static void applyBlur(View v, float radius) {
+        try {
+            Class<?> re = Class.forName("android.graphics.RenderEffect");
+            Class<?> tm = Class.forName("android.graphics.Shader$TileMode");
+            Object clamp = tm.getField("CLAMP").get(null);
+            Object effect = re.getMethod("createBlurEffect", float.class, float.class, tm).invoke(null, radius, radius, clamp);
+            View.class.getMethod("setRenderEffect", re).invoke(v, effect);
+        } catch (Throwable ignored) {
+            // aparelho sem suporte: segue sem desfoque
+        }
     }
 
     public void applyOrientation() {

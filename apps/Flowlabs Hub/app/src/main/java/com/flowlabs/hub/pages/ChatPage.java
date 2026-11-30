@@ -1,6 +1,7 @@
 package com.flowlabs.hub.pages;
 
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -47,7 +48,7 @@ public class ChatPage extends Page {
         status.setPadding(UI.dp(host, 6), 0, 0, 0);
         status.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         head.addView(status);
-        head.addView(UI.caption(host, "Seja respeitoso • máx. 500 caracteres"));
+        head.addView(UI.caption(host, Flavor.ADMIN ? "Segure para apagar" : "Seja respeitoso"));
         root.addView(head);
 
         list = UI.vbox(host);
@@ -55,10 +56,15 @@ public class ChatPage extends Page {
         scroll = UI.scroll(host, list);
         root.addView(scroll, UI.lp(UI.MATCH, 0, 1f));
 
-        root.addView(Bubbles.inputBar(host, "Mensagem…", (text, field) -> {
-            if (text.trim().isEmpty()) return;
-            User u = Hub.user();
-            Async.call(() -> { Hub.api().sendChat(u, text); return true; }, ok -> { field.setText(""); load(); });
+        root.addView(Bubbles.inputBar(host, "Mensagem…", new Bubbles.OnSend() {
+            @Override public void send(final String text, final EditText field) {
+                if (text.trim().isEmpty()) return;
+                final User u = Hub.user();
+                Async.run(new Async.Job<Boolean>() {
+                    @Override public Boolean run() throws Exception { Hub.api().sendChat(u, text); return true; }
+                    @Override public void ok(Boolean v) { field.setText(""); load(); }
+                });
+            }
         }));
 
         lastKey = "";
@@ -69,28 +75,41 @@ public class ChatPage extends Page {
     }
 
     private void load() {
-        Async.call(() -> new Object[]{Hub.api().chat(150), Hub.api().getConfig()}, r -> {
-            @SuppressWarnings("unchecked") List<ChatMsg> msgs = (List<ChatMsg>) r[0];
-            AppConfig cfg = (AppConfig) r[1];
-            status.setText(cfg.chatEnabled ? "Conectado" : "Chat desativado pela equipe");
-            String key = msgs.size() + ":" + (msgs.isEmpty() ? "" : msgs.get(msgs.size() - 1).id);
-            if (key.equals(lastKey)) return;
-            lastKey = key;
-            render(msgs);
-        }, e -> status.setText("Sem conexão…"));
+        Async.run(new Async.Job<Object[]>() {
+            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().chat(150), Hub.api().getConfig()}; }
+            @SuppressWarnings("unchecked")
+            @Override public void ok(Object[] r) {
+                List<ChatMsg> msgs = (List<ChatMsg>) r[0];
+                AppConfig cfg = (AppConfig) r[1];
+                status.setText(cfg.chatEnabled ? "Conectado" : "Chat desativado pela equipe");
+                String key = msgs.size() + ":" + (msgs.isEmpty() ? "" : msgs.get(msgs.size() - 1).id);
+                if (key.equals(lastKey)) return;
+                lastKey = key;
+                render(msgs);
+            }
+            @Override public void err(Exception e) { status.setText("Sem conexão…"); }
+        });
     }
 
     private void render(List<ChatMsg> msgs) {
         list.removeAllViews();
         if (msgs.isEmpty()) list.addView(UI.empty(host, "chat", "Nenhuma mensagem", "Seja o primeiro a falar!"));
         String me = Hub.user().id;
-        for (ChatMsg m : msgs) {
+        for (final ChatMsg m : msgs) {
             LinearLayout b = Bubbles.bubble(host, m.nick, m.role, m.text, m.at, m.userId.equals(me));
             if (Flavor.ADMIN) {
-                b.setOnLongClickListener(v -> {
-                    UI.confirm(host, "Apagar mensagem", "Apagar a mensagem de " + m.nick + "?", "Apagar", true, () ->
-                            Async.call(() -> { Hub.api().deleteChat(m.id); return true; }, ok -> load()));
-                    return true;
+                b.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override public boolean onLongClick(View v) {
+                        UI.confirm(host, "Apagar mensagem", "Apagar a mensagem de " + m.nick + "?", "Apagar", true, new Runnable() {
+                            @Override public void run() {
+                                Async.run(new Async.Job<Boolean>() {
+                                    @Override public Boolean run() throws Exception { Hub.api().deleteChat(m.id); return true; }
+                                    @Override public void ok(Boolean v) { load(); }
+                                });
+                            }
+                        });
+                        return true;
+                    }
                 });
             }
             list.addView(b);
