@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FlowLabs Me</string>
+    <string name="hands_desc">Deixa o seu robô ver o que está na tela e tocar, rolar e digitar quando você pedir. Ele nunca age dentro dos apps que você bloquear (como bancos).</string>
+</resources>
