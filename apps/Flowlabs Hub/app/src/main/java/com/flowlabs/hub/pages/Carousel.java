@@ -120,7 +120,7 @@ public class Carousel extends LinearLayout {
         pr.setPadding(0, UI.dp(getContext(), 6), 0, 0);
         t.addView(pr);
         b.addView(t);
-        b.addView(UI.iconTile(getContext(), Models.typeIcon(it.type), tc, 58));
+        b.addView(Cards.thumb(getContext(), it, 64));
         b.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { host.push(new ItemDetailPage(it.id)); }
         });

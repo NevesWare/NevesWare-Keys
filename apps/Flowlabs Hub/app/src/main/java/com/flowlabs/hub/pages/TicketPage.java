@@ -1,5 +1,8 @@
 package com.flowlabs.hub.pages;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -56,14 +59,11 @@ public class TicketPage extends Page {
         root.addView(Bubbles.inputBar(host, staff ? "Responder como equipe" : "Mensagem", new Bubbles.OnSend() {
             @Override public void send(final String text, final EditText field) {
                 if (text.trim().isEmpty()) return;
-                final User u = Hub.user();
                 field.setText("");
-                Async.run(new Async.Job<Boolean>() {
-                    @Override public Boolean run() throws Exception { Hub.api().replyTicket(ticketId, u, text, staff); return true; }
-                    @Override public void ok(Boolean v) { load(); }
-                    @Override public void err(Exception e) { field.setText(text); UI.alert(host, "Ops", Async.msg(e)); }
-                });
+                reply(text, "", field);
             }
+        }, new View.OnClickListener() {
+            @Override public void onClick(View v) { com.flowlabs.hub.ui.Files.pickImage(host, com.flowlabs.hub.ui.Files.PICK_IMAGE); }
         }));
 
         lastKey = "";
@@ -71,6 +71,29 @@ public class TicketPage extends Page {
         Async.cancel(poll);
         Async.later(poll, 0);
         return root;
+    }
+
+    private void reply(final String text, final String imageUrl, final EditText field) {
+        final User u = Hub.user();
+        Async.run(new Async.Job<Boolean>() {
+            @Override public Boolean run() throws Exception { Hub.api().replyTicket(ticketId, u, text, imageUrl, staff); return true; }
+            @Override public void ok(Boolean v) { load(); }
+            @Override public void err(Exception e) { if (field != null) field.setText(text); UI.alert(host, "Ops", Async.msg(e)); }
+        });
+    }
+
+    @Override public void onResult(int req, int res, Intent data) {
+        if (req != com.flowlabs.hub.ui.Files.PICK_IMAGE || res != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        UI.toast(host, "Enviando imagem…");
+        Async.run(new Async.Job<String>() {
+            @Override public String run() throws Exception {
+                com.flowlabs.hub.ui.Files.Picked p = com.flowlabs.hub.ui.Files.compressImage(host, uri, 1600);
+                return Hub.api().uploadFile(p.path, p.name, "suporte");
+            }
+            @Override public void ok(String url) { reply("", url, null); }
+            @Override public void err(Exception e) { UI.toast(host, Async.msg(e)); }
+        });
     }
 
     private void load() {
@@ -127,7 +150,7 @@ public class TicketPage extends Page {
             boolean mine = staff ? m.staff : !m.staff;
             int tick = mine ? (i < lastOther ? Bubbles.TICK_SEEN : Bubbles.TICK_SENT) : Bubbles.TICK_NONE;
             String who = m.staff ? m.authorNick + " (equipe)" : m.authorNick;
-            list.addView(Bubbles.bubble(host, who, m.staff ? "staff" : "user", m.text, m.at, mine, true, tick));
+            list.addView(Bubbles.bubble(host, who, m.staff ? "staff" : "user", m.text, m.imageUrl, m.at, mine, true, tick));
         }
         if (Ticket.CLOSED.equals(t.status)) {
             TextView end = UI.centered(UI.caption(host, "Conversa encerrada. Toque em ↻ para reabrir."));

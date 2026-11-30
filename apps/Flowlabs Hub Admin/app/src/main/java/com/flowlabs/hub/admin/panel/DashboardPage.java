@@ -22,7 +22,7 @@ import java.util.List;
 /** Visão geral numa tela só: status, números e atalhos. */
 public class DashboardPage extends Page {
 
-    private static class Data { AppConfig cfg; List<User> users; List<StoreItem> items; List<Ticket> tickets; List<Code> codes; }
+    private static class Data { AppConfig cfg; List<User> users; List<StoreItem> items; List<Ticket> tickets; List<Code> codes; int reports; }
 
     @Override public String title() { return "Painel"; }
 
@@ -37,6 +37,9 @@ public class DashboardPage extends Page {
                 d.items = Hub.api().listItems(true);
                 d.tickets = Hub.api().tickets(null);
                 d.codes = Hub.api().listCodes();
+                int pend = 0;
+                for (com.flowlabs.hub.admin.core.Models.Report r : Hub.api().reports()) if (!r.resolved) pend++;
+                d.reports = pend;
                 return d;
             }
             @Override public void ok(Data d) { root.removeAllViews(); fill(root, d); }
@@ -85,7 +88,7 @@ public class DashboardPage extends Page {
         stats.add(Cards.stat(host, "layers", "FC em circulação", UI.coins(coins), Theme.accent2));
         stats.add(Cards.stat(host, "key", "Códigos ativos", String.valueOf(active), Theme.accent));
         stats.add(Cards.stat(host, "check", "Resgates", String.valueOf(redeemed), Theme.success));
-        stats.add(Cards.stat(host, "megaphone", "Versão", d.cfg.latestVersionName, Theme.info));
+        stats.add(Cards.stat(host, "shield", "Denúncias", String.valueOf(d.reports), d.reports > 0 ? Theme.danger : Theme.textFaint));
         root.addView(UI.section(host, "Números"));
         root.addView(UI.grid(host, stats, host.wide() ? 5 : 3, 10));
         for (int i = 0; i < stats.size(); i++) UI.animateIn(stats.get(i), i + 1);
@@ -97,7 +100,9 @@ public class DashboardPage extends Page {
         }));
         q.add(Cards.miniTile(host, "key", "Novo código", tab("codes")));
         q.add(Cards.miniTile(host, "megaphone", "Aviso", tab("notices")));
-        q.add(Cards.miniTile(host, "upload", "Atualizar", tab("system")));
+        q.add(Cards.miniTile(host, "shield", "Moderação", new View.OnClickListener() {
+            @Override public void onClick(View v) { host.push(new ModerationPage()); }
+        }));
         root.addView(UI.grid(host, q, 4, 10));
     }
 }

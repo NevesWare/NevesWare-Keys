@@ -53,6 +53,41 @@ Dois projetos Android em **Java 7** (compila no **AIDE**), **sem nenhuma depend�
 > Se o AIDE mostrar "Invalid package declaration" em `R.java`/`BuildConfig.java`, apague a pasta `app/build`
 > do projeto. Ela é gerada sozinha e pode vir de uma versão antiga.
 
+## Novidades (v1.4)
+
+**Atualização automática**
+- Admin → Sistema → Versão → **Enviar APK do celular**: escolha o APK. O app lê sozinho o versionCode e o versionName
+  de dentro do arquivo, envia para o servidor e preenche o link. Depois é só ligar "obrigatória" e publicar.
+- Cliente: aparece a tela de atualização com **barra de progresso**. "Atualizar agora" baixa o APK e abre o instalador.
+  Na obrigatória não existe "Depois", e o app fica parado nessa tela até atualizar.
+- O Android **sempre** pede o toque em "Instalar" (e, na 1ª vez, a permissão de instalar apps desconhecidos).
+  Nenhum app comum instala sem esse toque.
+
+**Loja: qualquer arquivo à venda**
+- Editor de item → aba **Arquivo**: envie APK, ZIP/pasta compactada, imagem, planilha, código, PDF… O tipo é sugerido pela extensão.
+- **Capa** do item (aparece no cartão, no carrossel e nos detalhes), **estoque** (esgota sozinho), preço "de", selo.
+- No cliente: botão **Baixar** (vai para Downloads/FlowLabs) e **checkout com código promocional** (mostra o desconto antes de confirmar).
+
+**Códigos (keys) completos** — Admin → Códigos
+- 3 tipos: **Saldo/VIP**, **Item** (libera o item direto na biblioteca) e **Promocional** (% ou FC de desconto, num item ou na loja toda).
+- Limites: usos no total, **por conta**, **por aparelho** (máx. de aparelhos diferentes), validade, idade mínima da conta, só contas novas.
+- **Lote**: gere até 500 keys de uma vez, com prefixo. Todas vão para a área de transferência.
+- Aba **Usos**: quem resgatou, de qual aparelho (ID anônimo) e quando.
+- No editor de item → aba **Códigos**: "Gerar keys deste item", "Código promocional deste item" e "Copiar keys disponíveis".
+
+**Chat com moderação**
+- Enviar **fotos** no chat e no suporte (o app comprime antes de enviar). Toque numa foto para ampliar.
+- Cliente: segurar uma mensagem → Copiar / **Denunciar**.
+- Admin: segurar uma mensagem → Fixar no topo, Apagar, Silenciar (10 min, 1 h, 1 dia), Advertir e Banir do chat.
+- Admin → Chat → escudo, ou Painel → Moderação:
+  - **Denúncias**: ignorar, apagar a mensagem ou silenciar o autor;
+  - **Punidos**: liberar quem está silenciado ou banido;
+  - **Regras**: chat ligado, imagens, **modo lento** e **palavras bloqueadas** (viram ***), além de limpar o chat.
+- Editor de conta → abas **Itens** (liberar ou remover qualquer item) e **Chat** (silenciar, advertir, banir).
+
+> Enquanto o Supabase não estiver conectado, os arquivos enviados ficam só no aparelho que enviou.
+> Para testar a atualização entre aparelhos agora, cole um link http(s) do APK no campo "Link do APK".
+
 ## Conta de teste
 
 | Nick | E-mail | Cargo |
@@ -113,7 +148,10 @@ Isso passa a funcionar quando os dois apps estiverem conectados ao mesmo Supabas
 3. Em `core/Hub.java`, troque `new LocalBackend(c)` por `new SupabaseBackend(URL, ANON_KEY)`. Faça isso **nos dois apps**.
 4. Login por nick: chame `rpc/email_for_nick` e depois faça o login com o e-mail retornado.
 5. Compras: use **sempre** `rpc/buy_item`. A conferência de saldo fica no servidor, não no app.
-6. Saldo pelo admin: `rpc/admin_adjust_balance`. Códigos: `rpc/redeem_code`. Diária: `rpc/claim_daily`.
+6. Saldo pelo admin: `rpc/admin_adjust_balance`. Códigos: `rpc/redeem_code(p_code, p_device)`. Diária: `rpc/claim_daily`.
+   Compra: `rpc/quote_item` e `rpc/buy_item(p_item, p_promo, p_device)`. Itens pela equipe: `rpc/grant_item`.
+   Uploads no Storage: `apk`, `capas`, `chat`, `suporte` (públicos) e `itens` (privado; só quem comprou baixa,
+   então envie o header `Authorization` no download).
    Agende `expire_vips()` (Database → Cron) para tirar o VIP de quem venceu.
 7. Fotos de perfil: bucket `avatars`, caminho `<id do usuário>/foto.jpg`.
 

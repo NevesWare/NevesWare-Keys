@@ -40,9 +40,13 @@ public class LocalBackend implements Backend {
     private final List<Ticket> tickets = new ArrayList<Ticket>();
     private final List<ChatMsg> chat = new ArrayList<ChatMsg>();
     private final List<Code> codes = new ArrayList<Code>();
+    private final List<Report> reports = new ArrayList<Report>();
+    private final Map<String, Long> lastChatAt = new HashMap<String, Long>();
+    private final File uploads;
 
     public LocalBackend(Context c) {
         file = new File(c.getFilesDir(), "flowlabs_db.json");
+        uploads = new File(c.getFilesDir(), "uploads");
         load();
         if (users.isEmpty()) { seed(); save(); }
     }
@@ -67,6 +71,7 @@ public class LocalBackend implements Backend {
             if ((a = o.optJSONArray("tickets")) != null) for (int i = 0; i < a.length(); i++) tickets.add(Ticket.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("chat")) != null) for (int i = 0; i < a.length(); i++) chat.add(ChatMsg.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("codes")) != null) for (int i = 0; i < a.length(); i++) codes.add(Code.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("reports")) != null) for (int i = 0; i < a.length(); i++) reports.add(Report.fromJson(a.getJSONObject(i)));
             JSONObject p = o.optJSONObject("purchases");
             if (p != null) {
                 Iterator<String> keys = p.keys();
@@ -79,7 +84,7 @@ public class LocalBackend implements Backend {
                 }
             }
         } catch (Exception e) {
-            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear(); codes.clear();
+            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear(); codes.clear(); reports.clear();
         } finally {
             if (in != null) try { in.close(); } catch (Exception ignored) {}
         }
@@ -96,6 +101,7 @@ public class LocalBackend implements Backend {
             a = new JSONArray(); for (Ticket t : tickets) a.put(t.toJson()); o.put("tickets", a);
             a = new JSONArray(); for (ChatMsg m : chat) a.put(m.toJson()); o.put("chat", a);
             a = new JSONArray(); for (Code c : codes) a.put(c.toJson()); o.put("codes", a);
+            a = new JSONArray(); for (Report r : reports) a.put(r.toJson()); o.put("reports", a);
             JSONObject p = new JSONObject();
             for (Map.Entry<String, Set<String>> e : purchases.entrySet()) p.put(e.getKey(), new JSONArray(e.getValue()));
             o.put("purchases", p);
@@ -163,6 +169,27 @@ public class LocalBackend implements Backend {
     @Override public synchronized AppConfig getConfig() throws Exception { return AppConfig.fromJson(config.toJson()); }
 
     @Override public synchronized void saveConfig(AppConfig c) throws Exception { config = AppConfig.fromJson(c.toJson()); save(); }
+
+    // ------------------------------------------------------------------ arquivos
+
+    /** Local: copia para a pasta do app e devolve file://. No Supabase vira upload para o Storage. */
+    @Override public String uploadFile(String localPath, String fileName, String folder) throws Exception {
+        File src = new File(localPath);
+        if (!src.exists()) throw new Exception("Arquivo não encontrado");
+        if (src.length() > 200L * 1024 * 1024) throw new Exception("Arquivo muito grande (máx. 200 MB)");
+        File dir = new File(uploads, folder == null ? "geral" : folder);
+        if (!dir.exists() && !dir.mkdirs()) throw new Exception("Sem espaço para salvar o arquivo");
+        String safe = (fileName == null ? src.getName() : fileName).replaceAll("[^A-Za-z0-9._-]", "_");
+        File dst = new File(dir, System.currentTimeMillis() + "_" + safe);
+        FileInputStream in = new FileInputStream(src);
+        FileOutputStream out = new FileOutputStream(dst);
+        try {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+        } finally { in.close(); out.close(); }
+        return "file://" + dst.getAbsolutePath();
+    }
 
     // ------------------------------------------------------------------ contas
 
@@ -272,18 +299,49 @@ public class LocalBackend implements Backend {
         return s == null ? new ArrayList<String>() : new ArrayList<String>(s);
     }
 
-    @Override public synchronized void purchase(String userId, String itemId) throws Exception {
+    @Override public synchronized Quote quote(String userId, String itemId, String promoCode) throws Exception {
+        StoreItem it = findItem(itemId);
+        Quote q = new Quote();
+        q.original = it.price;
+        q.total = it.price;
+        if (promoCode == null || promoCode.trim().isEmpty()) return q;
+        Code c = findCode(promoCode);
+        if (c == null || !Code.PROMO.equals(c.kind)) throw new Exception("Código promocional inválido");
+        checkCodeLimits(c, findUser(userId), "");
+        if (!c.itemId.isEmpty() && !c.itemId.equals(itemId)) throw new Exception("Este código não vale para este item");
+        long off = c.discountPct > 0 ? it.price * Math.min(100, c.discountPct) / 100 : c.discountFixed;
+        q.discount = Math.max(0, Math.min(it.price, off));
+        q.total = it.price - q.discount;
+        q.code = c.code;
+        q.label = c.discountPct > 0 ? c.discountPct + "% OFF" : "-" + c.discountFixed + " FC";
+        return q;
+    }
+
+    @Override public synchronized void purchase(String userId, String itemId, String promoCode, String deviceId) throws Exception {
         User u = findUser(userId);
         StoreItem it = findItem(itemId);
         if (!it.active) throw new Exception("Este item não está disponível");
+        if (it.soldOut()) throw new Exception("Esgotado");
         Set<String> owned = purchases.get(userId);
         if (owned == null) { owned = new HashSet<String>(); purchases.put(userId, owned); }
         if (owned.contains(itemId)) throw new Exception("Você já possui este item");
-        if (u.balance < it.price) throw new Exception("Saldo insuficiente");
-        u.balance -= it.price;
+        Quote q = quote(userId, itemId, promoCode);
+        if (u.balance < q.total) throw new Exception("Saldo insuficiente");
+        u.balance -= q.total;
         owned.add(itemId);
         it.sales++;
-        addTxn(userId, -it.price, "Compra: " + it.name);
+        addTxn(userId, -q.total, "Compra: " + it.name + (q.code.isEmpty() ? "" : " (" + q.code + ")"));
+        if (!q.code.isEmpty()) markUsed(findCode(q.code), u, deviceId);
+        save();
+    }
+
+    @Override public synchronized void grantItem(String userId, String itemId, boolean give) throws Exception {
+        findUser(userId);
+        StoreItem it = findItem(itemId);
+        Set<String> owned = purchases.get(userId);
+        if (owned == null) { owned = new HashSet<String>(); purchases.put(userId, owned); }
+        if (give) { if (owned.add(itemId)) addTxn(userId, 0, "Item liberado pela equipe: " + it.name); }
+        else if (owned.remove(itemId)) addTxn(userId, 0, "Item removido pela equipe: " + it.name);
         save();
     }
 
@@ -361,12 +419,13 @@ public class LocalBackend implements Backend {
         return Ticket.fromJson(t.toJson());
     }
 
-    @Override public synchronized void replyTicket(String ticketId, User author, String text, boolean staff) throws Exception {
-        if (text.trim().isEmpty()) return;
+    @Override public synchronized void replyTicket(String ticketId, User author, String text, String imageUrl, boolean staff) throws Exception {
+        if (text.trim().isEmpty() && (imageUrl == null || imageUrl.isEmpty())) return;
         Ticket t = findTicket(ticketId);
         if (Ticket.CLOSED.equals(t.status) && !staff) throw new Exception("Este ticket está fechado");
         TicketMsg m = new TicketMsg();
         m.authorId = author.id; m.authorNick = author.nick; m.text = text.trim(); m.staff = staff; m.at = System.currentTimeMillis();
+        m.imageUrl = imageUrl == null ? "" : imageUrl;
         t.messages.add(m);
         t.updatedAt = m.at;
         t.status = staff ? Ticket.ANSWERED : Ticket.OPEN;
@@ -396,16 +455,19 @@ public class LocalBackend implements Backend {
     }
 
     @Override public synchronized void saveCode(Code c) throws Exception {
-        c.code = c.code.trim().toUpperCase(java.util.Locale.ROOT);
+        c.code = c.code.trim().toUpperCase(java.util.Locale.ROOT).replace(' ', '-');
         if (c.code.length() < 4) throw new Exception("O código precisa ter pelo menos 4 caracteres");
-        if (c.coins < 0 || c.vipDays < 0) throw new Exception("Valores inválidos");
-        if (c.coins == 0 && c.vipDays == 0) throw new Exception("O código precisa dar moedas ou dias de VIP");
+        if (c.coins < 0 || c.vipDays < 0 || c.discountPct < 0 || c.discountFixed < 0) throw new Exception("Valores inválidos");
+        if (Code.SALDO.equals(c.kind) && c.coins == 0 && c.vipDays == 0) throw new Exception("O código precisa dar moedas ou dias de VIP");
+        if (Code.ITEM.equals(c.kind)) { if (c.itemId.isEmpty()) throw new Exception("Escolha o item que o código libera"); findItem(c.itemId); }
+        if (Code.PROMO.equals(c.kind) && c.discountPct == 0 && c.discountFixed == 0) throw new Exception("Defina o desconto (% ou FC)");
+        if (c.discountPct > 100) throw new Exception("Desconto máximo de 100%");
         Code cur = findCode(c.code);
         if (cur == null) {
             c.createdAt = System.currentTimeMillis();
             codes.add(Code.fromJson(c.toJson()));
         } else {
-            c.uses = cur.uses; c.usedBy = cur.usedBy; c.createdAt = cur.createdAt;
+            c.uses = cur.uses; c.redemptions = cur.redemptions; c.createdAt = cur.createdAt;
             codes.set(codes.indexOf(cur), Code.fromJson(c.toJson()));
         }
         save();
@@ -418,34 +480,95 @@ public class LocalBackend implements Backend {
         save();
     }
 
-    @Override public synchronized String redeemCode(String userId, String code) throws Exception {
+    @Override public synchronized List<Code> generateCodes(Code template, int count, String prefix) throws Exception {
+        if (count < 1 || count > 500) throw new Exception("Gere de 1 a 500 códigos por vez");
+        String abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        SecureRandom rnd = new SecureRandom();
+        String pre = prefix == null || prefix.trim().isEmpty() ? "FL" : prefix.trim().toUpperCase(java.util.Locale.ROOT);
+        List<Code> out = new ArrayList<Code>();
+        for (int n = 0; n < count; n++) {
+            String code;
+            do {
+                StringBuilder sb = new StringBuilder(pre).append('-');
+                for (int i = 0; i < 8; i++) { if (i == 4) sb.append('-'); sb.append(abc.charAt(rnd.nextInt(abc.length()))); }
+                code = sb.toString();
+            } while (findCode(code) != null);
+            Code c = Code.fromJson(template.toJson());
+            c.code = code;
+            c.uses = 0;
+            c.redemptions = new ArrayList<Redemption>();
+            saveCodeNoSave(c);
+            out.add(c);
+        }
+        save();
+        return out;
+    }
+
+    private void saveCodeNoSave(Code c) throws Exception {
+        c.createdAt = System.currentTimeMillis();
+        codes.add(Code.fromJson(c.toJson()));
+    }
+
+    /** Confere validade, limites totais, por conta, por aparelho e idade da conta. */
+    private void checkCodeLimits(Code c, User u, String deviceId) throws Exception {
+        if (!c.active) throw new Exception("Código desativado");
+        if (c.expired()) throw new Exception("Este código expirou");
+        if (c.perAccount > 0 && c.usesBy(u.id) >= c.perAccount)
+            throw new Exception(c.perAccount == 1 ? "Você já usou este código" : "Você já usou este código " + c.perAccount + " vezes");
+        if (c.exhausted()) throw new Exception("Este código já atingiu o limite de usos");
+        if (c.maxDevices > 0 && deviceId != null && !deviceId.isEmpty() && !c.deviceKnown(deviceId) && c.devices() >= c.maxDevices)
+            throw new Exception("Limite de aparelhos deste código atingido");
+        long ageDays = (System.currentTimeMillis() - u.createdAt) / 86400000L;
+        if (c.minAccountAgeDays > 0 && ageDays < c.minAccountAgeDays)
+            throw new Exception("Sua conta precisa ter pelo menos " + c.minAccountAgeDays + " dias");
+        if (c.newAccountsOnly && ageDays > 7) throw new Exception("Código só para contas novas (até 7 dias)");
+    }
+
+    private void markUsed(Code c, User u, String deviceId) {
+        Redemption r = new Redemption();
+        r.userId = u.id; r.nick = u.nick; r.deviceId = deviceId == null ? "" : deviceId; r.at = System.currentTimeMillis();
+        c.redemptions.add(r);
+        c.uses++;
+    }
+
+    @Override public synchronized String redeemCode(String userId, String deviceId, String code) throws Exception {
         if (code == null || code.trim().isEmpty()) throw new Exception("Digite um código");
         User u = findUser(userId);
         Code c = findCode(code);
-        if (c == null || !c.active) throw new Exception("Código inválido");
-        if (c.expired()) throw new Exception("Este código expirou");
-        if (c.usedBy.contains(userId)) throw new Exception("Você já resgatou este código");
-        if (c.exhausted()) throw new Exception("Este código já atingiu o limite de usos");
-        StringBuilder msg = new StringBuilder("Você ganhou");
-        if (c.coins > 0) {
-            u.balance += c.coins;
-            addTxn(userId, c.coins, "Código " + c.code);
-            msg.append(" ").append(c.coins).append(" Flow Coins");
-        }
-        if (c.vipDays > 0) {
-            long base = Math.max(System.currentTimeMillis(), u.vipUntil);
-            if (Models.ROLE_USER.equals(u.role)) u.role = Models.ROLE_VIP;
-            if (Models.ROLE_VIP.equals(u.role)) {
-                u.vipUntil = base + c.vipDays * 86400000L;
-                msg.append(c.coins > 0 ? " e " : " ").append(c.vipDays).append(c.vipDays == 1 ? " dia" : " dias").append(" de VIP");
-            } else if (c.coins == 0) {
-                msg.append(" o código, mas sua conta já tem cargo acima de VIP");
+        if (c == null) throw new Exception("Código inválido");
+        if (Code.PROMO.equals(c.kind)) throw new Exception("Este é um código promocional: use na hora de comprar um item");
+        checkCodeLimits(c, u, deviceId);
+        String msg;
+        if (Code.ITEM.equals(c.kind)) {
+            StoreItem it = findItem(c.itemId);
+            Set<String> owned = purchases.get(userId);
+            if (owned == null) { owned = new HashSet<String>(); purchases.put(userId, owned); }
+            if (owned.contains(it.id)) throw new Exception("Você já tem \"" + it.name + "\"");
+            owned.add(it.id);
+            addTxn(userId, 0, "Código " + c.code + ": " + it.name);
+            msg = "\"" + it.name + "\" foi liberado na sua Biblioteca!";
+        } else {
+            StringBuilder sb = new StringBuilder("Você ganhou");
+            if (c.coins > 0) {
+                u.balance += c.coins;
+                addTxn(userId, c.coins, "Código " + c.code);
+                sb.append(" ").append(c.coins).append(" Flow Coins");
             }
+            if (c.vipDays > 0) {
+                long base = Math.max(System.currentTimeMillis(), u.vipUntil);
+                if (Models.ROLE_USER.equals(u.role)) u.role = Models.ROLE_VIP;
+                if (Models.ROLE_VIP.equals(u.role)) {
+                    u.vipUntil = base + c.vipDays * 86400000L;
+                    sb.append(c.coins > 0 ? " e " : " ").append(c.vipDays).append(c.vipDays == 1 ? " dia" : " dias").append(" de VIP");
+                } else if (c.coins == 0) {
+                    sb.append(" o código, mas sua conta já tem cargo acima de VIP");
+                }
+            }
+            msg = sb.append("!").toString();
         }
-        c.uses++;
-        c.usedBy.add(userId);
+        markUsed(c, u, deviceId);
         save();
-        return msg.append("!").toString();
+        return msg;
     }
 
     @Override public synchronized long claimDaily(String userId) throws Exception {
@@ -475,20 +598,112 @@ public class LocalBackend implements Backend {
         return new ArrayList<ChatMsg>(chat.subList(from, chat.size()));
     }
 
-    @Override public synchronized void sendChat(User u, String text) throws Exception {
-        if (!config.chatEnabled && !u.isStaff()) throw new Exception("O chat global está desativado no momento");
-        text = text.trim();
-        if (text.isEmpty()) return;
+    @Override public synchronized void sendChat(User author, String text, String imageUrl) throws Exception {
+        User u = findUser(author.id);
+        boolean staff = u.isStaff();
+        if (!config.chatEnabled && !staff) throw new Exception("O chat global está desativado no momento");
+        if (u.chatBanned && !staff) throw new Exception("Você foi banido do chat");
+        if (u.muted() && !staff) {
+            long min = (u.chatMutedUntil - System.currentTimeMillis()) / 60000L + 1;
+            throw new Exception("Você está silenciado por mais " + min + " min");
+        }
+        boolean hasImg = imageUrl != null && !imageUrl.isEmpty();
+        if (hasImg && !config.chatImages && !staff) throw new Exception("Envio de imagens desativado no chat");
+        text = text == null ? "" : text.trim();
+        if (text.isEmpty() && !hasImg) return;
         if (text.length() > 500) throw new Exception("Mensagem muito longa (máx. 500)");
+        long now = System.currentTimeMillis();
+        Long last = lastChatAt.get(u.id);
+        if (!staff && config.slowModeSec > 0 && last != null && now - last < config.slowModeSec * 1000L) {
+            long wait = (config.slowModeSec * 1000L - (now - last)) / 1000L + 1;
+            throw new Exception("Modo lento: aguarde " + wait + " s");
+        }
+        lastChatAt.put(u.id, now);
         ChatMsg m = new ChatMsg();
-        m.id = newId("ch"); m.userId = u.id; m.nick = u.nick; m.role = u.role; m.text = text; m.at = System.currentTimeMillis();
+        m.id = newId("ch"); m.userId = u.id; m.nick = u.nick; m.role = u.role; m.text = filter(text); m.at = now;
+        m.imageUrl = hasImg ? imageUrl : "";
         chat.add(m);
         while (chat.size() > 500) chat.remove(0);
         save();
     }
 
+    /** Troca palavras bloqueadas por ***. */
+    private String filter(String text) {
+        if (config.bannedWords == null || config.bannedWords.trim().isEmpty()) return text;
+        String out = text;
+        for (String w : config.bannedWords.split(",")) {
+            String word = w.trim();
+            if (word.isEmpty()) continue;
+            out = out.replaceAll("(?i)" + java.util.regex.Pattern.quote(word), repeat('*', word.length()));
+        }
+        return out;
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append(c);
+        return sb.toString();
+    }
+
     @Override public synchronized void deleteChat(String id) {
         for (Iterator<ChatMsg> it = chat.iterator(); it.hasNext(); ) if (it.next().id.equals(id)) it.remove();
+        save();
+    }
+
+    @Override public synchronized void pinChat(String id, boolean pinned) {
+        for (ChatMsg m : chat) m.pinned = pinned && m.id.equals(id);
+        save();
+    }
+
+    @Override public synchronized void clearChat() {
+        chat.clear();
+        save();
+    }
+
+    @Override public synchronized void reportChat(User reporter, String msgId, String reason) throws Exception {
+        ChatMsg target = null;
+        for (ChatMsg m : chat) if (m.id.equals(msgId)) target = m;
+        if (target == null) throw new Exception("Mensagem não encontrada");
+        for (Report r : reports) if (!r.resolved && r.msgId.equals(msgId) && r.reporterId.equals(reporter.id))
+            throw new Exception("Você já denunciou esta mensagem");
+        Report r = new Report();
+        r.id = newId("rp"); r.msgId = msgId; r.msgText = target.text.isEmpty() ? "[imagem]" : target.text;
+        r.msgUserId = target.userId; r.msgNick = target.nick; r.reporterId = reporter.id; r.reporterNick = reporter.nick;
+        r.reason = reason == null || reason.trim().isEmpty() ? "Sem motivo" : reason.trim(); r.at = System.currentTimeMillis();
+        reports.add(r);
+        save();
+    }
+
+    @Override public synchronized List<Report> reports() throws Exception {
+        List<Report> out = new ArrayList<Report>();
+        for (int i = reports.size() - 1; i >= 0; i--) out.add(Report.fromJson(reports.get(i).toJson()));
+        return out;
+    }
+
+    @Override public synchronized void resolveReport(String reportId, boolean deleteMessage) throws Exception {
+        for (Report r : reports) if (r.id.equals(reportId)) {
+            r.resolved = true;
+            if (deleteMessage) {
+                for (Iterator<ChatMsg> it = chat.iterator(); it.hasNext(); ) if (it.next().id.equals(r.msgId)) it.remove();
+                for (Report o : reports) if (o.msgId.equals(r.msgId)) o.resolved = true;
+            }
+        }
+        save();
+    }
+
+    @Override public synchronized void muteUser(String userId, int minutes) throws Exception {
+        User u = findUser(userId);
+        u.chatMutedUntil = minutes <= 0 ? 0 : System.currentTimeMillis() + minutes * 60000L;
+        save();
+    }
+
+    @Override public synchronized void setChatBan(String userId, boolean banned) throws Exception {
+        findUser(userId).chatBanned = banned;
+        save();
+    }
+
+    @Override public synchronized void warnUser(String userId) throws Exception {
+        findUser(userId).warnings++;
         save();
     }
 
@@ -549,6 +764,14 @@ public class LocalBackend implements Backend {
         welcome.code = "FLOWLABS"; welcome.coins = 100; welcome.maxUses = 0; welcome.note = "Código de lançamento";
         welcome.createdAt = now;
         codes.add(welcome);
+        Code itemCode = new Code();
+        itemCode.code = "UIPACK-GRATIS"; itemCode.kind = Code.ITEM; itemCode.itemId = "it_ui_pack"; itemCode.maxUses = 100;
+        itemCode.perAccount = 1; itemCode.maxDevices = 100; itemCode.note = "Exemplo: libera o Glass UI Pack"; itemCode.createdAt = now;
+        codes.add(itemCode);
+        Code promo = new Code();
+        promo.code = "PROMO20"; promo.kind = Code.PROMO; promo.discountPct = 20; promo.maxUses = 0; promo.perAccount = 1;
+        promo.note = "Exemplo: 20% em qualquer item"; promo.createdAt = now;
+        codes.add(promo);
 
         ChatMsg m = new ChatMsg();
         m.id = "ch_welcome"; m.userId = "system"; m.nick = "Flowlabs"; m.role = Models.ROLE_ADMIN; m.at = now;

@@ -59,14 +59,15 @@ public class UserEditorPage extends Page {
         head.addView(hr);
         root.addView(head);
 
-        root.addView(UI.segmented(host, new String[]{"Dados", "Saldo", "Senha", "Histórico"}, tab, new UI.OnIndex() {
+        root.addView(UI.segmented(host, new String[]{"Dados", "Saldo", "Itens", "Chat", "Mais"}, tab, new UI.OnIndex() {
             @Override public void on(int i) { tab = i; host.reload(); }
         }));
         root.addView(UI.space(host, 10));
         if (tab == 0) data(root, u);
         else if (tab == 1) balance(root, u);
-        else if (tab == 2) password(root, u);
-        else history(root, txns);
+        else if (tab == 2) items(root, u);
+        else if (tab == 3) chatMod(root, u);
+        else { password(root, u); history(root, txns); }
     }
 
     private void data(LinearLayout root, final User u) {
@@ -196,13 +197,86 @@ public class UserEditorPage extends Page {
         }));
     }
 
+    interface Action { void go() throws Exception; }
+
+    private void act(final Action a, final String ok) {
+        Async.run(new Async.Job<Boolean>() {
+            @Override public Boolean run() throws Exception { a.go(); return true; }
+            @Override public void ok(Boolean v) { UI.toast(host, ok); host.reload(); }
+            @Override public void err(Exception e) { UI.alert(host, "Ops", Async.msg(e)); }
+        });
+    }
+
+    /** Itens da conta: liberar ou remover qualquer item da loja. */
+    private void items(final LinearLayout root, final User u) {
+        Async.run(new Async.Job<Object[]>() {
+            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().listItems(true), Hub.api().purchasedIds(u.id)}; }
+            @SuppressWarnings("unchecked")
+            @Override public void ok(Object[] r) {
+                List<com.flowlabs.hub.admin.core.Models.StoreItem> all = (List<com.flowlabs.hub.admin.core.Models.StoreItem>) r[0];
+                final List<String> owned = (List<String>) r[1];
+                List<View> rows = new ArrayList<View>();
+                for (final com.flowlabs.hub.admin.core.Models.StoreItem it : all) {
+                    final boolean has = owned.contains(it.id);
+                    LinearLayout row = UI.row(host, com.flowlabs.hub.admin.core.Models.typeIcon(it.type), it.name, has ? "Na biblioteca" : "Não possui", null);
+                    View b = UI.button(host, has ? "Remover" : "Liberar", has ? "minus" : "plus", has ? 2 : 1, new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            act(new Action() { public void go() throws Exception { Hub.api().grantItem(u.id, it.id, !has); } },
+                                    has ? "Item removido de " + u.nick : "Item liberado para " + u.nick);
+                        }
+                    });
+                    b.setLayoutParams(UI.lp(UI.WRAP, UI.WRAP));
+                    row.addView(b);
+                    rows.add(row);
+                }
+                LinearLayout card = UI.card(host);
+                card.setPadding(UI.dp(host, 6), UI.dp(host, 4), UI.dp(host, 6), UI.dp(host, 4));
+                card.addView(UI.caption(host, owned.size() + " itens na biblioteca"));
+                card.addView(new Paged(host, rows, 1, host.rowsFit(66, 100 + 56 + 40 + 52), 0));
+                root.addView(card);
+            }
+        });
+    }
+
+    /** Moderação do chat desta conta. */
+    private void chatMod(LinearLayout root, final User u) {
+        LinearLayout c = UI.card(host);
+        String st = u.chatBanned ? "Banido do chat" : u.muted() ? "Silenciado até " + UI.date(u.chatMutedUntil) : "Pode falar no chat";
+        c.addView(UI.row(host, u.chatBanned ? "lock" : u.muted() ? "clock" : "chat", st, u.warnings + (u.warnings == 1 ? " advertência" : " advertências"), null));
+        root.addView(c);
+        String[] labels = {"Silenciar 10 min", "Silenciar 1 hora", "Silenciar 1 dia", "Silenciar 7 dias"};
+        final int[] mins = {10, 60, 1440, 10080};
+        List<View> btns = new ArrayList<View>();
+        for (int i = 0; i < labels.length; i++) {
+            final int m = mins[i];
+            final String l = labels[i];
+            btns.add(UI.button(host, l, "clock", 1, new View.OnClickListener() {
+                @Override public void onClick(View v) { act(new Action() { public void go() throws Exception { Hub.api().muteUser(u.id, m); } }, u.nick + ": " + l.toLowerCase()); }
+            }));
+        }
+        root.addView(UI.grid(host, btns, 2, 8));
+        root.addView(UI.button(host, "Advertir", "info", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) { act(new Action() { public void go() throws Exception { Hub.api().warnUser(u.id); } }, u.nick + " advertido"); }
+        }));
+        root.addView(UI.space(host, 8));
+        root.addView(UI.button(host, u.chatBanned ? "Desbanir do chat" : "Banir do chat", "lock", u.chatBanned ? 1 : 2, new View.OnClickListener() {
+            @Override public void onClick(View v) { act(new Action() { public void go() throws Exception { Hub.api().setChatBan(u.id, !u.chatBanned); } }, "Pronto"); }
+        }));
+        if (u.muted()) {
+            root.addView(UI.space(host, 8));
+            root.addView(UI.button(host, "Tirar silêncio", "check", 0, new View.OnClickListener() {
+                @Override public void onClick(View v) { act(new Action() { public void go() throws Exception { Hub.api().muteUser(u.id, 0); } }, "Silêncio removido"); }
+            }));
+        }
+    }
+
     private void history(LinearLayout root, List<Txn> txns) {
         LinearLayout hist = UI.card(host);
         if (txns.isEmpty()) hist.addView(UI.caption(host, "Sem movimentações."));
         else {
             List<View> rows = new ArrayList<View>();
             for (Txn t : txns) rows.add(Cards.txn(host, t));
-            hist.addView(new Paged(host, rows, 1, host.rowsFit(54, 100 + 56 + 52 + 40), 0));
+            hist.addView(new Paged(host, rows, 1, host.rowsFit(54, 100 + 56 + 52 + 40 + 230), 0));
         }
         root.addView(hist);
     }

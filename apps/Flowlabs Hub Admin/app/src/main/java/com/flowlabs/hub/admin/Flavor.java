@@ -36,6 +36,9 @@ public final class Flavor {
         );
     }
 
+    /** Tela de moderação do chat. */
+    public static Page moderationPage() { return new com.flowlabs.hub.admin.panel.ModerationPage(); }
+
     public static Page create(String tabId) {
         if ("store".equals(tabId)) return new AdminStorePage();
         if ("users".equals(tabId)) return new UsersPage();

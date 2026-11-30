@@ -30,6 +30,9 @@ public final class Flavor {
         );
     }
 
+    /** Tela de moderação do chat (só no admin). */
+    public static Page moderationPage() { return null; }
+
     public static Page create(String tabId) {
         if ("store".equals(tabId)) return new StorePage();
         if ("library".equals(tabId)) return new LibraryPage();

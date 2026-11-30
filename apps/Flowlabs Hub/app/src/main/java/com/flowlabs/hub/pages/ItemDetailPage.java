@@ -56,6 +56,17 @@ public class ItemDetailPage extends Page {
         // ---- cabeçalho
         LinearLayout head = UI.card(host);
         head.setBackground(UI.glass(host, 30, true));
+        if (!it.coverUrl.isEmpty()) {
+            android.widget.ImageView cover = new android.widget.ImageView(host);
+            cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            cover.setBackground(UI.solid(host, Theme.alpha(Theme.text, 0.06f), 20));
+            cover.setClipToOutline(true);
+            com.flowlabs.hub.ui.Files.loadInto(cover, it.coverUrl, 1000);
+            cover.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { com.flowlabs.hub.ui.Files.viewImage(host, it.coverUrl); }
+            });
+            head.addView(cover, UI.margins(UI.lp(UI.MATCH, UI.dp(host, wide ? 120 : 140)), host, 0, 0, 0, 12));
+        }
         LinearLayout hr = UI.hbox(host);
         hr.addView(UI.iconTile(host, Models.typeIcon(it.type), Cards.typeColor(it.type), 60));
         LinearLayout tt = UI.vbox(host);
@@ -83,7 +94,9 @@ public class ItemDetailPage extends Page {
         if (owned) pills.addView(UI.pill(host, "ADQUIRIDO", Theme.success));
         else pills.addView(Cards.priceView(host, it, 18));
         pills.addView(UI.flex(host));
-        if (!it.badge.isEmpty()) pills.addView(UI.pill(host, it.badge.toUpperCase(), Theme.text));
+        if (it.soldOut() && !owned) pills.addView(UI.pill(host, "ESGOTADO", Theme.danger));
+        else if (it.stock > 0 && !owned) pills.addView(UI.pill(host, (it.stock - it.sales) + " restantes", Theme.warn));
+        else if (!it.badge.isEmpty()) pills.addView(UI.pill(host, it.badge.toUpperCase(), Theme.text));
         head.addView(pills);
         root.addView(head);
         UI.animateIn(head, 0);
@@ -96,7 +109,8 @@ public class ItemDetailPage extends Page {
         d.setPadding(0, UI.dp(host, 6), 0, UI.dp(host, 4));
         desc.addView(d);
         LinearLayout dr = UI.hbox(host);
-        TextView meta = UI.caption(host, it.sales + " vendas · " + UI.day(it.updatedAt));
+        TextView meta = UI.ellipsize(UI.caption(host, it.sales + " vendas · " + UI.day(it.updatedAt)
+                + (it.fileName.isEmpty() ? "" : " · " + it.fileName + (it.fileSize > 0 ? " (" + Models.size(it.fileSize) + ")" : ""))), 1);
         meta.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         dr.addView(meta);
         if (full.length() > 140) dr.addView(UI.link(host, "Ler tudo", new View.OnClickListener() {
@@ -124,7 +138,10 @@ public class ItemDetailPage extends Page {
                 actions.addView(UI.space(host, 12));
                 String label = "apk".equals(it.type) ? "Baixar APK" : "site".equals(it.type) ? "Abrir / baixar" : "Baixar";
                 actions.addView(UI.button(host, label, "download", 0, new View.OnClickListener() {
-                    @Override public void onClick(View v) { UI.open(host, it.downloadUrl); }
+                    @Override public void onClick(View v) {
+                        if ("site".equals(it.type) && it.fileName.isEmpty()) UI.open(host, it.downloadUrl);
+                        else com.flowlabs.hub.ui.Files.download(host, it.downloadUrl, it.fileName.isEmpty() ? it.name : it.fileName);
+                    }
                 }));
                 if (!it.content.isEmpty()) {
                     actions.addView(UI.space(host, 8));
@@ -137,22 +154,13 @@ public class ItemDetailPage extends Page {
             TextView bal = UI.centered(UI.caption(host, "Seu saldo: " + UI.coins(Hub.user().balance) + " FC"));
             bal.setPadding(0, 0, 0, UI.dp(host, 10));
             actions.addView(bal);
-            final boolean enough = Hub.user().balance >= it.price;
-            LinearLayout buy = UI.button(host, it.price <= 0 ? "Obter grátis" : "Comprar por " + UI.coins(it.price) + " FC", "cart", 0, new View.OnClickListener() {
+            LinearLayout buy = UI.button(host, it.soldOut() ? "Esgotado" : it.price <= 0 ? "Obter grátis" : "Comprar por " + UI.coins(it.price) + " FC", "cart", 0, new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    if (!enough) {
-                        UI.dialog(host, "Saldo insuficiente", "Faltam " + UI.coins(it.price - Hub.user().balance)
-                                + " FC. Pegue a recompensa diária ou resgate um código.", null, "Resgatar código", new Runnable() {
-                            @Override public void run() { Cards.redeem(host, host.reloader()); }
-                        }, "Fechar", false);
-                        return;
-                    }
-                    UI.confirm(host, "Confirmar compra", "Comprar \"" + it.name + "\" por " + Cards.price(it.price) + "?", "Comprar", false, new Runnable() {
-                        @Override public void run() { buy(it); }
-                    });
+                    if (it.soldOut()) { UI.toast(host, "Este item esgotou"); return; }
+                    checkout(it);
                 }
             });
-            if (!enough) buy.setAlpha(0.6f);
+            if (it.soldOut()) buy.setAlpha(0.5f);
             actions.addView(buy);
         }
         actions.addView(UI.space(host, 8));
@@ -191,15 +199,56 @@ public class ItemDetailPage extends Page {
         });
     }
 
-    private void buy(final StoreItem it) {
+    /** Checkout: campo de código promocional, mostra o total e confirma. */
+    private void checkout(final StoreItem it) {
+        LinearLayout f = UI.vbox(host);
+        final android.widget.EditText promo = UI.input(host, "Código promocional (opcional)", false);
+        promo.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        f.addView(promo);
+        final TextView total = UI.centered(UI.text(host, "Total: " + Cards.price(it.price), 18, Theme.text, true));
+        f.addView(total);
+        final TextView info = UI.centered(UI.caption(host, "Seu saldo: " + UI.coins(Hub.user().balance) + " FC"));
+        f.addView(info);
+        final String[] applied = {""};
+        f.addView(UI.space(host, 8));
+        f.addView(UI.button(host, "Aplicar código", "tag", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final String code = promo.getText().toString().trim();
+                final String uid = Hub.user().id;
+                Async.run(new Async.Job<com.flowlabs.hub.core.Models.Quote>() {
+                    @Override public com.flowlabs.hub.core.Models.Quote run() throws Exception { return Hub.api().quote(uid, it.id, code); }
+                    @Override public void ok(com.flowlabs.hub.core.Models.Quote q) {
+                        applied[0] = q.code;
+                        if (q.code.isEmpty()) { total.setText("Total: " + Cards.price(q.total)); return; }
+                        total.setText("Total: " + Cards.price(q.total) + "  (" + q.label + ")");
+                        info.setText("De " + UI.coins(q.original) + " por " + UI.coins(q.total) + " FC · economia de " + UI.coins(q.discount));
+                        info.setTextColor(Theme.success);
+                    }
+                    @Override public void err(Exception e) { applied[0] = ""; info.setText(Async.msg(e)); info.setTextColor(Theme.danger); }
+                });
+            }
+        }));
+        UI.dialog(host, "Comprar " + it.name, null, f, "Confirmar", new Runnable() {
+            @Override public void run() { buy(it, applied[0]); }
+        }, "Cancelar", false);
+    }
+
+    private void buy(final StoreItem it, final String promoCode) {
         final String uid = Hub.user().id;
         Async.run(new Async.Job<Boolean>() {
-            @Override public Boolean run() throws Exception { Hub.api().purchase(uid, it.id); return true; }
+            @Override public Boolean run() throws Exception { Hub.api().purchase(uid, it.id, promoCode, Hub.deviceId()); return true; }
             @Override public void ok(Boolean v) {
                 com.flowlabs.hub.ui.Fx.success(host, "Compra concluída!", "\"" + it.name + "\" já está na sua Biblioteca.");
                 host.refreshUser(host.reloader());
             }
-            @Override public void err(Exception e) { UI.alert(host, "Não foi possível comprar", Async.msg(e)); }
+            @Override public void err(Exception e) {
+                String m = Async.msg(e);
+                if (m.contains("Saldo insuficiente")) {
+                    UI.dialog(host, "Saldo insuficiente", "Pegue a recompensa diária ou resgate um código de saldo.", null, "Resgatar código", new Runnable() {
+                        @Override public void run() { Cards.redeem(host, host.reloader()); }
+                    }, "Fechar", false);
+                } else UI.alert(host, "Não foi possível comprar", m);
+            }
         });
     }
 }

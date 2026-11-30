@@ -17,6 +17,9 @@ create table if not exists public.profiles (
   banned      boolean not null default false,
   vip_until   timestamptz,               -- VIP temporário (null = sem prazo)
   last_daily  timestamptz,               -- última recompensa diária
+  chat_muted_until timestamptz,          -- silenciado no chat até
+  chat_banned boolean not null default false,
+  warnings    int not null default 0,
   created_at  timestamptz not null default now()
 );
 
@@ -46,14 +49,18 @@ create table if not exists public.app_config (
   chat_enabled        boolean not null default true,
   register_enabled    boolean not null default false,
   start_coins         bigint not null default 500,
-  daily_reward        bigint not null default 50
+  daily_reward        bigint not null default 50,
+  apk_size            bigint not null default 0,
+  slow_mode_sec       int not null default 0,
+  banned_words        text not null default '',
+  chat_images         boolean not null default true
 );
 insert into public.app_config (id) values (1) on conflict do nothing;
 
 -- ---------- loja ----------
 create table if not exists public.items (
   id            uuid primary key default gen_random_uuid(),
-  type          text not null check (type in ('script','jogo','apk','arquivo','projeto','site')),
+  type          text not null check (type in ('script','jogo','apk','arquivo','zip','projeto','site','imagem','tabela','outro')),
   name          text not null,
   game          text not null default '',
   short_desc    text not null default '',
@@ -62,6 +69,12 @@ create table if not exists public.items (
   price         bigint not null default 0 check (price >= 0),
   old_price     bigint not null default 0 check (old_price >= 0),  -- preço "de" (promoção)
   badge         text not null default '',                          -- selo: NOVO, PROMO…
+  file_path     text not null default '',   -- caminho no bucket privado "itens"
+  file_name     text not null default '',
+  file_mime     text not null default '',
+  file_size     bigint not null default 0,
+  cover_url     text not null default '',   -- imagem de capa (bucket público "capas")
+  stock         int not null default 0 check (stock >= 0),          -- 0 = ilimitado
   download_url  text not null default '',
   active        boolean not null default true,
   featured      boolean not null default false,
@@ -117,7 +130,8 @@ create table if not exists public.ticket_messages (
   id         uuid primary key default gen_random_uuid(),
   ticket_id  uuid not null references public.tickets(id) on delete cascade,
   author_id  uuid not null references public.profiles(id),
-  text       text not null check (char_length(text) between 1 and 4000),
+  text       text not null default '' check (char_length(text) <= 4000),
+  image_url  text not null default '',
   staff      boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -128,30 +142,58 @@ create table if not exists public.chat_messages (
   user_id    uuid not null references public.profiles(id) on delete cascade,
   nick       text not null,
   role       text not null,
-  text       text not null check (char_length(text) between 1 and 500),
-  created_at timestamptz not null default now()
+  text       text not null default '' check (char_length(text) <= 500),
+  image_url  text not null default '',
+  pinned     boolean not null default false,
+  created_at timestamptz not null default now(),
+  check (text <> '' or image_url <> '')
 );
 
--- ---------- códigos de resgate (keys) ----------
+-- ---------- denúncias do chat ----------
+create table if not exists public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  msg_id      uuid references public.chat_messages(id) on delete set null,
+  msg_text    text not null default '',
+  msg_user_id uuid references public.profiles(id) on delete cascade,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reason      text not null default '',
+  resolved    boolean not null default false,
+  created_at  timestamptz not null default now(),
+  unique (msg_id, reporter_id)
+);
+
+-- ---------- códigos (keys): saldo, item ou promocional ----------
 create table if not exists public.codes (
-  code       text primary key check (code = upper(code) and char_length(code) >= 4),
-  coins      bigint not null default 0 check (coins >= 0),
-  vip_days   int not null default 0 check (vip_days >= 0),
-  max_uses   int not null default 1 check (max_uses >= 0),   -- 0 = ilimitado
-  uses       int not null default 0,
-  expires_at timestamptz,
-  active     boolean not null default true,
-  note       text not null default '',
-  created_at timestamptz not null default now(),
-  check (coins > 0 or vip_days > 0)
+  code        text primary key check (code = upper(code) and char_length(code) >= 4),
+  kind        text not null default 'saldo' check (kind in ('saldo','item','promo')),
+  item_id     uuid references public.items(id) on delete cascade,  -- item liberado (item) ou alvo do desconto (promo; null = loja toda)
+  coins       bigint not null default 0 check (coins >= 0),
+  vip_days    int not null default 0 check (vip_days >= 0),
+  discount_pct   int not null default 0 check (discount_pct between 0 and 100),
+  discount_fixed bigint not null default 0 check (discount_fixed >= 0),
+  max_uses    int not null default 1 check (max_uses >= 0),     -- 0 = ilimitado
+  per_account int not null default 1 check (per_account >= 0),  -- 0 = ilimitado
+  max_devices int not null default 0 check (max_devices >= 0),  -- 0 = ilimitado
+  min_account_age_days int not null default 0,
+  new_accounts_only boolean not null default false,
+  uses        int not null default 0,
+  expires_at  timestamptz,
+  active      boolean not null default true,
+  note        text not null default '',
+  created_at  timestamptz not null default now(),
+  check ((kind = 'saldo' and (coins > 0 or vip_days > 0))
+      or (kind = 'item' and item_id is not null)
+      or (kind = 'promo' and (discount_pct > 0 or discount_fixed > 0)))
 );
 
 create table if not exists public.code_redemptions (
-  code       text references public.codes(code) on delete cascade,
-  user_id    uuid references public.profiles(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (code, user_id)
+  id         uuid primary key default gen_random_uuid(),
+  code       text not null references public.codes(code) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  device_id  text not null default '',
+  created_at timestamptz not null default now()
 );
+create index if not exists code_redemptions_code on public.code_redemptions(code);
 
 -- =====================================================================
 -- Gatilhos
@@ -185,6 +227,10 @@ begin
   if new.vip_until is distinct from old.vip_until and not is_staff() then
     raise exception 'Prazo de VIP só muda por código ou pela equipe';
   end if;
+  if (new.chat_muted_until is distinct from old.chat_muted_until or new.chat_banned <> old.chat_banned
+      or new.warnings <> old.warnings) and not is_staff() then
+    raise exception 'Só a equipe modera o chat';
+  end if;
   if (new.role <> old.role or new.banned <> old.banned) and not is_admin() and not (is_staff() and new.role = old.role) then
     raise exception 'Sem permissão para alterar cargo/banimento';
   end if;
@@ -205,17 +251,32 @@ end $$;
 drop trigger if exists on_ticket_message on public.ticket_messages;
 create trigger on_ticket_message before insert on public.ticket_messages for each row execute function public.on_ticket_message();
 
--- chat: nick/cargo vêm do perfil, não do app
+-- chat: nick/cargo vêm do perfil; aplica silêncio, ban, modo lento, imagens e palavras bloqueadas
 create or replace function public.on_chat_message() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare p profiles;
+declare p profiles; cfg app_config; last_at timestamptz; w text;
 begin
   select * into p from profiles where id = auth.uid();
+  select * into cfg from app_config where id = 1;
   if p.banned then raise exception 'Conta suspensa'; end if;
-  if not (select chat_enabled from app_config where id = 1) and p.role not in ('staff','admin') then
-    raise exception 'O chat global está desativado no momento';
+  if p.role not in ('staff','admin') then
+    if not cfg.chat_enabled then raise exception 'O chat global está desativado no momento'; end if;
+    if p.chat_banned then raise exception 'Você foi banido do chat'; end if;
+    if p.chat_muted_until is not null and p.chat_muted_until > now() then raise exception 'Você está silenciado no chat'; end if;
+    if new.image_url <> '' and not cfg.chat_images then raise exception 'Envio de imagens desativado no chat'; end if;
+    if cfg.slow_mode_sec > 0 then
+      select max(created_at) into last_at from chat_messages where user_id = p.id;
+      if last_at is not null and last_at > now() - make_interval(secs => cfg.slow_mode_sec) then
+        raise exception 'Modo lento: aguarde alguns segundos';
+      end if;
+    end if;
   end if;
+  foreach w in array string_to_array(cfg.banned_words, ',') loop
+    w := trim(w);
+    if w <> '' then new.text := regexp_replace(new.text, w, repeat('*', char_length(w)), 'gi'); end if;
+  end loop;
   new.user_id := p.id; new.nick := p.nick; new.role := p.role;
+  if p.role not in ('staff','admin') then new.pinned := false; end if;
   return new;
 end $$;
 drop trigger if exists on_chat_message on public.chat_messages;
@@ -232,56 +293,126 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.email_for_nick(text) to anon, authenticated;
 
--- compra atômica: confere saldo, desconta, registra compra e transação
-create or replace function public.buy_item(p_item uuid) returns void
+-- confere validade e limites de um código (total, por conta, aparelhos, idade da conta)
+create or replace function public.code_check(c codes, me profiles, p_device text) returns void
 language plpgsql security definer set search_path = public as $$
-declare it items; me profiles;
+declare age int;
+begin
+  if c is null or not c.active then raise exception 'Código inválido'; end if;
+  if c.expires_at is not null and c.expires_at < now() then raise exception 'Este código expirou'; end if;
+  if c.per_account > 0 and (select count(*) from code_redemptions where code = c.code and user_id = me.id) >= c.per_account then
+    raise exception 'Você já usou este código';
+  end if;
+  if c.max_uses > 0 and c.uses >= c.max_uses then raise exception 'Este código já atingiu o limite de usos'; end if;
+  if c.max_devices > 0 and coalesce(p_device, '') <> ''
+     and not exists (select 1 from code_redemptions where code = c.code and device_id = p_device)
+     and (select count(distinct device_id) from code_redemptions where code = c.code and device_id <> '') >= c.max_devices then
+    raise exception 'Limite de aparelhos deste código atingido';
+  end if;
+  age := extract(day from now() - me.created_at);
+  if c.min_account_age_days > 0 and age < c.min_account_age_days then
+    raise exception 'Sua conta precisa ter pelo menos % dias', c.min_account_age_days;
+  end if;
+  if c.new_accounts_only and age > 7 then raise exception 'Código só para contas novas'; end if;
+end $$;
+revoke execute on function public.code_check(codes, profiles, text) from public;
+
+-- preço com código promocional (para mostrar antes de comprar)
+create or replace function public.quote_item(p_item uuid, p_promo text default '') returns json
+language plpgsql security definer set search_path = public as $$
+declare it items; c codes; me profiles; off bigint := 0;
+begin
+  select * into me from profiles where id = auth.uid();
+  select * into it from items where id = p_item and active;
+  if it is null then raise exception 'Este item não está disponível'; end if;
+  if coalesce(trim(p_promo), '') <> '' then
+    select * into c from codes where code = upper(trim(p_promo));
+    if c is null or c.kind <> 'promo' then raise exception 'Código promocional inválido'; end if;
+    perform code_check(c, me, '');
+    if c.item_id is not null and c.item_id <> it.id then raise exception 'Este código não vale para este item'; end if;
+    off := case when c.discount_pct > 0 then it.price * c.discount_pct / 100 else c.discount_fixed end;
+    off := least(it.price, greatest(0, off));
+  end if;
+  return json_build_object('original', it.price, 'discount', off, 'total', it.price - off, 'code', coalesce(c.code, ''));
+end $$;
+grant execute on function public.quote_item(uuid, text) to authenticated;
+
+-- compra atômica com promo e estoque
+create or replace function public.buy_item(p_item uuid, p_promo text default '', p_device text default '') returns void
+language plpgsql security definer set search_path = public as $$
+declare it items; me profiles; q json; total bigint; pcode text;
 begin
   select * into me from profiles where id = auth.uid() for update;
   if me is null or me.banned then raise exception 'Conta inválida'; end if;
-  select * into it from items where id = p_item and active;
+  select * into it from items where id = p_item and active for update;
   if it is null then raise exception 'Este item não está disponível'; end if;
+  if it.stock > 0 and it.sales >= it.stock then raise exception 'Esgotado'; end if;
   if exists (select 1 from purchases where user_id = me.id and item_id = it.id) then raise exception 'Você já possui este item'; end if;
-  if me.balance < it.price then raise exception 'Saldo insuficiente'; end if;
+  q := quote_item(p_item, p_promo);
+  total := (q->>'total')::bigint;
+  pcode := q->>'code';
+  if me.balance < total then raise exception 'Saldo insuficiente'; end if;
   perform set_config('flowlabs.trusted', 'on', true);
-  update profiles set balance = balance - it.price where id = me.id;
-  insert into purchases (user_id, item_id, price_paid) values (me.id, it.id, it.price);
-  insert into transactions (user_id, delta, reason) values (me.id, -it.price, 'Compra: ' || it.name);
+  update profiles set balance = balance - total where id = me.id;
+  insert into purchases (user_id, item_id, price_paid) values (me.id, it.id, total);
+  insert into transactions (user_id, delta, reason) values (me.id, -total, 'Compra: ' || it.name || case when pcode <> '' then ' (' || pcode || ')' else '' end);
   update items set sales = sales + 1 where id = it.id;
+  if pcode <> '' then
+    update codes set uses = uses + 1 where code = pcode;
+    insert into code_redemptions (code, user_id, device_id) values (pcode, me.id, coalesce(p_device, ''));
+  end if;
 end $$;
-grant execute on function public.buy_item(uuid) to authenticated;
+grant execute on function public.buy_item(uuid, text, text) to authenticated;
 
--- resgatar código: moedas e/ou dias de VIP, 1 vez por conta
-create or replace function public.redeem_code(p_code text) returns text
+-- resgatar código de saldo/VIP ou de item
+create or replace function public.redeem_code(p_code text, p_device text default '') returns text
 language plpgsql security definer set search_path = public as $$
-declare c codes; me profiles; msg text := 'Você ganhou';
+declare c codes; me profiles; it items; msg text := 'Você ganhou';
 begin
   select * into me from profiles where id = auth.uid() for update;
   if me is null or me.banned then raise exception 'Conta inválida'; end if;
   select * into c from codes where code = upper(trim(p_code)) for update;
-  if c is null or not c.active then raise exception 'Código inválido'; end if;
-  if c.expires_at is not null and c.expires_at < now() then raise exception 'Este código expirou'; end if;
-  if exists (select 1 from code_redemptions where code = c.code and user_id = me.id) then
-    raise exception 'Você já resgatou este código';
-  end if;
-  if c.max_uses > 0 and c.uses >= c.max_uses then raise exception 'Este código já atingiu o limite de usos'; end if;
+  if c is null then raise exception 'Código inválido'; end if;
+  if c.kind = 'promo' then raise exception 'Este é um código promocional: use na hora de comprar um item'; end if;
+  perform code_check(c, me, p_device);
   perform set_config('flowlabs.trusted', 'on', true);
-  if c.coins > 0 then
-    update profiles set balance = balance + c.coins where id = me.id;
-    insert into transactions (user_id, delta, reason) values (me.id, c.coins, 'Código ' || c.code);
-    msg := msg || ' ' || c.coins || ' Flow Coins';
-  end if;
-  if c.vip_days > 0 and me.role in ('user', 'vip') then
-    update profiles set role = 'vip',
-      vip_until = greatest(now(), coalesce(vip_until, now())) + make_interval(days => c.vip_days)
-      where id = me.id;
-    msg := msg || case when c.coins > 0 then ' e ' else ' ' end || c.vip_days || ' dias de VIP';
+  if c.kind = 'item' then
+    select * into it from items where id = c.item_id;
+    if exists (select 1 from purchases where user_id = me.id and item_id = it.id) then raise exception 'Você já tem "%"', it.name; end if;
+    insert into purchases (user_id, item_id, price_paid) values (me.id, it.id, 0);
+    insert into transactions (user_id, delta, reason) values (me.id, 0, 'Código ' || c.code || ': ' || it.name);
+    msg := '"' || it.name || '" foi liberado na sua Biblioteca';
+  else
+    if c.coins > 0 then
+      update profiles set balance = balance + c.coins where id = me.id;
+      insert into transactions (user_id, delta, reason) values (me.id, c.coins, 'Código ' || c.code);
+      msg := msg || ' ' || c.coins || ' Flow Coins';
+    end if;
+    if c.vip_days > 0 and me.role in ('user', 'vip') then
+      update profiles set role = 'vip',
+        vip_until = greatest(now(), coalesce(vip_until, now())) + make_interval(days => c.vip_days)
+        where id = me.id;
+      msg := msg || case when c.coins > 0 then ' e ' else ' ' end || c.vip_days || ' dias de VIP';
+    end if;
   end if;
   update codes set uses = uses + 1 where code = c.code;
-  insert into code_redemptions (code, user_id) values (c.code, me.id);
+  insert into code_redemptions (code, user_id, device_id) values (c.code, me.id, coalesce(p_device, ''));
   return msg || '!';
 end $$;
-grant execute on function public.redeem_code(text) to authenticated;
+grant execute on function public.redeem_code(text, text) to authenticated;
+
+-- equipe: dar ou tirar um item de uma conta
+create or replace function public.grant_item(p_user uuid, p_item uuid, p_give boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_staff() then raise exception 'Apenas a equipe'; end if;
+  if p_give then
+    insert into purchases (user_id, item_id, price_paid) values (p_user, p_item, 0) on conflict do nothing;
+  else
+    delete from purchases where user_id = p_user and item_id = p_item;
+  end if;
+end $$;
+grant execute on function public.grant_item(uuid, uuid, boolean) to authenticated;
 
 -- recompensa diária (a cada 20 h)
 create or replace function public.claim_daily() returns bigint
@@ -341,6 +472,7 @@ alter table public.ticket_messages enable row level security;
 alter table public.chat_messages   enable row level security;
 alter table public.codes           enable row level security;
 alter table public.code_redemptions enable row level security;
+alter table public.reports          enable row level security;
 
 create policy "perfil: ler o próprio ou equipe" on public.profiles for select using (id = auth.uid() or is_staff());
 create policy "perfil: editar o próprio ou equipe" on public.profiles for update using (id = auth.uid() or is_staff());
@@ -375,16 +507,35 @@ create policy "msgs ticket: enviar" on public.ticket_messages for insert
 create policy "chat: logados leem" on public.chat_messages for select using (auth.role() = 'authenticated');
 create policy "chat: enviar como si" on public.chat_messages for insert with check (auth.role() = 'authenticated');
 create policy "chat: equipe apaga" on public.chat_messages for delete using (is_staff());
+create policy "chat: equipe fixa" on public.chat_messages for update using (is_staff());
+
+create policy "denúncias: enviar" on public.reports for insert with check (reporter_id = auth.uid());
+create policy "denúncias: equipe vê" on public.reports for select using (is_staff() or reporter_id = auth.uid());
+create policy "denúncias: equipe resolve" on public.reports for update using (is_staff());
 
 create policy "códigos: só a equipe" on public.codes for all using (is_staff()) with check (is_staff());
 create policy "resgates: próprios ou equipe" on public.code_redemptions for select using (user_id = auth.uid() or is_staff());
 
--- ---------- Storage: fotos de perfil ----------
-insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict do nothing;
+-- ---------- Storage ----------
+-- avatars, capas, chat, suporte, apk: públicos para leitura. itens: PRIVADO (só quem comprou baixa).
+insert into storage.buckets (id, name, public) values
+  ('avatars', 'avatars', true), ('capas', 'capas', true), ('chat', 'chat', true),
+  ('suporte', 'suporte', true), ('apk', 'apk', true), ('itens', 'itens', false)
+on conflict do nothing;
 create policy "avatar: dono envia" on storage.objects for insert
   with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatar: dono troca" on storage.objects for update
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "chat/suporte: envia na própria pasta" on storage.objects for insert
+  with check (bucket_id in ('chat', 'suporte') and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "equipe: envia apk, itens e capas" on storage.objects for insert
+  with check (bucket_id in ('apk', 'itens', 'capas') and is_staff());
+create policy "equipe: troca/apaga arquivos" on storage.objects for delete
+  using (bucket_id in ('apk', 'itens', 'capas', 'chat', 'suporte') and is_staff());
+create policy "itens: baixa quem comprou" on storage.objects for select
+  using (bucket_id = 'itens' and (is_staff() or exists (
+    select 1 from items i join purchases p on p.item_id = i.id
+    where p.user_id = auth.uid() and i.file_path = storage.objects.name)));
 
 -- Depois de criar sua conta (cadastro pelo Supabase Auth com metadata {"nick":"Neves"}),
 -- vire admin rodando estas duas linhas JUNTAS no SQL Editor:

@@ -16,8 +16,8 @@ public final class Models {
     public static final String ROLE_STAFF = "staff";
     public static final String ROLE_ADMIN = "admin";
 
-    public static final String[] ITEM_TYPES = {"script", "jogo", "apk", "arquivo", "projeto", "site"};
-    public static final String[] ITEM_TYPE_LABELS = {"Scripts", "Jogos", "APKs", "Arquivos", "Projetos", "Sites"};
+    public static final String[] ITEM_TYPES = {"script", "jogo", "apk", "arquivo", "zip", "projeto", "site", "imagem", "tabela", "outro"};
+    public static final String[] ITEM_TYPE_LABELS = {"Scripts", "Jogos", "APKs", "Arquivos", "ZIP / Pastas", "Projetos", "Sites", "Imagens", "Tabelas", "Outros"};
 
     public static String typeLabel(String type) {
         for (int i = 0; i < ITEM_TYPES.length; i++) if (ITEM_TYPES[i].equals(type)) return ITEM_TYPE_LABELS[i];
@@ -30,10 +30,33 @@ public final class Models {
             case "jogo": return "game";
             case "apk": return "phone";
             case "arquivo": return "file";
+            case "zip": return "folder";
             case "projeto": return "box";
             case "site": return "globe";
+            case "imagem": return "image";
+            case "tabela": return "grid";
             default: return "sparkle";
         }
+    }
+
+    /** Tipo de item sugerido pela extensão do arquivo enviado. */
+    public static String typeForFile(String name) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".apk")) return "apk";
+        if (n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z")) return "zip";
+        if (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") || n.endsWith(".gif")) return "imagem";
+        if (n.endsWith(".csv") || n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".ods")) return "tabela";
+        if (n.endsWith(".lua") || n.endsWith(".luau") || n.endsWith(".txt") || n.endsWith(".js") || n.endsWith(".java")) return "script";
+        if (n.endsWith(".rbxl") || n.endsWith(".rbxm")) return "projeto";
+        if (n.endsWith(".html")) return "site";
+        return "arquivo";
+    }
+
+    public static String size(long bytes) {
+        if (bytes <= 0) return "";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1024.0 / 1024.0);
     }
 
     public static class User {
@@ -46,15 +69,21 @@ public final class Models {
         public long vipUntil;
         /** Última recompensa diária resgatada. */
         public long lastDaily;
+        /** Moderação do chat: silenciado até (ms) e banido do chat. */
+        public long chatMutedUntil;
+        public boolean chatBanned;
+        public int warnings;
 
         public boolean isStaff() { return ROLE_STAFF.equals(role) || ROLE_ADMIN.equals(role); }
         public boolean isAdmin() { return ROLE_ADMIN.equals(role); }
+        public boolean muted() { return chatMutedUntil > System.currentTimeMillis(); }
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("id", id).put("nick", nick).put("email", email).put("role", role)
                     .put("avatarPath", avatarPath).put("bio", bio).put("passHash", passHash).put("salt", salt)
                     .put("balance", balance).put("banned", banned).put("createdAt", createdAt)
-                    .put("vipUntil", vipUntil).put("lastDaily", lastDaily);
+                    .put("vipUntil", vipUntil).put("lastDaily", lastDaily)
+                    .put("chatMutedUntil", chatMutedUntil).put("chatBanned", chatBanned).put("warnings", warnings);
         }
 
         public static User fromJson(JSONObject o) {
@@ -64,6 +93,7 @@ public final class Models {
             u.bio = o.optString("bio"); u.passHash = o.optString("passHash"); u.salt = o.optString("salt");
             u.balance = o.optLong("balance"); u.banned = o.optBoolean("banned"); u.createdAt = o.optLong("createdAt");
             u.vipUntil = o.optLong("vipUntil"); u.lastDaily = o.optLong("lastDaily");
+            u.chatMutedUntil = o.optLong("chatMutedUntil"); u.chatBanned = o.optBoolean("chatBanned"); u.warnings = o.optInt("warnings");
             return u;
         }
     }
@@ -71,14 +101,21 @@ public final class Models {
     public static class StoreItem {
         public String id, type = "script", name = "", game = "", shortDesc = "", description = "";
         public String version = "1.0", content = "", downloadUrl = "";
+        /** Arquivo enviado (nome, tamanho, tipo) e imagem de capa. */
+        public String fileName = "", fileMime = "", coverUrl = "";
+        public long fileSize;
         public long price;
         /** Preço "de" (riscado) para promoções. 0 = sem promoção. */
         public long oldPrice;
         /** Selo opcional no cartão (ex.: NOVO, PROMO, ATUALIZADO). */
         public String badge = "";
         public boolean active = true, featured;
+        /** Limite de compras no total (0 = ilimitado) — estoque. */
+        public int stock;
         public int sales;
         public long createdAt, updatedAt;
+
+        public boolean soldOut() { return stock > 0 && sales >= stock; }
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("id", id).put("type", type).put("name", name).put("game", game)
@@ -86,7 +123,9 @@ public final class Models {
                     .put("content", content).put("downloadUrl", downloadUrl).put("price", price)
                     .put("active", active).put("featured", featured).put("sales", sales)
                     .put("createdAt", createdAt).put("updatedAt", updatedAt)
-                    .put("oldPrice", oldPrice).put("badge", badge);
+                    .put("oldPrice", oldPrice).put("badge", badge)
+                    .put("fileName", fileName).put("fileMime", fileMime).put("fileSize", fileSize).put("coverUrl", coverUrl)
+                    .put("stock", stock);
         }
 
         public static StoreItem fromJson(JSONObject o) {
@@ -97,6 +136,8 @@ public final class Models {
             i.price = o.optLong("price"); i.active = o.optBoolean("active", true); i.featured = o.optBoolean("featured");
             i.sales = o.optInt("sales"); i.createdAt = o.optLong("createdAt"); i.updatedAt = o.optLong("updatedAt");
             i.oldPrice = o.optLong("oldPrice"); i.badge = o.optString("badge");
+            i.fileName = o.optString("fileName"); i.fileMime = o.optString("fileMime"); i.fileSize = o.optLong("fileSize");
+            i.coverUrl = o.optString("coverUrl"); i.stock = o.optInt("stock");
             return i;
         }
     }
@@ -120,19 +161,19 @@ public final class Models {
     }
 
     public static class TicketMsg {
-        public String authorId, authorNick, text;
+        public String authorId, authorNick, text, imageUrl = "";
         public boolean staff;
         public long at;
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("authorId", authorId).put("authorNick", authorNick).put("text", text)
-                    .put("staff", staff).put("at", at);
+                    .put("staff", staff).put("at", at).put("imageUrl", imageUrl);
         }
 
         public static TicketMsg fromJson(JSONObject o) {
             TicketMsg m = new TicketMsg();
             m.authorId = o.optString("authorId"); m.authorNick = o.optString("authorNick"); m.text = o.optString("text");
-            m.staff = o.optBoolean("staff"); m.at = o.optLong("at");
+            m.staff = o.optBoolean("staff"); m.at = o.optLong("at"); m.imageUrl = o.optString("imageUrl");
             return m;
         }
     }
@@ -163,19 +204,43 @@ public final class Models {
     }
 
     public static class ChatMsg {
-        public String id, userId, nick, role, text;
+        public String id, userId, nick, role, text, imageUrl = "";
+        public boolean pinned;
         public long at;
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("id", id).put("userId", userId).put("nick", nick).put("role", role)
-                    .put("text", text).put("at", at);
+                    .put("text", text).put("at", at).put("imageUrl", imageUrl).put("pinned", pinned);
         }
 
         public static ChatMsg fromJson(JSONObject o) {
             ChatMsg m = new ChatMsg();
             m.id = o.optString("id"); m.userId = o.optString("userId"); m.nick = o.optString("nick");
             m.role = o.optString("role", ROLE_USER); m.text = o.optString("text"); m.at = o.optLong("at");
+            m.imageUrl = o.optString("imageUrl"); m.pinned = o.optBoolean("pinned");
             return m;
+        }
+    }
+
+    /** Denúncia de mensagem do chat, para a moderação. */
+    public static class Report {
+        public String id, msgId, msgText, msgUserId, msgNick, reporterId, reporterNick, reason;
+        public boolean resolved;
+        public long at;
+
+        public JSONObject toJson() throws JSONException {
+            return new JSONObject().put("id", id).put("msgId", msgId).put("msgText", msgText).put("msgUserId", msgUserId)
+                    .put("msgNick", msgNick).put("reporterId", reporterId).put("reporterNick", reporterNick)
+                    .put("reason", reason).put("resolved", resolved).put("at", at);
+        }
+
+        public static Report fromJson(JSONObject o) {
+            Report r = new Report();
+            r.id = o.optString("id"); r.msgId = o.optString("msgId"); r.msgText = o.optString("msgText");
+            r.msgUserId = o.optString("msgUserId"); r.msgNick = o.optString("msgNick"); r.reporterId = o.optString("reporterId");
+            r.reporterNick = o.optString("reporterNick"); r.reason = o.optString("reason"); r.resolved = o.optBoolean("resolved");
+            r.at = o.optLong("at");
+            return r;
         }
     }
 
@@ -196,37 +261,107 @@ public final class Models {
         }
     }
 
-    /** Código de resgate (key): dá Flow Coins e/ou dias de VIP. */
+    /** Um uso de código: quem, de qual aparelho e quando. */
+    public static class Redemption {
+        public String userId, nick, deviceId;
+        public long at;
+
+        public JSONObject toJson() throws JSONException {
+            return new JSONObject().put("userId", userId).put("nick", nick).put("deviceId", deviceId).put("at", at);
+        }
+
+        public static Redemption fromJson(JSONObject o) {
+            Redemption r = new Redemption();
+            r.userId = o.optString("userId"); r.nick = o.optString("nick"); r.deviceId = o.optString("deviceId"); r.at = o.optLong("at");
+            return r;
+        }
+    }
+
+    /**
+     * Código (key). Três tipos:
+     *  - "saldo": dá Flow Coins e/ou dias de VIP;
+     *  - "item": libera um item da loja direto na biblioteca;
+     *  - "promo": desconto (% ou fixo) na hora da compra (de um item ou de toda a loja).
+     * Limites: usos no total, usos por conta, aparelhos diferentes, validade, só para novas contas.
+     */
     public static class Code {
-        public String code = "", note = "";
+        public static final String SALDO = "saldo", ITEM = "item", PROMO = "promo";
+        public String code = "", note = "", kind = SALDO, itemId = "";
         public long coins;
         public int vipDays;
-        public int maxUses = 1, uses;
+        public int discountPct;
+        public long discountFixed;
+        public int maxUses = 1, uses, perAccount = 1, maxDevices;
         public long expiresAt; // 0 = não expira
-        public boolean active = true;
+        public long minAccountAgeDays;
+        public boolean active = true, newAccountsOnly;
         public long createdAt;
-        public List<String> usedBy = new ArrayList<String>();
+        public List<Redemption> redemptions = new ArrayList<Redemption>();
 
         public boolean expired() { return expiresAt > 0 && System.currentTimeMillis() > expiresAt; }
         public boolean exhausted() { return maxUses > 0 && uses >= maxUses; }
+        public boolean usable() { return active && !expired() && !exhausted(); }
+
+        public int usesBy(String userId) {
+            int n = 0;
+            for (Redemption r : redemptions) if (r.userId.equals(userId)) n++;
+            return n;
+        }
+
+        public int devices() {
+            java.util.Set<String> s = new java.util.HashSet<String>();
+            for (Redemption r : redemptions) if (r.deviceId != null && !r.deviceId.isEmpty()) s.add(r.deviceId);
+            return s.size();
+        }
+
+        public boolean deviceKnown(String deviceId) {
+            for (Redemption r : redemptions) if (deviceId != null && deviceId.equals(r.deviceId)) return true;
+            return false;
+        }
+
+        public String summary() {
+            if (ITEM.equals(kind)) return "Libera um item";
+            if (PROMO.equals(kind)) return discountPct > 0 ? discountPct + "% de desconto" : discountFixed + " FC de desconto";
+            StringBuilder sb = new StringBuilder();
+            if (coins > 0) sb.append(coins).append(" FC");
+            if (vipDays > 0) sb.append(sb.length() > 0 ? " + " : "").append(vipDays).append(" dias VIP");
+            return sb.toString();
+        }
 
         public JSONObject toJson() throws JSONException {
             JSONArray arr = new JSONArray();
-            for (String u : usedBy) arr.put(u);
-            return new JSONObject().put("code", code).put("note", note).put("coins", coins).put("vipDays", vipDays)
-                    .put("maxUses", maxUses).put("uses", uses).put("expiresAt", expiresAt).put("active", active)
-                    .put("createdAt", createdAt).put("usedBy", arr);
+            for (Redemption r : redemptions) arr.put(r.toJson());
+            return new JSONObject().put("code", code).put("note", note).put("kind", kind).put("itemId", itemId)
+                    .put("coins", coins).put("vipDays", vipDays).put("discountPct", discountPct).put("discountFixed", discountFixed)
+                    .put("maxUses", maxUses).put("uses", uses).put("perAccount", perAccount).put("maxDevices", maxDevices)
+                    .put("expiresAt", expiresAt).put("minAccountAgeDays", minAccountAgeDays).put("active", active)
+                    .put("newAccountsOnly", newAccountsOnly).put("createdAt", createdAt).put("redemptions", arr);
         }
 
         public static Code fromJson(JSONObject o) {
             Code c = new Code();
-            c.code = o.optString("code"); c.note = o.optString("note"); c.coins = o.optLong("coins");
-            c.vipDays = o.optInt("vipDays"); c.maxUses = o.optInt("maxUses", 1); c.uses = o.optInt("uses");
-            c.expiresAt = o.optLong("expiresAt"); c.active = o.optBoolean("active", true); c.createdAt = o.optLong("createdAt");
-            JSONArray arr = o.optJSONArray("usedBy");
-            if (arr != null) for (int i = 0; i < arr.length(); i++) c.usedBy.add(arr.optString(i));
+            c.code = o.optString("code"); c.note = o.optString("note"); c.kind = o.optString("kind", SALDO); c.itemId = o.optString("itemId");
+            c.coins = o.optLong("coins"); c.vipDays = o.optInt("vipDays");
+            c.discountPct = o.optInt("discountPct"); c.discountFixed = o.optLong("discountFixed");
+            c.maxUses = o.optInt("maxUses", 1); c.uses = o.optInt("uses"); c.perAccount = o.optInt("perAccount", 1);
+            c.maxDevices = o.optInt("maxDevices"); c.expiresAt = o.optLong("expiresAt");
+            c.minAccountAgeDays = o.optLong("minAccountAgeDays"); c.active = o.optBoolean("active", true);
+            c.newAccountsOnly = o.optBoolean("newAccountsOnly"); c.createdAt = o.optLong("createdAt");
+            JSONArray arr = o.optJSONArray("redemptions");
+            if (arr != null) for (int i = 0; i < arr.length(); i++) c.redemptions.add(Redemption.fromJson(arr.optJSONObject(i)));
+            // compatibilidade com a versão antiga (lista "usedBy")
+            JSONArray old = o.optJSONArray("usedBy");
+            if (old != null && c.redemptions.isEmpty()) for (int i = 0; i < old.length(); i++) {
+                Redemption r = new Redemption(); r.userId = old.optString(i); r.nick = ""; r.deviceId = ""; c.redemptions.add(r);
+            }
             return c;
         }
+    }
+
+    /** Resultado de aplicar um código promocional a um item. */
+    public static class Quote {
+        public long original, discount, total;
+        public String code = "", label = "";
     }
 
     /** Configuração global controlada pelo app admin. */
@@ -236,18 +371,25 @@ public final class Models {
         public int latestVersionCode = 1;
         public String latestVersionName = "1.0";
         public String apkUrl = "", changelog = "";
+        public long apkSize;
         public boolean forceUpdate;
         public String siteUrl = "", discordUrl = "";
         public boolean supportOnline = true, chatEnabled = true, registerEnabled = false;
         public long startCoins = 500;
         public long dailyReward = 50;
+        /** Chat: segundos entre mensagens (0 = livre), palavras bloqueadas (separadas por vírgula), imagens liberadas. */
+        public int slowModeSec;
+        public String bannedWords = "";
+        public boolean chatImages = true;
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("maintenance", maintenance).put("maintenanceMsg", maintenanceMsg)
                     .put("latestVersionCode", latestVersionCode).put("latestVersionName", latestVersionName)
-                    .put("apkUrl", apkUrl).put("changelog", changelog).put("forceUpdate", forceUpdate)
+                    .put("apkUrl", apkUrl).put("apkSize", apkSize).put("changelog", changelog).put("forceUpdate", forceUpdate)
                     .put("siteUrl", siteUrl).put("discordUrl", discordUrl).put("supportOnline", supportOnline)
-                    .put("chatEnabled", chatEnabled).put("registerEnabled", registerEnabled).put("startCoins", startCoins).put("dailyReward", dailyReward);
+                    .put("chatEnabled", chatEnabled).put("registerEnabled", registerEnabled).put("startCoins", startCoins)
+                    .put("dailyReward", dailyReward).put("slowModeSec", slowModeSec).put("bannedWords", bannedWords)
+                    .put("chatImages", chatImages);
         }
 
         public static AppConfig fromJson(JSONObject o) {
@@ -255,11 +397,13 @@ public final class Models {
             if (o == null) return c;
             c.maintenance = o.optBoolean("maintenance"); c.maintenanceMsg = o.optString("maintenanceMsg", c.maintenanceMsg);
             c.latestVersionCode = o.optInt("latestVersionCode", 1); c.latestVersionName = o.optString("latestVersionName", "1.0");
-            c.apkUrl = o.optString("apkUrl"); c.changelog = o.optString("changelog"); c.forceUpdate = o.optBoolean("forceUpdate");
+            c.apkUrl = o.optString("apkUrl"); c.apkSize = o.optLong("apkSize"); c.changelog = o.optString("changelog");
+            c.forceUpdate = o.optBoolean("forceUpdate");
             c.siteUrl = o.optString("siteUrl"); c.discordUrl = o.optString("discordUrl");
             c.supportOnline = o.optBoolean("supportOnline", true); c.chatEnabled = o.optBoolean("chatEnabled", true);
             c.registerEnabled = o.optBoolean("registerEnabled"); c.startCoins = o.optLong("startCoins", 500);
-            c.dailyReward = o.optLong("dailyReward", 50);
+            c.dailyReward = o.optLong("dailyReward", 50); c.slowModeSec = o.optInt("slowModeSec");
+            c.bannedWords = o.optString("bannedWords"); c.chatImages = o.optBoolean("chatImages", true);
             return c;
         }
     }

@@ -29,6 +29,10 @@ final class Bubbles {
 
     /** Balão com "rabinho" (canto reto do lado de quem falou), hora e tiques. */
     static LinearLayout bubble(Context c, String nick, String role, String text, long at, boolean mine, boolean showNick, int tick) {
+        return bubble(c, nick, role, text, "", at, mine, showNick, tick);
+    }
+
+    static LinearLayout bubble(final Context c, String nick, String role, String text, final String imageUrl, long at, boolean mine, boolean showNick, int tick) {
         LinearLayout wrap = UI.vbox(c);
         wrap.setGravity(mine ? Gravity.END : Gravity.START);
         wrap.setPadding(mine ? UI.dp(c, 48) : 0, UI.dp(c, 2), mine ? 0 : UI.dp(c, 48), UI.dp(c, 2));
@@ -51,10 +55,25 @@ final class Bubbles {
             who.setPadding(0, 0, 0, UI.dp(c, 2));
             b.addView(who);
         }
-        TextView t = UI.text(c, text, 15, fg, false);
-        t.setTextIsSelectable(!com.flowlabs.hub.admin.Flavor.ADMIN); // no admin, segurar = apagar
-        t.setMaxWidth(Math.min((int) (c.getResources().getDisplayMetrics().widthPixels * 0.74f), UI.dp(c, 520)));
-        b.addView(t);
+        if (imageUrl != null && !imageUrl.isEmpty()) {
+            android.widget.ImageView iv = new android.widget.ImageView(c);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(UI.solid(c, Theme.alpha(Theme.text, 0.08f), 14));
+            iv.setClipToOutline(true);
+            com.flowlabs.hub.admin.ui.Files.loadInto(iv, imageUrl, 720);
+            iv.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { if (c instanceof android.app.Activity) com.flowlabs.hub.admin.ui.Files.viewImage((android.app.Activity) c, imageUrl); }
+            });
+            LinearLayout.LayoutParams ip = UI.lp(UI.dp(c, 220), UI.dp(c, 180));
+            ip.topMargin = UI.dp(c, 2);
+            ip.bottomMargin = UI.dp(c, 4);
+            b.addView(iv, ip);
+        }
+        if (text != null && !text.isEmpty()) {
+            TextView t = UI.text(c, text, 15, fg, false);
+            t.setMaxWidth(Math.min((int) (c.getResources().getDisplayMetrics().widthPixels * 0.74f), UI.dp(c, 520)));
+            b.addView(t);
+        }
         LinearLayout meta = UI.hbox(c);
         meta.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         meta.addView(UI.text(c, UI.time(at), 10.5f, mine ? Theme.alpha(fg, 0.65f) : Theme.textFaint, false));
@@ -109,9 +128,19 @@ final class Bubbles {
         return h;
     }
 
-    static LinearLayout inputBar(Context c, String hint, final OnSend on) {
+    static LinearLayout inputBar(Context c, String hint, final OnSend on) { return inputBar(c, hint, on, null); }
+
+    /** Barra de digitação com botão de anexar imagem (attach pode ser null). */
+    static LinearLayout inputBar(Context c, String hint, final OnSend on, View.OnClickListener attach) {
         LinearLayout bar = UI.hbox(c);
         bar.setPadding(0, UI.dp(c, 8), 0, 0);
+        if (attach != null) {
+            FrameLayout clip = UI.iconButton(c, "image", 50, attach);
+            LinearLayout.LayoutParams cp = UI.lp(UI.dp(c, 50), UI.dp(c, 50));
+            cp.rightMargin = UI.dp(c, 8);
+            clip.setLayoutParams(cp);
+            bar.addView(clip);
+        }
         final EditText e = UI.input(c, hint, false);
         e.setBackground(UI.glass(c, 99, true));
         e.setSingleLine(false);

@@ -39,7 +39,7 @@ public final class Cards {
         card.setPadding(UI.dp(c, 14), UI.dp(c, 14), UI.dp(c, 14), UI.dp(c, 12));
         int tc = typeColor(it.type);
         LinearLayout head = UI.hbox(c);
-        head.addView(UI.iconTile(c, Models.typeIcon(it.type), tc, 40));
+        head.addView(thumb(c, it, 40));
         head.addView(UI.flex(c));
         if (!it.badge.isEmpty()) head.addView(UI.pill(c, it.badge.toUpperCase(), Theme.text));
         else if (it.featured) head.addView(UI.icon(c, "star", Theme.warn, 16));
@@ -59,6 +59,18 @@ public final class Cards {
             @Override public void onClick(View v) { UI.press(v); click.onClick(v); }
         });
         return card;
+    }
+
+    /** Capa do item (se houver) ou ícone do tipo. */
+    public static View thumb(Context c, StoreItem it, float sizeDp) {
+        if (it.coverUrl == null || it.coverUrl.isEmpty()) return UI.iconTile(c, Models.typeIcon(it.type), typeColor(it.type), sizeDp);
+        android.widget.ImageView iv = new android.widget.ImageView(c);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        iv.setBackground(UI.solid(c, Theme.alpha(Theme.text, 0.08f), sizeDp * 0.32f));
+        iv.setClipToOutline(true);
+        iv.setLayoutParams(UI.lp(UI.dp(c, sizeDp), UI.dp(c, sizeDp)));
+        com.flowlabs.hub.ui.Files.loadInto(iv, it.coverUrl, 256);
+        return iv;
     }
 
     /** Preço com o valor antigo riscado quando há promoção. */
@@ -143,7 +155,7 @@ public final class Cards {
             @Override public void on(final String[] v) {
                 final String uid = com.flowlabs.hub.core.Hub.user().id;
                 com.flowlabs.hub.core.Async.run(new com.flowlabs.hub.core.Async.Job<String>() {
-                    @Override public String run() throws Exception { return com.flowlabs.hub.core.Hub.api().redeemCode(uid, v[0]); }
+                    @Override public String run() throws Exception { return com.flowlabs.hub.core.Hub.api().redeemCode(uid, com.flowlabs.hub.core.Hub.deviceId(), v[0]); }
                     @Override public void ok(String msg) {
                         com.flowlabs.hub.ui.Fx.success(host, "Código resgatado!", msg);
                         host.refreshUser(after);

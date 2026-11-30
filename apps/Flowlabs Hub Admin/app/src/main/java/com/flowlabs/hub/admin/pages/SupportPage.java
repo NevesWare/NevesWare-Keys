@@ -145,7 +145,8 @@ public class SupportPage extends Page {
             View tick = UI.icon(host, "tick", Theme.textFaint, 15);
             l2.addView(tick);
         }
-        TextView prev = UI.ellipsize(UI.caption(host, Ticket.CLOSED.equals(t.status) ? "Conversa encerrada" : (last == null ? "" : last.text)), 1);
+        String lastText = last == null ? "" : (last.text.isEmpty() && !last.imageUrl.isEmpty() ? "Foto" : last.text);
+        TextView prev = UI.ellipsize(UI.caption(host, Ticket.CLOSED.equals(t.status) ? "Conversa encerrada" : lastText), 1);
         prev.setPadding(UI.dp(host, lastMine ? 4 : 0), 0, 0, 0);
         prev.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         l2.addView(prev);

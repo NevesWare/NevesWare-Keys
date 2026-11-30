@@ -17,6 +17,8 @@ import java.io.File;
 /** Manutenção, envio de atualização (novo APK), links e recursos do app. */
 public class SystemPage extends Page {
     private int tab;
+    private EditText fCode, fName, fApk;
+    private long apkSize = -1;
 
     @Override public String title() { return "Sistema"; }
 
@@ -55,10 +57,12 @@ public class SystemPage extends Page {
         u.addView(UI.space(host, 8));
         LinearLayout vr = UI.hbox(host);
         final EditText code = UI.number(host, "Ex.: 2", false);
+        fCode = code;
         code.setText(String.valueOf(cfg.latestVersionCode));
         View cl = UI.labeled(host, "versionCode", code);
         cl.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
         final EditText name = UI.input(host, "Ex.: 1.1", false);
+        fName = name;
         name.setText(cfg.latestVersionName);
         View nl = UI.labeled(host, "versionName", name);
         nl.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 10, 0, 0, 0));
@@ -66,8 +70,13 @@ public class SystemPage extends Page {
         vr.addView(nl);
         u.addView(vr);
         final EditText apk = UI.input(host, "https://…/flowlabs-hub.apk", false);
+        fApk = apk;
         apk.setText(cfg.apkUrl);
-        u.addView(UI.labeled(host, "Link do APK", apk));
+        u.addView(UI.button(host, "Enviar APK do celular", "upload", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) { com.flowlabs.hub.admin.ui.Files.pickApk(host, com.flowlabs.hub.admin.ui.Files.PICK_APK); }
+        }));
+        u.addView(UI.space(host, 8));
+        u.addView(UI.labeled(host, "Link do APK (preenchido ao enviar)", apk));
         final EditText log = UI.area(host, "• Novidade 1\n• Correção 2", 2);
         log.setText(cfg.changelog);
         u.addView(UI.labeled(host, "Novidades (changelog)", log));
@@ -87,6 +96,7 @@ public class SystemPage extends Page {
                         cfg.latestVersionCode = c;
                         cfg.latestVersionName = name.getText().toString().trim();
                         cfg.apkUrl = url;
+                        if (apkSize >= 0) cfg.apkSize = apkSize;
                         cfg.changelog = log.getText().toString().trim();
                         cfg.forceUpdate = force[0];
                         save(cfg, "Atualização publicada");
@@ -163,6 +173,32 @@ public class SystemPage extends Page {
         }));
         root.addView(dev);
         }
+    }
+
+    /** APK escolhido: lê versionCode/versionName de dentro do arquivo e envia para o servidor. */
+    @Override public void onResult(int req, int res, Intent data) {
+        if (req != com.flowlabs.hub.admin.ui.Files.PICK_APK || res != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri uri = data.getData();
+        UI.toast(host, "Enviando APK…");
+        Async.run(new Async.Job<Object[]>() {
+            @Override public Object[] run() throws Exception {
+                com.flowlabs.hub.admin.ui.Files.Picked p = com.flowlabs.hub.admin.ui.Files.copyToCache(host, uri);
+                android.content.pm.PackageInfo pi = host.getPackageManager().getPackageArchiveInfo(p.path, 0);
+                if (pi == null) throw new Exception("Esse arquivo não parece ser um APK válido");
+                String link = Hub.api().uploadFile(p.path, "flowlabs-hub-" + pi.versionName + ".apk", "apk");
+                return new Object[]{pi, link, p.size};
+            }
+            @Override public void ok(Object[] r) {
+                android.content.pm.PackageInfo pi = (android.content.pm.PackageInfo) r[0];
+                if (fCode != null) fCode.setText(String.valueOf(pi.versionCode));
+                if (fName != null) fName.setText(pi.versionName);
+                if (fApk != null) fApk.setText((String) r[1]);
+                apkSize = (Long) r[2];
+                com.flowlabs.hub.admin.ui.Fx.success(host, "APK enviado", pi.packageName + " · versão " + pi.versionName + " (" + pi.versionCode
+                        + "). Confira as novidades e toque em Publicar atualização.");
+            }
+            @Override public void err(Exception e) { UI.alert(host, "Falha no envio", Async.msg(e)); }
+        });
     }
 
     private void save(final AppConfig cfg, final String ok) {

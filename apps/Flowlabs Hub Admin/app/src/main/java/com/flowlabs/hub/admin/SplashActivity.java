@@ -121,22 +121,10 @@ public class SplashActivity extends BaseActivity {
     }
 
     private void showUpdate(final AppConfig cfg, final User u) {
-        String msg = "Versão " + cfg.latestVersionName + " disponível (você tem a " + Hub.versionName() + ").";
-        if (cfg.changelog != null && !cfg.changelog.isEmpty()) msg += "\n\nNovidades:\n" + cfg.changelog;
-        if (cfg.forceUpdate) msg += "\n\nEsta atualização é obrigatória.";
-        Dialog d = UI.dialog(this, "Nova atualização", msg, null, "Baixar", new Runnable() {
-            @Override public void run() {
-                UI.open(SplashActivity.this, cfg.apkUrl);
-                if (!cfg.forceUpdate) proceed(u);
-                else Async.later(new Runnable() { @Override public void run() { showUpdate(cfg, u); } }, 600);
-            }
-        }, cfg.forceUpdate ? null : "Depois", false);
-        d.setCancelable(false);
-        if (!cfg.forceUpdate) {
-            d.setOnDismissListener(new DialogInterface.OnDismissListener() {
-                @Override public void onDismiss(DialogInterface x) { proceed(u); }
-            });
-        }
+        setupChrome();
+        addContent(UpdateScreen.build(this, cfg, new UpdateScreen.Later() {
+            @Override public void later() { proceed(u); }
+        }));
     }
 
     private void showError(String msg) {
