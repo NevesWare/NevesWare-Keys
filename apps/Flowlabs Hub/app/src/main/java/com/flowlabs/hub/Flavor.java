@@ -1,0 +1,31 @@
+package com.flowlabs.hub;
+
+import com.flowlabs.hub.pages.ChatPage;
+import com.flowlabs.hub.pages.HomePage;
+import com.flowlabs.hub.pages.LibraryPage;
+import com.flowlabs.hub.pages.Page.Tab;
+import com.flowlabs.hub.pages.SettingsPage;
+import com.flowlabs.hub.pages.StorePage;
+import com.flowlabs.hub.pages.SupportPage;
+
+import java.util.Arrays;
+import java.util.List;
+
+/** Diferenças entre o app do CLIENTE e o app ADMIN. Este é o do cliente. */
+public final class Flavor {
+    private Flavor() {}
+
+    public static final boolean ADMIN = false;
+    public static final String APP_NAME = "Flowlabs Hub";
+
+    public static List<Tab> tabs() {
+        return Arrays.asList(
+                new Tab("home", "Início", "home", HomePage::new),
+                new Tab("store", "Loja", "store", StorePage::new),
+                new Tab("library", "Biblioteca", "library", LibraryPage::new),
+                new Tab("chat", "Chat", "chat", ChatPage::new),
+                new Tab("support", "Suporte", "support", SupportPage::new),
+                new Tab("settings", "Ajustes", "settings", SettingsPage::new)
+        );
+    }
+}

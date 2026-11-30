@@ -1,0 +1,105 @@
+package com.flowlabs.hub.pages;
+
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.flowlabs.hub.Flavor;
+import com.flowlabs.hub.core.Async;
+import com.flowlabs.hub.core.Hub;
+import com.flowlabs.hub.core.Models.AppConfig;
+import com.flowlabs.hub.core.Models.ChatMsg;
+import com.flowlabs.hub.core.Models.User;
+import com.flowlabs.hub.ui.Theme;
+import com.flowlabs.hub.ui.UI;
+
+import java.util.List;
+
+/** Chat global com atualização automática. No app admin, segure uma mensagem para apagar. */
+public class ChatPage extends Page {
+
+    private LinearLayout list;
+    private ScrollView scroll;
+    private TextView status;
+    private String lastKey = "";
+    private boolean active;
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (!active) return;
+            load();
+            Async.later(this, 3000);
+        }
+    };
+
+    @Override public String title() { return Flavor.ADMIN ? "Chat global (moderação)" : "Chat global"; }
+    @Override public boolean scrollable() { return false; }
+
+    @Override public View build() {
+        LinearLayout root = UI.vbox(host);
+
+        LinearLayout head = UI.hbox(host);
+        head.setBackground(UI.glass(host, 16, false));
+        head.setPadding(UI.dp(host, 14), UI.dp(host, 10), UI.dp(host, 14), UI.dp(host, 10));
+        head.addView(UI.icon(host, "dot", Theme.success, 14));
+        status = UI.text(host, "Conectado", 13.5f, Theme.text, true);
+        status.setPadding(UI.dp(host, 6), 0, 0, 0);
+        status.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+        head.addView(status);
+        head.addView(UI.caption(host, "Seja respeitoso • máx. 500 caracteres"));
+        root.addView(head);
+
+        list = UI.vbox(host);
+        list.setPadding(0, UI.dp(host, 10), 0, UI.dp(host, 6));
+        scroll = UI.scroll(host, list);
+        root.addView(scroll, UI.lp(UI.MATCH, 0, 1f));
+
+        root.addView(Bubbles.inputBar(host, "Mensagem…", (text, field) -> {
+            if (text.trim().isEmpty()) return;
+            User u = Hub.user();
+            Async.call(() -> { Hub.api().sendChat(u, text); return true; }, ok -> { field.setText(""); load(); });
+        }));
+
+        lastKey = "";
+        active = true;
+        Async.cancel(poll);
+        Async.later(poll, 0);
+        return root;
+    }
+
+    private void load() {
+        Async.call(() -> new Object[]{Hub.api().chat(150), Hub.api().getConfig()}, r -> {
+            @SuppressWarnings("unchecked") List<ChatMsg> msgs = (List<ChatMsg>) r[0];
+            AppConfig cfg = (AppConfig) r[1];
+            status.setText(cfg.chatEnabled ? "Conectado" : "Chat desativado pela equipe");
+            String key = msgs.size() + ":" + (msgs.isEmpty() ? "" : msgs.get(msgs.size() - 1).id);
+            if (key.equals(lastKey)) return;
+            lastKey = key;
+            render(msgs);
+        }, e -> status.setText("Sem conexão…"));
+    }
+
+    private void render(List<ChatMsg> msgs) {
+        list.removeAllViews();
+        if (msgs.isEmpty()) list.addView(UI.empty(host, "chat", "Nenhuma mensagem", "Seja o primeiro a falar!"));
+        String me = Hub.user().id;
+        for (ChatMsg m : msgs) {
+            LinearLayout b = Bubbles.bubble(host, m.nick, m.role, m.text, m.at, m.userId.equals(me));
+            if (Flavor.ADMIN) {
+                b.setOnLongClickListener(v -> {
+                    UI.confirm(host, "Apagar mensagem", "Apagar a mensagem de " + m.nick + "?", "Apagar", true, () ->
+                            Async.call(() -> { Hub.api().deleteChat(m.id); return true; }, ok -> load()));
+                    return true;
+                });
+            }
+            list.addView(b);
+        }
+        Bubbles.scrollToBottom(scroll);
+    }
+
+    @Override public void onHide() {
+        active = false;
+        Async.cancel(poll);
+    }
+}

@@ -1,0 +1,87 @@
+# Flowlabs Hub — app do cliente + app admin
+
+Dois projetos Android (Java puro, **sem nenhuma dependência externa**, só o Android SDK):
+
+| Pasta | Pacote | O que é |
+|---|---|---|
+| `Flowlabs Hub/` | `com.flowlabs.hub` | App do **cliente** |
+| `Flowlabs Hub Admin/` | `com.flowlabs.hub.admin` | App **admin** (cópia do cliente com outro pacote + painel) |
+| `supabase/schema.sql` | — | Banco pronto para quando for conectar (os dois apps usam o mesmo Supabase) |
+
+## Como abrir e gerar o APK
+
+- **Android Studio**: *File → Open* na pasta do projeto, depois *Build → Build APK(s)*.
+- **Terminal**: `./gradlew assembleDebug` (o APK sai em `app/build/outputs/apk/debug/`).
+- Requisitos: Android 7.0+ (minSdk 24), compileSdk 34, AGP 8.7, Gradle 8.10 (wrapper incluso).
+- Para publicar uma versão nova, aumente `versionCode` / `versionName` em `app/build.gradle`.
+
+## Conta de teste
+
+| Nick | E-mail | Cargo |
+|---|---|---|
+| `Neves` | `neves@flowlabs.app` | admin |
+
+A senha da conta de teste não fica no repositório: o código guarda só o hash (`LocalBackend.seed`).
+Ela é criada na primeira abertura (dados locais) com **500 Flow Coins**.
+> ⚠️ Antes de publicar, troque essa senha. No Supabase, as contas ficam no Auth.
+
+## O que tem no app do cliente
+
+- **Splash** com verificação de **manutenção** e de **atualização** (opcional ou obrigatória, com link do APK).
+- **Login** glass: nick **ou** e-mail + senha, mostrar senha, lembrar de mim, esqueci a senha (em breve),
+  **Google (em breve)**, **Criar conta (em breve**, liberável pelo admin), botões de **Site** e **Discord** (em breve até o admin colocar os links).
+- **Início**: saldo, avisos, destaques, estatísticas, atividade recente.
+- **Loja** com abas: Scripts, Jogos, APKs, Arquivos, Projetos, Sites + busca. Compra com Flow Coins.
+- **Biblioteca**: itens comprados. Scripts têm "Copiar" e "Ver código". Os outros tipos têm botão de download.
+- **Chat global** com atualização automática.
+- **Suporte**: status online/offline, tickets com conversa e perguntas frequentes.
+- **Ajustes**: perfil (foto da galeria, nick, bio), conta e segurança (e-mail, senha, sessão), carteira e histórico,
+  **aparência** (Escuro / Claro / AMOLED, 8 cores de destaque, intensidade do vidro, desfoque no Android 12+, modo compacto),
+  **animações** (liga/desliga, fundo animado, velocidade), **tela** (Automática / Retrato / Paisagem e **modo área de trabalho**),
+  **compatibilidade do aparelho** (Android, RAM, blur, 64 bits, tela, Hz, com pontuação e otimização automática), sobre.
+- **Layouts**: retrato com barra flutuante embaixo. Paisagem e tablet com menu lateral. Modo área de trabalho com menu lateral
+  com nomes, grade em colunas e tela sempre em paisagem. Ao girar a tela, o app fica na página em que estava.
+
+## O que o admin tem a mais
+
+- **Painel**: contas, itens, vendas, receita, tickets abertos, FC em circulação, manutenção num toque, ações rápidas.
+- **Loja**: enviar script ou item novo (tipo, preço, versão, conteúdo do script, link de download), editar, ocultar, destacar, excluir.
+- **Contas**: busca, editar nick, e-mail e bio, **cargo** (membro, VIP, staff, admin), **banir**, **adicionar, remover ou definir saldo**
+  com motivo, **redefinir senha**, histórico.
+- **Avisos**: criar, editar, fixar e apagar (info, aviso ou promoção).
+- **Tickets**: todos os tickets, com filtro por status, resposta como equipe, fechar ou reabrir e chave "suporte online".
+- **Chat**: moderação (segure uma mensagem para apagar).
+- **Sistema**: manutenção e mensagem, **publicar atualização** (versionCode, versionName, link do APK, changelog, obrigatória),
+  links do site e do Discord, chat ligado ou desligado, criação de contas, moedas iniciais e restauração dos dados de exemplo.
+- Só entra quem tem cargo **staff** ou **admin**.
+
+## Importante: hoje os dados são locais
+
+Como o Supabase ainda não foi conectado, cada app salva os dados **no próprio aparelho**
+(`LocalBackend`, arquivo `flowlabs_db.json`). Por isso, **por enquanto, o que o admin muda não aparece no app do cliente**.
+Isso passa a funcionar quando os dois apps estiverem conectados ao mesmo Supabase.
+
+## Conectar no Supabase (depois)
+
+1. Crie o projeto no Supabase e rode `supabase/schema.sql` no SQL Editor.
+2. Crie uma classe `SupabaseBackend implements Backend` (em `core/`) que faz as chamadas REST
+   (`/auth/v1/token`, `/rest/v1/...`, `/rest/v1/rpc/buy_item` etc.) com `HttpURLConnection`.
+   Todas as telas já chamam o backend fora da thread principal (`Async`), então a rede não trava a UI.
+3. Em `core/Hub.java`, troque `new LocalBackend(c)` por `new SupabaseBackend(URL, ANON_KEY)`. Faça isso **nos dois apps**.
+4. Login por nick: chame `rpc/email_for_nick` e depois faça o login com o e-mail retornado.
+5. Compras: use **sempre** `rpc/buy_item`. A conferência de saldo fica no servidor, não no app.
+6. Saldo pelo admin: `rpc/admin_adjust_balance`.
+7. Fotos de perfil: bucket `avatars`, caminho `<id do usuário>/foto.jpg`.
+
+O esquema já foi testado num Postgres local. Ele cobre compra atômica, conteúdo pago visível só para quem comprou,
+bloqueio do cliente alterando o próprio saldo ou cargo, nick e cargo do chat vindos do servidor e status dos tickets.
+
+## Estrutura do código
+
+```
+core/   Models, Backend (interface), LocalBackend, Async, Prefs, Hub
+ui/     Theme, UI (kit glass), Icon (ícones desenhados em código), GlassBackground, Avatar, Toggle
+pages/  Início, Loja, Item, Biblioteca, Chat, Suporte, Ticket, Ajustes (+ subpáginas)
+panel/  (só no admin) Painel, Loja, Editor de item, Contas, Editor de conta, Avisos, Tickets, Sistema
+Flavor.java  diferença cliente/admin (abas e nome do app)
+```

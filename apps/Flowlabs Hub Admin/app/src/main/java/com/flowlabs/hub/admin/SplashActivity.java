@@ -1,0 +1,119 @@
+package com.flowlabs.hub.admin;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.flowlabs.hub.admin.core.Async;
+import com.flowlabs.hub.admin.core.Hub;
+import com.flowlabs.hub.admin.core.Models.AppConfig;
+import com.flowlabs.hub.admin.core.Models.User;
+import com.flowlabs.hub.admin.core.Prefs;
+import com.flowlabs.hub.admin.ui.Theme;
+import com.flowlabs.hub.admin.ui.UI;
+
+/** Abertura: carrega config, verifica manutenção/atualização e restaura a sessão. */
+public class SplashActivity extends BaseActivity {
+
+    private static class Boot { AppConfig cfg; User user; }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        showLogo();
+        final long start = System.currentTimeMillis();
+        Async.call(() -> {
+            Boot r = new Boot();
+            r.cfg = Hub.api().getConfig();
+            String uid = Prefs.sessionUserId();
+            if (uid != null) {
+                try {
+                    User u = Hub.api().getUser(uid);
+                    if (!u.banned && (!Flavor.ADMIN || u.isStaff())) r.user = u;
+                } catch (Exception ignored) {}
+            }
+            return r;
+        }, r -> {
+            long wait = Math.max(0, Theme.dur(1100) - (System.currentTimeMillis() - start));
+            Async.later(() -> decide(r), wait);
+        }, e -> showError(e.getMessage()));
+    }
+
+    private void showLogo() {
+        LinearLayout box = UI.vbox(this);
+        box.setGravity(Gravity.CENTER);
+        View logo = Brand.logo(this, 96);
+        box.addView(logo);
+        TextView t = UI.h1(this, Flavor.APP_NAME);
+        t.setPadding(0, UI.dp(this, 22), 0, UI.dp(this, 4));
+        box.addView(t);
+        box.addView(UI.caption(this, "Carregando…"));
+        addContent(box);
+        UI.popIn(logo);
+        UI.animateIn(t, 2);
+    }
+
+    private void decide(Boot r) {
+        if (r.user == null) Hub.logout(); else Hub.user(r.user);
+        boolean staff = r.user != null && r.user.isStaff();
+        if (r.cfg.maintenance && !Flavor.ADMIN && !staff) { showMaintenance(r.cfg); return; }
+        if (r.cfg.latestVersionCode > Hub.versionCode() && !Flavor.ADMIN) { showUpdate(r.cfg, r.user); return; }
+        proceed(r.user);
+    }
+
+    private void proceed(User u) {
+        startActivity(new Intent(this, u != null ? MainActivity.class : LoginActivity.class));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        finish();
+    }
+
+    private void showMaintenance(AppConfig cfg) {
+        setupChrome();
+        LinearLayout box = UI.vbox(this);
+        box.setGravity(Gravity.CENTER);
+        int p = UI.dp(this, 24);
+        box.setPadding(p, p, p, p);
+        LinearLayout card = UI.card(this);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(p, p, p, p);
+        card.addView(UI.iconTile(this, "wrench", Theme.warn, 72));
+        TextView t = UI.h2(this, "Em manutenção");
+        t.setPadding(0, UI.dp(this, 16), 0, UI.dp(this, 6));
+        card.addView(t);
+        TextView m = UI.body(this, cfg.maintenanceMsg);
+        m.setGravity(Gravity.CENTER);
+        card.addView(m);
+        card.addView(UI.space(this, 20));
+        card.addView(UI.button(this, "Tentar novamente", "refresh", 0, v -> recreate()));
+        card.addView(UI.space(this, 8));
+        card.addView(UI.button(this, "Discord da Flowlabs", "discord", 1, v -> UI.open(this, cfg.discordUrl)));
+        card.setLayoutParams(UI.lp(Math.min(getResources().getDisplayMetrics().widthPixels - 2 * p, UI.dp(this, 460)), UI.WRAP));
+        box.addView(card);
+        addContent(box);
+        UI.animateIn(card, 0);
+    }
+
+    private void showUpdate(AppConfig cfg, User u) {
+        String msg = "Versão " + cfg.latestVersionName + " disponível (você tem a " + Hub.versionName() + ").";
+        if (cfg.changelog != null && !cfg.changelog.isEmpty()) msg += "\n\nNovidades:\n" + cfg.changelog;
+        if (cfg.forceUpdate) msg += "\n\nEsta atualização é obrigatória.";
+        android.app.Dialog d = UI.dialog(this, "Nova atualização", msg, null, "Baixar",
+                () -> { UI.open(this, cfg.apkUrl); if (!cfg.forceUpdate) proceed(u); else Async.later(() -> showUpdate(cfg, u), 600); },
+                cfg.forceUpdate ? null : "Depois", false);
+        d.setCancelable(false);
+        if (!cfg.forceUpdate) d.setOnDismissListener(x -> { if (!isFinishing()) proceed(u); });
+    }
+
+    private void showError(String msg) {
+        setupChrome();
+        LinearLayout box = UI.vbox(this);
+        box.setGravity(Gravity.CENTER);
+        box.addView(UI.empty(this, "info", "Não foi possível conectar", msg));
+        LinearLayout btn = UI.button(this, "Tentar novamente", "refresh", 0, v -> recreate());
+        btn.setLayoutParams(UI.lp(UI.WRAP, UI.WRAP));
+        box.addView(btn);
+        addContent(box);
+    }
+}

@@ -1,0 +1,501 @@
+package com.flowlabs.hub.admin.core;
+
+import android.content.Context;
+
+import com.flowlabs.hub.admin.core.Models.*;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.*;
+
+/**
+ * Backend local (offline): salva tudo num JSON dentro do app.
+ * Serve para desenvolver e testar antes de conectar no Supabase.
+ * Atenção: cliente e admin têm bancos locais separados até a conexão com o Supabase.
+ */
+public class LocalBackend implements Backend {
+
+    private final File file;
+    private AppConfig config = new AppConfig();
+    private final List<User> users = new ArrayList<>();
+    private final List<StoreItem> items = new ArrayList<>();
+    private final Map<String, Set<String>> purchases = new HashMap<>();
+    private final List<Txn> txns = new ArrayList<>();
+    private final List<Notice> notices = new ArrayList<>();
+    private final List<Ticket> tickets = new ArrayList<>();
+    private final List<ChatMsg> chat = new ArrayList<>();
+
+    public LocalBackend(Context c) {
+        file = new File(c.getFilesDir(), "flowlabs_db.json");
+        load();
+        if (users.isEmpty()) { seed(); save(); }
+    }
+
+    // ------------------------------------------------------------------ persistência
+
+    private synchronized void load() {
+        if (!file.exists()) return;
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[(int) file.length()];
+            int off = 0, r;
+            while (off < buf.length && (r = in.read(buf, off, buf.length - off)) > 0) off += r;
+            JSONObject o = new JSONObject(new String(buf, 0, off, StandardCharsets.UTF_8));
+            config = AppConfig.fromJson(o.optJSONObject("config"));
+            JSONArray a;
+            if ((a = o.optJSONArray("users")) != null) for (int i = 0; i < a.length(); i++) users.add(User.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("items")) != null) for (int i = 0; i < a.length(); i++) items.add(StoreItem.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("txns")) != null) for (int i = 0; i < a.length(); i++) txns.add(Txn.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("notices")) != null) for (int i = 0; i < a.length(); i++) notices.add(Notice.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("tickets")) != null) for (int i = 0; i < a.length(); i++) tickets.add(Ticket.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("chat")) != null) for (int i = 0; i < a.length(); i++) chat.add(ChatMsg.fromJson(a.getJSONObject(i)));
+            JSONObject p = o.optJSONObject("purchases");
+            if (p != null) {
+                Iterator<String> keys = p.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    JSONArray ids = p.getJSONArray(k);
+                    Set<String> s = new HashSet<>();
+                    for (int i = 0; i < ids.length(); i++) s.add(ids.getString(i));
+                    purchases.put(k, s);
+                }
+            }
+        } catch (Exception e) {
+            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear();
+        }
+    }
+
+    private synchronized void save() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("config", config.toJson());
+            JSONArray a = new JSONArray(); for (User u : users) a.put(u.toJson()); o.put("users", a);
+            a = new JSONArray(); for (StoreItem i : items) a.put(i.toJson()); o.put("items", a);
+            a = new JSONArray(); for (Txn t : txns) a.put(t.toJson()); o.put("txns", a);
+            a = new JSONArray(); for (Notice n : notices) a.put(n.toJson()); o.put("notices", a);
+            a = new JSONArray(); for (Ticket t : tickets) a.put(t.toJson()); o.put("tickets", a);
+            a = new JSONArray(); for (ChatMsg m : chat) a.put(m.toJson()); o.put("chat", a);
+            JSONObject p = new JSONObject();
+            for (Map.Entry<String, Set<String>> e : purchases.entrySet()) p.put(e.getKey(), new JSONArray(e.getValue()));
+            o.put("purchases", p);
+            File tmp = new File(file.getPath() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+            if (!tmp.renameTo(file)) throw new RuntimeException("rename");
+        } catch (Exception e) {
+            throw new RuntimeException("Falha ao salvar dados locais", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ utilitários
+
+    static String newId(String prefix) { return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
+
+    static String salt() {
+        byte[] b = new byte[16];
+        new SecureRandom().nextBytes(b);
+        return hex(b);
+    }
+
+    static String hash(String salt, String pass) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return hex(md.digest((salt + ":" + pass).getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    private User findUser(String id) throws Exception {
+        for (User u : users) if (u.id.equals(id)) return u;
+        throw new Exception("Conta não encontrada");
+    }
+
+    private StoreItem findItem(String id) throws Exception {
+        for (StoreItem i : items) if (i.id.equals(id)) return i;
+        throw new Exception("Item não encontrado");
+    }
+
+    private Ticket findTicket(String id) throws Exception {
+        for (Ticket t : tickets) if (t.id.equals(id)) return t;
+        throw new Exception("Ticket não encontrado");
+    }
+
+    private static User copy(User u) { return User.fromJson(safeJson(u)); }
+    private static JSONObject safeJson(User u) { try { return u.toJson(); } catch (Exception e) { throw new RuntimeException(e); } }
+
+    // ------------------------------------------------------------------ config
+
+    @Override public synchronized AppConfig getConfig() throws Exception { return AppConfig.fromJson(config.toJson()); }
+
+    @Override public synchronized void saveConfig(AppConfig c) throws Exception { config = AppConfig.fromJson(c.toJson()); save(); }
+
+    // ------------------------------------------------------------------ contas
+
+    @Override public synchronized User login(String nickOrEmail, String password) throws Exception {
+        String q = nickOrEmail.trim();
+        if (q.isEmpty() || password.isEmpty()) throw new Exception("Preencha nick/e-mail e senha");
+        for (User u : users) {
+            if (u.nick.equalsIgnoreCase(q) || (u.email != null && u.email.equalsIgnoreCase(q))) {
+                if (!hash(u.salt, password).equals(u.passHash)) throw new Exception("Senha incorreta");
+                if (u.banned) throw new Exception("Esta conta está suspensa. Fale com o suporte.");
+                return copy(u);
+            }
+        }
+        throw new Exception("Conta não encontrada");
+    }
+
+    @Override public synchronized User register(String nick, String email, String password) throws Exception {
+        if (!config.registerEnabled) throw new Exception("Criação de conta disponível em breve");
+        nick = nick.trim(); email = email.trim();
+        if (nick.length() < 3) throw new Exception("O nick precisa ter pelo menos 3 caracteres");
+        if (password.length() < 6) throw new Exception("A senha precisa ter pelo menos 6 caracteres");
+        for (User u : users) {
+            if (u.nick.equalsIgnoreCase(nick)) throw new Exception("Nick já está em uso");
+            if (!email.isEmpty() && email.equalsIgnoreCase(u.email)) throw new Exception("E-mail já cadastrado");
+        }
+        User u = new User();
+        u.id = newId("u"); u.nick = nick; u.email = email; u.salt = salt(); u.passHash = hash(u.salt, password);
+        u.balance = config.startCoins; u.createdAt = System.currentTimeMillis();
+        users.add(u);
+        addTxn(u.id, config.startCoins, "Bônus de boas-vindas");
+        save();
+        return copy(u);
+    }
+
+    @Override public synchronized User getUser(String id) throws Exception { return copy(findUser(id)); }
+
+    @Override public synchronized List<User> listUsers() {
+        List<User> out = new ArrayList<>();
+        for (User u : users) out.add(copy(u));
+        return out;
+    }
+
+    @Override public synchronized void updateUser(User nu) throws Exception {
+        User u = findUser(nu.id);
+        for (User o : users) if (o != u && o.nick.equalsIgnoreCase(nu.nick)) throw new Exception("Nick já está em uso");
+        // Senha e saldo NÃO mudam por aqui (use setPassword / adjustBalance).
+        // No Supabase, cargo e banimento só podem ser alterados pela equipe (RLS).
+        u.nick = nu.nick; u.email = nu.email; u.role = nu.role; u.avatarPath = nu.avatarPath; u.bio = nu.bio;
+        u.banned = nu.banned;
+        save();
+    }
+
+    @Override public synchronized void setPassword(String userId, String newPassword) throws Exception {
+        if (newPassword.length() < 6) throw new Exception("A senha precisa ter pelo menos 6 caracteres");
+        User u = findUser(userId);
+        u.salt = salt(); u.passHash = hash(u.salt, newPassword);
+        save();
+    }
+
+    @Override public synchronized boolean checkPassword(String userId, String password) throws Exception {
+        User u = findUser(userId);
+        return hash(u.salt, password).equals(u.passHash);
+    }
+
+    // ------------------------------------------------------------------ loja
+
+    @Override public synchronized List<StoreItem> listItems(boolean includeInactive) throws Exception {
+        List<StoreItem> out = new ArrayList<>();
+        for (StoreItem i : items) if (includeInactive || i.active) out.add(StoreItem.fromJson(i.toJson()));
+        Collections.sort(out, (a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+        return out;
+    }
+
+    @Override public synchronized StoreItem getItem(String id) throws Exception { return StoreItem.fromJson(findItem(id).toJson()); }
+
+    @Override public synchronized void saveItem(StoreItem it) throws Exception {
+        if (it.name == null || it.name.trim().isEmpty()) throw new Exception("Dê um nome ao item");
+        if (it.price < 0) throw new Exception("Preço inválido");
+        long now = System.currentTimeMillis();
+        it.updatedAt = now;
+        if (it.id == null || it.id.isEmpty()) {
+            it.id = newId("it"); it.createdAt = now;
+            items.add(StoreItem.fromJson(it.toJson()));
+        } else {
+            StoreItem cur = findItem(it.id);
+            it.sales = cur.sales; it.createdAt = cur.createdAt;
+            items.set(items.indexOf(cur), StoreItem.fromJson(it.toJson()));
+        }
+        save();
+    }
+
+    @Override public synchronized void deleteItem(String id) throws Exception { items.remove(findItem(id)); save(); }
+
+    @Override public synchronized List<String> purchasedIds(String userId) {
+        Set<String> s = purchases.get(userId);
+        return s == null ? new ArrayList<>() : new ArrayList<>(s);
+    }
+
+    @Override public synchronized void purchase(String userId, String itemId) throws Exception {
+        User u = findUser(userId);
+        StoreItem it = findItem(itemId);
+        if (!it.active) throw new Exception("Este item não está disponível");
+        Set<String> owned = purchases.get(userId);
+        if (owned == null) { owned = new HashSet<>(); purchases.put(userId, owned); }
+        if (owned.contains(itemId)) throw new Exception("Você já possui este item");
+        if (u.balance < it.price) throw new Exception("Saldo insuficiente");
+        u.balance -= it.price;
+        owned.add(itemId);
+        it.sales++;
+        addTxn(userId, -it.price, "Compra: " + it.name);
+        save();
+    }
+
+    // ------------------------------------------------------------------ carteira
+
+    private void addTxn(String userId, long delta, String reason) {
+        Txn t = new Txn();
+        t.id = newId("tx"); t.userId = userId; t.delta = delta; t.reason = reason; t.at = System.currentTimeMillis();
+        txns.add(t);
+    }
+
+    @Override public synchronized List<Txn> transactions(String userId) {
+        List<Txn> out = new ArrayList<>();
+        for (int i = txns.size() - 1; i >= 0; i--) if (txns.get(i).userId.equals(userId)) out.add(txns.get(i));
+        return out;
+    }
+
+    @Override public synchronized void adjustBalance(String userId, long delta, String reason) throws Exception {
+        User u = findUser(userId);
+        if (u.balance + delta < 0) throw new Exception("O saldo não pode ficar negativo");
+        u.balance += delta;
+        addTxn(userId, delta, reason);
+        save();
+    }
+
+    // ------------------------------------------------------------------ avisos
+
+    @Override public synchronized List<Notice> notices() {
+        List<Notice> out = new ArrayList<>(notices);
+        Collections.sort(out, (a, b) -> a.pinned != b.pinned ? (a.pinned ? -1 : 1) : Long.compare(b.createdAt, a.createdAt));
+        return out;
+    }
+
+    @Override public synchronized void saveNotice(Notice n) throws Exception {
+        if (n.title.trim().isEmpty()) throw new Exception("Dê um título ao aviso");
+        if (n.id == null || n.id.isEmpty()) { n.id = newId("nt"); n.createdAt = System.currentTimeMillis(); notices.add(n); }
+        else {
+            for (int i = 0; i < notices.size(); i++) if (notices.get(i).id.equals(n.id)) { notices.set(i, n); break; }
+        }
+        save();
+    }
+
+    @Override public synchronized void deleteNotice(String id) {
+        for (Iterator<Notice> it = notices.iterator(); it.hasNext(); ) if (it.next().id.equals(id)) it.remove();
+        save();
+    }
+
+    // ------------------------------------------------------------------ suporte
+
+    @Override public synchronized List<Ticket> tickets(String userIdOrNull) throws Exception {
+        List<Ticket> out = new ArrayList<>();
+        for (Ticket t : tickets) if (userIdOrNull == null || t.userId.equals(userIdOrNull)) out.add(Ticket.fromJson(t.toJson()));
+        Collections.sort(out, (a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+        return out;
+    }
+
+    @Override public synchronized Ticket getTicket(String id) throws Exception { return Ticket.fromJson(findTicket(id).toJson()); }
+
+    @Override public synchronized Ticket createTicket(User u, String subject, String message) throws Exception {
+        if (subject.trim().isEmpty() || message.trim().isEmpty()) throw new Exception("Preencha assunto e mensagem");
+        Ticket t = new Ticket();
+        t.id = newId("tk"); t.userId = u.id; t.userNick = u.nick; t.subject = subject.trim();
+        t.createdAt = t.updatedAt = System.currentTimeMillis();
+        TicketMsg m = new TicketMsg();
+        m.authorId = u.id; m.authorNick = u.nick; m.text = message.trim(); m.at = t.createdAt;
+        t.messages.add(m);
+        tickets.add(t);
+        save();
+        return Ticket.fromJson(t.toJson());
+    }
+
+    @Override public synchronized void replyTicket(String ticketId, User author, String text, boolean staff) throws Exception {
+        if (text.trim().isEmpty()) return;
+        Ticket t = findTicket(ticketId);
+        if (Ticket.CLOSED.equals(t.status) && !staff) throw new Exception("Este ticket está fechado");
+        TicketMsg m = new TicketMsg();
+        m.authorId = author.id; m.authorNick = author.nick; m.text = text.trim(); m.staff = staff; m.at = System.currentTimeMillis();
+        t.messages.add(m);
+        t.updatedAt = m.at;
+        t.status = staff ? Ticket.ANSWERED : Ticket.OPEN;
+        save();
+    }
+
+    @Override public synchronized void setTicketStatus(String ticketId, String status) throws Exception {
+        Ticket t = findTicket(ticketId);
+        t.status = status; t.updatedAt = System.currentTimeMillis();
+        save();
+    }
+
+    // ------------------------------------------------------------------ chat
+
+    @Override public synchronized List<ChatMsg> chat(int limit) {
+        int from = Math.max(0, chat.size() - limit);
+        return new ArrayList<>(chat.subList(from, chat.size()));
+    }
+
+    @Override public synchronized void sendChat(User u, String text) throws Exception {
+        if (!config.chatEnabled && !u.isStaff()) throw new Exception("O chat global está desativado no momento");
+        text = text.trim();
+        if (text.isEmpty()) return;
+        if (text.length() > 500) throw new Exception("Mensagem muito longa (máx. 500)");
+        ChatMsg m = new ChatMsg();
+        m.id = newId("ch"); m.userId = u.id; m.nick = u.nick; m.role = u.role; m.text = text; m.at = System.currentTimeMillis();
+        chat.add(m);
+        while (chat.size() > 500) chat.remove(0);
+        save();
+    }
+
+    @Override public synchronized void deleteChat(String id) {
+        for (Iterator<ChatMsg> it = chat.iterator(); it.hasNext(); ) if (it.next().id.equals(id)) it.remove();
+        save();
+    }
+
+    // ------------------------------------------------------------------ dados iniciais
+
+    private void seed() {
+        long now = System.currentTimeMillis();
+
+        // Conta de desenvolvimento pedida para os testes. Remova/troque antes de publicar.
+        User neves = new User();
+        neves.id = "u_neves"; neves.nick = "Neves"; neves.email = "neves@flowlabs.app";
+        neves.role = ROLE_ADMIN_SEED;
+        // Só o hash fica no código (a senha em texto não é versionada).
+        neves.salt = "57efb4e3cd74f183e9f972fb270aa124";
+        neves.passHash = "3bd2ef83bd4548c33018b4ee24d85cbff8635d713dca13963327658aafffa8c2";
+        neves.balance = config.startCoins; neves.createdAt = now; neves.bio = "Fundador da Flowlabs";
+        users.add(neves);
+        addTxn(neves.id, config.startCoins, "Bônus de boas-vindas");
+
+        items.add(item("it_admin_kit", "script", "Admin Kit Pro", "Roblox Studio", 150, true,
+                "Comandos de admin para o dono do jogo: :kick, :tp, :speed.",
+                "Instalador para colar na Command Bar do Roblox Studio (View → Command Bar).\n\n"
+                        + "Cria o script FlowlabsAdmin em ServerScriptService. Só o criador do jogo "
+                        + "(game.CreatorId) consegue usar os comandos no chat.",
+                ADMIN_KIT, now));
+        items.add(item("it_economy", "script", "Economia & Loja", "Roblox Studio", 200, true,
+                "Moedas, loja e DataStore prontos para o seu jogo.",
+                "Sistema de economia com leaderstats, salvamento em DataStore e loja simples. "
+                        + "Cole na Command Bar para instalar.",
+                ECONOMY_KIT, now - 1000));
+        items.add(item("it_base_kit", "projeto", "Base Defense Kit", "Roblox Studio", 350, false,
+                "Template de jogo de bases: geração de renda, trancas e defesa.",
+                "Projeto base (.rbxl) com sistema de bases por jogador, itens que geram renda e trancas temporárias.",
+                "", now - 2000));
+        items.add(item("it_ui_pack", "arquivo", "Glass UI Pack", "Design", 80, false,
+                "Pacote de interfaces no estilo vidro para seus jogos.", "Botões, painéis e ícones em PNG/SVG.", "", now - 3000));
+        items.add(item("it_obby", "jogo", "Obby Starter", "Roblox Studio", 250, false,
+                "Jogo de obby completo para personalizar e publicar.", "Checkpoints, estágios, skip stage e loja de efeitos.", "", now - 4000));
+        items.add(item("it_site", "site", "Landing Page Flow", "Web", 120, false,
+                "Site de divulgação para o seu jogo ou servidor.", "HTML/CSS responsivo com seção de Discord e atualizações.", "", now - 5000));
+        items.add(item("it_tools_apk", "apk", "Flowlabs Tools", "Android", 0, false,
+                "App de utilidades da Flowlabs (gratuito).", "Link de download configurado pelo admin.", "", now - 6000));
+
+        Notice n = new Notice();
+        n.id = "nt_welcome"; n.title = "Bem-vindo à Flowlabs Hub!"; n.kind = "info"; n.pinned = true; n.createdAt = now;
+        n.body = "Você ganhou " + config.startCoins + " Flow Coins para começar. Explore a loja!";
+        notices.add(n);
+        Notice p = new Notice();
+        p.id = "nt_store"; p.title = "Loja aberta"; p.kind = "promo"; p.createdAt = now - 1000;
+        p.body = "Scripts para Roblox Studio, projetos, sites e muito mais.";
+        notices.add(p);
+
+        ChatMsg m = new ChatMsg();
+        m.id = "ch_welcome"; m.userId = "system"; m.nick = "Flowlabs"; m.role = Models.ROLE_ADMIN; m.at = now;
+        m.text = "Bem-vindos ao chat global! Respeito acima de tudo.";
+        chat.add(m);
+    }
+
+    private static final String ROLE_ADMIN_SEED = Models.ROLE_ADMIN;
+
+    private static StoreItem item(String id, String type, String name, String game, long price, boolean featured,
+                                  String shortDesc, String desc, String content, long at) {
+        StoreItem i = new StoreItem();
+        i.id = id; i.type = type; i.name = name; i.game = game; i.price = price; i.featured = featured;
+        i.shortDesc = shortDesc; i.description = desc; i.content = content; i.createdAt = i.updatedAt = at;
+        return i;
+    }
+
+    private static final String ADMIN_KIT =
+            "-- Flowlabs Admin Kit (instalador)\n"
+            + "-- Cole na Command Bar do Roblox Studio e aperte Enter.\n"
+            + "local SSS = game:GetService(\"ServerScriptService\")\n"
+            + "local old = SSS:FindFirstChild(\"FlowlabsAdmin\")\n"
+            + "if old then old:Destroy() end\n"
+            + "local s = Instance.new(\"Script\")\n"
+            + "s.Name = \"FlowlabsAdmin\"\n"
+            + "s.Source = [[\n"
+            + "local Players = game:GetService(\"Players\")\n"
+            + "local ADMINS = { [game.CreatorId] = true }\n"
+            + "\n"
+            + "local function find(name)\n"
+            + "\tname = name:lower()\n"
+            + "\tfor _, p in ipairs(Players:GetPlayers()) do\n"
+            + "\t\tif p.Name:lower():sub(1, #name) == name then return p end\n"
+            + "\tend\n"
+            + "end\n"
+            + "\n"
+            + "Players.PlayerAdded:Connect(function(plr)\n"
+            + "\tplr.Chatted:Connect(function(msg)\n"
+            + "\t\tif not ADMINS[plr.UserId] then return end\n"
+            + "\t\tlocal args = msg:split(\" \")\n"
+            + "\t\tlocal cmd = (args[1] or \"\"):lower()\n"
+            + "\t\tlocal target = args[2] and find(args[2])\n"
+            + "\t\tif cmd == \":kick\" and target then\n"
+            + "\t\t\ttarget:Kick(\"Removido pelo admin\")\n"
+            + "\t\telseif cmd == \":tp\" and target and plr.Character and target.Character then\n"
+            + "\t\t\tplr.Character:PivotTo(target.Character:GetPivot())\n"
+            + "\t\telseif cmd == \":speed\" and target and target.Character then\n"
+            + "\t\t\tlocal h = target.Character:FindFirstChildOfClass(\"Humanoid\")\n"
+            + "\t\t\tif h then h.WalkSpeed = tonumber(args[3]) or 16 end\n"
+            + "\t\tend\n"
+            + "\tend)\n"
+            + "end)\n"
+            + "]]\n"
+            + "s.Parent = SSS\n"
+            + "print(\"Flowlabs Admin Kit instalado!\")\n";
+
+    private static final String ECONOMY_KIT =
+            "-- Flowlabs Economia (instalador)\n"
+            + "-- Cole na Command Bar do Roblox Studio e aperte Enter.\n"
+            + "local SSS = game:GetService(\"ServerScriptService\")\n"
+            + "local old = SSS:FindFirstChild(\"FlowlabsEconomy\")\n"
+            + "if old then old:Destroy() end\n"
+            + "local s = Instance.new(\"Script\")\n"
+            + "s.Name = \"FlowlabsEconomy\"\n"
+            + "s.Source = [[\n"
+            + "local Players = game:GetService(\"Players\")\n"
+            + "local DSS = game:GetService(\"DataStoreService\")\n"
+            + "local store = DSS:GetDataStore(\"FlowlabsCoins_v1\")\n"
+            + "\n"
+            + "Players.PlayerAdded:Connect(function(plr)\n"
+            + "\tlocal ls = Instance.new(\"Folder\")\n"
+            + "\tls.Name = \"leaderstats\"\n"
+            + "\tls.Parent = plr\n"
+            + "\tlocal coins = Instance.new(\"IntValue\")\n"
+            + "\tcoins.Name = \"Coins\"\n"
+            + "\tcoins.Parent = ls\n"
+            + "\tlocal ok, v = pcall(function() return store:GetAsync(plr.UserId) end)\n"
+            + "\tcoins.Value = (ok and v) or 0\n"
+            + "end)\n"
+            + "\n"
+            + "Players.PlayerRemoving:Connect(function(plr)\n"
+            + "\tlocal ls = plr:FindFirstChild(\"leaderstats\")\n"
+            + "\tif ls and ls:FindFirstChild(\"Coins\") then\n"
+            + "\t\tpcall(function() store:SetAsync(plr.UserId, ls.Coins.Value) end)\n"
+            + "\tend\n"
+            + "end)\n"
+            + "]]\n"
+            + "s.Parent = SSS\n"
+            + "print(\"Flowlabs Economia instalada! Ative Studio Access to API Services para testar DataStore.\")\n";
+}
