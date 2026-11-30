@@ -16,10 +16,16 @@ public final class Hub {
     private static String versionName = "1.0";
     private static String deviceId = "";
 
+    // ---- Supabase (projeto já criado e com o schema aplicado) ----
+    // O banco está pronto em https://caaijanjkgdicfmiqqjl.supabase.co.
+    // Para LIGAR o Supabase: troque USE_SUPABASE para true. (Hoje em stand-by: usa dados locais.)
+    public static final boolean USE_SUPABASE = false;
+    public static final String SUPABASE_URL = "https://caaijanjkgdicfmiqqjl.supabase.co";
+    public static final String SUPABASE_ANON_KEY = "sb_publishable_ZAI-whtD9Y31E6MH5-brCA_ItFJHd-0";
+
     public static void init(Context c) {
         Prefs.init(c);
-        // TROCAR AQUI quando conectar no Supabase: backend = new SupabaseBackend(URL, ANON_KEY);
-        backend = new LocalBackend(c);
+        backend = USE_SUPABASE ? new SupabaseBackend(c, SUPABASE_URL, SUPABASE_ANON_KEY) : new LocalBackend(c);
         try {
             String raw = android.provider.Settings.Secure.getString(c.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");

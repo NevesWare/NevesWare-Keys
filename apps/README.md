@@ -88,6 +88,34 @@ Dois projetos Android em **Java 7** (compila no **AIDE**), **sem nenhuma depend�
 > Enquanto o Supabase não estiver conectado, os arquivos enviados ficam só no aparelho que enviou.
 > Para testar a atualização entre aparelhos agora, cole um link http(s) do APK no campo "Link do APK".
 
+## Loja de saldo (v1.5) — vender Flow Coins por Pix
+
+- **Packs editáveis** (Admin → Loja → Packs de saldo): moedas, bônus, preço, preço "de" (promo), estoque, limite por conta,
+  selo, ordem na vitrine, destaque, contagem de promoção e status **Disponível / Esgotado / Em breve / Oculto**.
+- O cliente abre a loja no **Início → +** (ou Carteira). Comprar um pack **gera um pedido** e abre um **atendimento estilo WhatsApp**
+  com o **Pix Copia e Cola** (padrão BR Code do Banco Central) e a sua chave. O cliente paga, manda o **comprovante** (foto),
+  e a equipe **Aprova / Recusa** ali mesmo; o cliente também pode **Cancelar**. Aprovar gera um **código de saldo de uso único**,
+  preso à conta do comprador, enviado na conversa — ele toca em Resgatar e o saldo cai.
+- **Admin → Sistema → Pix**: tipo da chave (aleatória, CPF, CNPJ, e-mail, celular), chave, nome, cidade, instruções,
+  botão **Testar** (gera um Pix de R$ 1,00 pra conferir no banco) e chave geral pra **abrir/fechar** a loja de saldo.
+- **Códigos promocionais** agora têm escopo: valem em **itens**, em **packs de saldo** ou em **tudo**.
+- Painel mostra **pedidos Pix abertos** e **faturamento** aprovado.
+
+## Supabase (projeto já criado e com o schema aplicado)
+
+O projeto **já está online e montado**: `https://caaijanjkgdicfmiqqjl.supabase.co`.
+Rodei o schema inteiro nele — 15 tabelas, 20 funções, 4 gatilhos, 31 políticas de RLS, 6 buckets de Storage e 4 packs de exemplo —
+e endureci as permissões (as RPCs exigem login; as funções de gatilho ficam fora da API).
+
+Os apps estão **prontos para ligar**, mas em **stand-by** (usando dados locais). Para conectar:
+1. Em `core/Hub.java`, troque `USE_SUPABASE = false` para `true` (a URL e a chave pública já estão lá). Faça nos **dois** apps.
+2. Crie sua conta pelo cadastro (ou Supabase → Auth) e vire admin no SQL Editor:
+   `select set_config('flowlabs.trusted','on',false); update public.profiles set role='admin' where nick='Neves';`
+3. Alguns recursos **só de admin** (listar/editar todas as contas, redefinir senha de terceiros, silenciar/banir, aprovar pedidos)
+   precisam de uma **Edge Function com a service_role key** — que **nunca** vai dentro do app. Enquanto ela não existe, esses botões
+   avisam com uma mensagem clara. Todo o resto (login, loja, compra, códigos, carteira, avisos, chat, suporte, loja de saldo e os
+   pedidos pelo lado do cliente) funciona direto com a chave pública + RLS.
+
 ## Conta de teste
 
 | Nick | E-mail | Cargo |
