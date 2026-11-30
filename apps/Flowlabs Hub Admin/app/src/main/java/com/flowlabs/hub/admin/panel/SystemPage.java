@@ -32,7 +32,7 @@ public class SystemPage extends Page {
     }
 
     private void fill(LinearLayout root, final AppConfig cfg) {
-        root.addView(UI.segmented(host, new String[]{"Status", "Versão", "Links", "Recursos", "Dev"}, tab, new UI.OnIndex() {
+        root.addView(UI.segmented(host, new String[]{"Status", "Versão", "Pix", "Links", "Mais", "Dev"}, tab, new UI.OnIndex() {
             @Override public void on(int i) { tab = i; host.reload(); }
         }));
         root.addView(UI.space(host, 10));
@@ -106,6 +106,8 @@ public class SystemPage extends Page {
         }));
         root.addView(u);
         } else if (tab == 2) {
+            pix(root, cfg);
+        } else if (tab == 3) {
         LinearLayout l = UI.card(host);
         final EditText site = UI.input(host, "https://flowlabs…", false);
         site.setText(cfg.siteUrl);
@@ -121,7 +123,7 @@ public class SystemPage extends Page {
             }
         }));
         root.addView(l);
-        } else if (tab == 3) {
+        } else if (tab == 4) {
         LinearLayout r = UI.card(host);
         r.addView(UI.toggleRow(host, "chat", "Chat global ativo", "Desligado = só a equipe pode falar", cfg.chatEnabled, new UI.OnBool() {
             @Override public void on(boolean on) { cfg.chatEnabled = on; }
@@ -173,6 +175,72 @@ public class SystemPage extends Page {
         }));
         root.addView(dev);
         }
+    }
+
+    /** Pagamento por Pix da loja de saldo. */
+    private void pix(LinearLayout root, final AppConfig cfg) {
+        LinearLayout c = UI.card(host);
+        final String[] types = {"aleatoria", "cpf", "cnpj", "email", "telefone"};
+        int sel = 0;
+        for (int i = 0; i < types.length; i++) if (types[i].equals(cfg.pixKeyType)) sel = i;
+        final int[] t = {sel};
+        final LinearLayout seg = UI.vbox(host);
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = new Runnable() {
+            @Override public void run() {
+                seg.removeAllViews();
+                seg.addView(UI.segmented(host, new String[]{"Aleatória", "CPF", "CNPJ", "E-mail", "Celular"}, t[0], new UI.OnIndex() {
+                    @Override public void on(int i) { t[0] = i; paint[0].run(); }
+                }));
+            }
+        };
+        paint[0].run();
+        c.addView(UI.labeled(host, "Tipo da chave", seg));
+        c.addView(UI.space(host, 8));
+        final EditText key = UI.input(host, "Sua chave Pix", false);
+        key.setText(cfg.pixKey);
+        c.addView(UI.labeled(host, "Chave Pix", key));
+        LinearLayout r = UI.hbox(host);
+        final EditText name = UI.input(host, "Nome do recebedor", false);
+        name.setText(cfg.pixName);
+        View nl = UI.labeled(host, "Nome (como no banco)", name);
+        nl.setLayoutParams(UI.lp(0, UI.WRAP, 1.3f));
+        final EditText city = UI.input(host, "Cidade", false);
+        city.setText(cfg.pixCity);
+        View cl = UI.labeled(host, "Cidade", city);
+        cl.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 10, 0, 0, 0));
+        r.addView(nl); r.addView(cl);
+        c.addView(r);
+        final EditText ins = UI.area(host, "Ex.: envie o comprovante com o nome do pagador. Liberação em até 30 min.", 2);
+        ins.setText(cfg.pixInstructions);
+        c.addView(UI.labeled(host, "Instruções extras (aparecem no pedido)", ins));
+        c.addView(UI.toggleRow(host, "coin", "Loja de saldo aberta", "Desligado = ninguém consegue criar pedidos", cfg.coinShopEnabled, new UI.OnBool() {
+            @Override public void on(boolean on) { cfg.coinShopEnabled = on; }
+        }));
+        root.addView(c);
+        LinearLayout btns = UI.hbox(host);
+        LinearLayout save = UI.button(host, "Salvar Pix", "check", 0, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                cfg.pixKeyType = types[t[0]];
+                cfg.pixKey = com.flowlabs.hub.admin.core.Pix.normalizeKey(key.getText().toString(), cfg.pixKeyType);
+                cfg.pixName = name.getText().toString().trim();
+                cfg.pixCity = city.getText().toString().trim();
+                cfg.pixInstructions = ins.getText().toString().trim();
+                save(cfg, "Pix salvo");
+            }
+        });
+        save.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
+        LinearLayout test = UI.button(host, "Testar", "copy", 1, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String code = com.flowlabs.hub.admin.core.Pix.payload(key.getText().toString(), types[t[0]], name.getText().toString(),
+                        city.getText().toString(), 100, "TESTE", "Teste FlowLabs");
+                UI.copy(host, "Pix Copia e Cola", code);
+                UI.alert(host, "Pix de teste (R$ 1,00)", "Copiado! Cole no app do seu banco para conferir se a chave e o nome aparecem certos.\n\n" + code);
+            }
+        });
+        test.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 0.6f), host, 10, 0, 0, 0));
+        btns.addView(save); btns.addView(test);
+        root.addView(btns);
     }
 
     /** APK escolhido: lê versionCode/versionName de dentro do arquivo e envia para o servidor. */

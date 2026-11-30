@@ -181,6 +181,8 @@ public final class Models {
     public static class Ticket {
         public static final String OPEN = "aberto", ANSWERED = "respondido", CLOSED = "fechado";
         public String id, userId, userNick, subject, status = OPEN;
+        /** Pedido de saldo ligado a este atendimento (vazio = conversa comum). */
+        public String orderId = "";
         public long createdAt, updatedAt;
         public List<TicketMsg> messages = new ArrayList<TicketMsg>();
 
@@ -189,14 +191,14 @@ public final class Models {
             for (TicketMsg m : messages) arr.put(m.toJson());
             return new JSONObject().put("id", id).put("userId", userId).put("userNick", userNick)
                     .put("subject", subject).put("status", status).put("createdAt", createdAt)
-                    .put("updatedAt", updatedAt).put("messages", arr);
+                    .put("updatedAt", updatedAt).put("messages", arr).put("orderId", orderId);
         }
 
         public static Ticket fromJson(JSONObject o) {
             Ticket t = new Ticket();
             t.id = o.optString("id"); t.userId = o.optString("userId"); t.userNick = o.optString("userNick");
             t.subject = o.optString("subject"); t.status = o.optString("status", OPEN);
-            t.createdAt = o.optLong("createdAt"); t.updatedAt = o.optLong("updatedAt");
+            t.createdAt = o.optLong("createdAt"); t.updatedAt = o.optLong("updatedAt"); t.orderId = o.optString("orderId");
             JSONArray arr = o.optJSONArray("messages");
             if (arr != null) for (int i = 0; i < arr.length(); i++) t.messages.add(TicketMsg.fromJson(arr.optJSONObject(i)));
             return t;
@@ -287,6 +289,10 @@ public final class Models {
     public static class Code {
         public static final String SALDO = "saldo", ITEM = "item", PROMO = "promo";
         public String code = "", note = "", kind = SALDO, itemId = "";
+        /** Promocional: "itens", "packs" (loja de saldo) ou "tudo". */
+        public String appliesTo = "itens";
+        /** Se preenchido, só esta conta pode resgatar (ex.: código de um pedido pago). */
+        public String ownerId = "";
         public long coins;
         public int vipDays;
         public int discountPct;
@@ -321,7 +327,10 @@ public final class Models {
 
         public String summary() {
             if (ITEM.equals(kind)) return "Libera um item";
-            if (PROMO.equals(kind)) return discountPct > 0 ? discountPct + "% de desconto" : discountFixed + " FC de desconto";
+            if (PROMO.equals(kind)) {
+                String where = "packs".equals(appliesTo) ? " em saldo" : "tudo".equals(appliesTo) ? " em tudo" : "";
+                return (discountPct > 0 ? discountPct + "% de desconto" : discountFixed + " de desconto") + where;
+            }
             StringBuilder sb = new StringBuilder();
             if (coins > 0) sb.append(coins).append(" FC");
             if (vipDays > 0) sb.append(sb.length() > 0 ? " + " : "").append(vipDays).append(" dias VIP");
@@ -331,7 +340,7 @@ public final class Models {
         public JSONObject toJson() throws JSONException {
             JSONArray arr = new JSONArray();
             for (Redemption r : redemptions) arr.put(r.toJson());
-            return new JSONObject().put("code", code).put("note", note).put("kind", kind).put("itemId", itemId)
+            return new JSONObject().put("code", code).put("note", note).put("kind", kind).put("itemId", itemId).put("appliesTo", appliesTo).put("ownerId", ownerId)
                     .put("coins", coins).put("vipDays", vipDays).put("discountPct", discountPct).put("discountFixed", discountFixed)
                     .put("maxUses", maxUses).put("uses", uses).put("perAccount", perAccount).put("maxDevices", maxDevices)
                     .put("expiresAt", expiresAt).put("minAccountAgeDays", minAccountAgeDays).put("active", active)
@@ -341,6 +350,7 @@ public final class Models {
         public static Code fromJson(JSONObject o) {
             Code c = new Code();
             c.code = o.optString("code"); c.note = o.optString("note"); c.kind = o.optString("kind", SALDO); c.itemId = o.optString("itemId");
+            c.appliesTo = o.optString("appliesTo", "itens"); c.ownerId = o.optString("ownerId");
             c.coins = o.optLong("coins"); c.vipDays = o.optInt("vipDays");
             c.discountPct = o.optInt("discountPct"); c.discountFixed = o.optLong("discountFixed");
             c.maxUses = o.optInt("maxUses", 1); c.uses = o.optInt("uses"); c.perAccount = o.optInt("perAccount", 1);
@@ -356,6 +366,91 @@ public final class Models {
             }
             return c;
         }
+    }
+
+    /** Pack de Flow Coins à venda por dinheiro (pagamento manual via Pix). Valores em centavos. */
+    public static class CoinPack {
+        public static final String AVAILABLE = "disponivel", SOLD_OUT = "esgotado", SOON = "em_breve", HIDDEN = "indisponivel";
+        public String id, name = "", description = "", badge = "", status = AVAILABLE;
+        public long coins, bonusCoins, priceCents, oldPriceCents;
+        /** Estoque (0 = ilimitado), vendidos, limite por conta (0 = ilimitado), ordem na vitrine. */
+        public int stock, sold, perUser, sortOrder;
+        public boolean featured;
+        /** Fim da promoção (mostra contagem regressiva). 0 = sem prazo. */
+        public long promoEndsAt;
+        public long createdAt, updatedAt;
+
+        public long totalCoins() { return coins + bonusCoins; }
+        public boolean soldOut() { return SOLD_OUT.equals(status) || (stock > 0 && sold >= stock); }
+        public boolean buyable() { return AVAILABLE.equals(status) && !soldOut(); }
+        public boolean promoActive() { return oldPriceCents > priceCents && (promoEndsAt == 0 || promoEndsAt > System.currentTimeMillis()); }
+        public String statusLabel() {
+            if (soldOut()) return "Esgotado";
+            if (SOON.equals(status)) return "Em breve";
+            if (HIDDEN.equals(status)) return "Indisponível";
+            return "Disponível";
+        }
+
+        public JSONObject toJson() throws JSONException {
+            return new JSONObject().put("id", id).put("name", name).put("description", description).put("badge", badge)
+                    .put("status", status).put("coins", coins).put("bonusCoins", bonusCoins).put("priceCents", priceCents)
+                    .put("oldPriceCents", oldPriceCents).put("stock", stock).put("sold", sold).put("perUser", perUser)
+                    .put("sortOrder", sortOrder).put("featured", featured).put("promoEndsAt", promoEndsAt)
+                    .put("createdAt", createdAt).put("updatedAt", updatedAt);
+        }
+
+        public static CoinPack fromJson(JSONObject o) {
+            CoinPack p = new CoinPack();
+            p.id = o.optString("id"); p.name = o.optString("name"); p.description = o.optString("description");
+            p.badge = o.optString("badge"); p.status = o.optString("status", AVAILABLE); p.coins = o.optLong("coins");
+            p.bonusCoins = o.optLong("bonusCoins"); p.priceCents = o.optLong("priceCents"); p.oldPriceCents = o.optLong("oldPriceCents");
+            p.stock = o.optInt("stock"); p.sold = o.optInt("sold"); p.perUser = o.optInt("perUser"); p.sortOrder = o.optInt("sortOrder");
+            p.featured = o.optBoolean("featured"); p.promoEndsAt = o.optLong("promoEndsAt");
+            p.createdAt = o.optLong("createdAt"); p.updatedAt = o.optLong("updatedAt");
+            return p;
+        }
+    }
+
+    /** Pedido de saldo: gera um atendimento no suporte; aprovado, libera um código de resgate. */
+    public static class Order {
+        public static final String WAITING = "aguardando_pagamento", PROOF = "comprovante_enviado", APPROVED = "aprovado",
+                REJECTED = "recusado", CANCELED = "cancelado";
+        public String id, userId, userNick, packId, packName, promoCode = "", status = WAITING, ticketId = "", redeemCode = "", note = "";
+        public long coins, priceCents, discountCents, totalCents;
+        public long createdAt, updatedAt;
+
+        public boolean open() { return WAITING.equals(status) || PROOF.equals(status); }
+        public String statusLabel() {
+            if (PROOF.equals(status)) return "Comprovante enviado";
+            if (APPROVED.equals(status)) return "Aprovado";
+            if (REJECTED.equals(status)) return "Recusado";
+            if (CANCELED.equals(status)) return "Cancelado";
+            return "Aguardando pagamento";
+        }
+
+        public JSONObject toJson() throws JSONException {
+            return new JSONObject().put("id", id).put("userId", userId).put("userNick", userNick).put("packId", packId)
+                    .put("packName", packName).put("promoCode", promoCode).put("status", status).put("ticketId", ticketId)
+                    .put("redeemCode", redeemCode).put("note", note).put("coins", coins).put("priceCents", priceCents)
+                    .put("discountCents", discountCents).put("totalCents", totalCents).put("createdAt", createdAt).put("updatedAt", updatedAt);
+        }
+
+        public static Order fromJson(JSONObject o) {
+            Order r = new Order();
+            r.id = o.optString("id"); r.userId = o.optString("userId"); r.userNick = o.optString("userNick");
+            r.packId = o.optString("packId"); r.packName = o.optString("packName"); r.promoCode = o.optString("promoCode");
+            r.status = o.optString("status", WAITING); r.ticketId = o.optString("ticketId"); r.redeemCode = o.optString("redeemCode");
+            r.note = o.optString("note"); r.coins = o.optLong("coins"); r.priceCents = o.optLong("priceCents");
+            r.discountCents = o.optLong("discountCents"); r.totalCents = o.optLong("totalCents");
+            r.createdAt = o.optLong("createdAt"); r.updatedAt = o.optLong("updatedAt");
+            return r;
+        }
+    }
+
+    /** Formata centavos como R$ 1.234,56. */
+    public static String brl(long cents) {
+        java.text.NumberFormat f = java.text.NumberFormat.getCurrencyInstance(new java.util.Locale("pt", "BR"));
+        return f.format(cents / 100.0);
     }
 
     /** Resultado de aplicar um código promocional a um item. */
@@ -381,6 +476,9 @@ public final class Models {
         public int slowModeSec;
         public String bannedWords = "";
         public boolean chatImages = true;
+        /** Pagamento manual por Pix (loja de saldo). */
+        public String pixKey = "", pixName = "", pixCity = "", pixKeyType = "aleatoria", pixInstructions = "";
+        public boolean coinShopEnabled = true;
 
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("maintenance", maintenance).put("maintenanceMsg", maintenanceMsg)
@@ -389,7 +487,8 @@ public final class Models {
                     .put("siteUrl", siteUrl).put("discordUrl", discordUrl).put("supportOnline", supportOnline)
                     .put("chatEnabled", chatEnabled).put("registerEnabled", registerEnabled).put("startCoins", startCoins)
                     .put("dailyReward", dailyReward).put("slowModeSec", slowModeSec).put("bannedWords", bannedWords)
-                    .put("chatImages", chatImages);
+                    .put("chatImages", chatImages).put("pixKey", pixKey).put("pixName", pixName).put("pixCity", pixCity)
+                    .put("pixKeyType", pixKeyType).put("pixInstructions", pixInstructions).put("coinShopEnabled", coinShopEnabled);
         }
 
         public static AppConfig fromJson(JSONObject o) {
@@ -404,6 +503,9 @@ public final class Models {
             c.registerEnabled = o.optBoolean("registerEnabled"); c.startCoins = o.optLong("startCoins", 500);
             c.dailyReward = o.optLong("dailyReward", 50); c.slowModeSec = o.optInt("slowModeSec");
             c.bannedWords = o.optString("bannedWords"); c.chatImages = o.optBoolean("chatImages", true);
+            c.pixKey = o.optString("pixKey"); c.pixName = o.optString("pixName"); c.pixCity = o.optString("pixCity");
+            c.pixKeyType = o.optString("pixKeyType", "aleatoria"); c.pixInstructions = o.optString("pixInstructions");
+            c.coinShopEnabled = o.optBoolean("coinShopEnabled", true);
             return c;
         }
     }

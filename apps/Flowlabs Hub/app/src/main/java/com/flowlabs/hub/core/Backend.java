@@ -42,6 +42,21 @@ public interface Backend {
     /** Equipe: dá ou tira um item de uma conta. */
     void grantItem(String userId, String itemId, boolean give) throws Exception;
 
+    // ---- Loja de saldo (packs vendidos por Pix, pagamento manual pelo suporte) ----
+    List<CoinPack> listPacks(boolean includeHidden) throws Exception;
+    void savePack(CoinPack p) throws Exception;
+    void deletePack(String id) throws Exception;
+    /** Preço do pack em centavos, com código promocional opcional. */
+    Quote quotePack(String userId, String packId, String promoCode) throws Exception;
+    /** Cria o pedido e abre o atendimento no suporte com o Pix para pagar. */
+    Order createOrder(User u, String packId, String promoCode) throws Exception;
+    List<Order> orders(String userIdOrNull) throws Exception;
+    Order getOrder(String id) throws Exception;
+    /** Equipe aprova: gera um código de resgate de uso único e envia no atendimento. */
+    Order approveOrder(String orderId, User staff) throws Exception;
+    void rejectOrder(String orderId, User staff, String reason) throws Exception;
+    void cancelOrder(String orderId, String userId) throws Exception;
+
     // ---- Carteira ----
     List<Txn> transactions(String userId) throws Exception;
     void adjustBalance(String userId, long delta, String reason) throws Exception;

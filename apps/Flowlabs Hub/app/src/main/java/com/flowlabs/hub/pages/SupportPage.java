@@ -86,7 +86,7 @@ public class SupportPage extends Page {
         final String[][] qa = {
                 {"Como compro um item?", "Abra a Loja, toque no item e em Comprar. O valor em Flow Coins é descontado do seu saldo e o item vai para a Biblioteca."},
                 {"Como uso um script no Roblox Studio?", "No Studio, abra o seu jogo, vá em View → Command Bar, cole o script copiado da Biblioteca e aperte Enter."},
-                {"Como consigo Flow Coins?", "Toda conta nova ganha moedas de boas-vindas. Pegue a recompensa diária e resgate códigos divulgados pela equipe."},
+                {"Como consigo Flow Coins?", "Compre packs em Início → + (pagamento por Pix, liberado pelo suporte), pegue a recompensa diária e resgate códigos divulgados pela equipe."},
                 {"O que é um código de resgate?", "São keys liberadas pela FlowLabs que dão Flow Coins e/ou dias de VIP. Resgate no Início."}
         };
         String[] qs = new String[qa.length];

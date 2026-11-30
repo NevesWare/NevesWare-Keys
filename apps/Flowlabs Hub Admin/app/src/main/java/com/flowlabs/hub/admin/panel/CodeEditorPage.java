@@ -165,16 +165,25 @@ public class CodeEditorPage extends Page {
             r.addView(a); r.addView(b);
             card.addView(r);
         } else {
-            String itemName = c.itemId.isEmpty() ? (Code.PROMO.equals(c.kind) ? "Toda a loja" : "Escolher item…") : nameOf(c.itemId);
-            card.addView(UI.row(host, "store", Code.PROMO.equals(c.kind) ? "Vale para" : "Item liberado", itemName, new View.OnClickListener() {
-                @Override public void onClick(View v) { chooseItem(root); }
-            }));
+            if (!(Code.PROMO.equals(c.kind) && !"itens".equals(c.appliesTo))) {
+                String itemName = c.itemId.isEmpty() ? (Code.PROMO.equals(c.kind) ? "Toda a loja" : "Escolher item…") : nameOf(c.itemId);
+                card.addView(UI.row(host, "store", Code.PROMO.equals(c.kind) ? "Item" : "Item liberado", itemName, new View.OnClickListener() {
+                    @Override public void onClick(View v) { chooseItem(root); }
+                }));
+            }
             if (Code.PROMO.equals(c.kind)) {
+                final String[] ap = {"itens", "packs", "tudo"};
+                int as = 0;
+                for (int i = 0; i < ap.length; i++) if (ap[i].equals(c.appliesTo)) as = i;
+                card.addView(UI.labeled(host, "Vale em", UI.segmented(host, new String[]{"Itens", "Packs de saldo", "Tudo"}, as, new UI.OnIndex() {
+                    @Override public void on(int i) { collect(); c.appliesTo = ap[i]; if (!"itens".equals(ap[i])) c.itemId = ""; form(root); }
+                })));
+                card.addView(UI.space(host, 8));
                 LinearLayout r = UI.hbox(host);
                 ePct = UI.number(host, "0", false); ePct.setText(String.valueOf(c.discountPct));
                 View a = UI.labeled(host, "Desconto %", ePct); a.setLayoutParams(UI.lp(0, UI.WRAP, 1f));
                 eFixed = UI.number(host, "0", false); eFixed.setText(String.valueOf(c.discountFixed));
-                View b = UI.labeled(host, "ou desconto em FC", eFixed); b.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 10, 0, 0, 0));
+                View b = UI.labeled(host, "packs".equals(c.appliesTo) ? "ou desconto em R$ (inteiro)" : "ou desconto em FC", eFixed); b.setLayoutParams(UI.margins(UI.lp(0, UI.WRAP, 1f), host, 10, 0, 0, 0));
                 r.addView(a); r.addView(b);
                 card.addView(r);
             }

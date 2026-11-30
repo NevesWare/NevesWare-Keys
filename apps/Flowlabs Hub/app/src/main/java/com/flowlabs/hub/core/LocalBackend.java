@@ -41,6 +41,8 @@ public class LocalBackend implements Backend {
     private final List<ChatMsg> chat = new ArrayList<ChatMsg>();
     private final List<Code> codes = new ArrayList<Code>();
     private final List<Report> reports = new ArrayList<Report>();
+    private final List<CoinPack> packs = new ArrayList<CoinPack>();
+    private final List<Order> orders = new ArrayList<Order>();
     private final Map<String, Long> lastChatAt = new HashMap<String, Long>();
     private final File uploads;
 
@@ -49,6 +51,7 @@ public class LocalBackend implements Backend {
         uploads = new File(c.getFilesDir(), "uploads");
         load();
         if (users.isEmpty()) { seed(); save(); }
+        if (packs.isEmpty()) { seedPacks(); save(); }
     }
 
     // ------------------------------------------------------------------ persistência
@@ -72,6 +75,8 @@ public class LocalBackend implements Backend {
             if ((a = o.optJSONArray("chat")) != null) for (int i = 0; i < a.length(); i++) chat.add(ChatMsg.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("codes")) != null) for (int i = 0; i < a.length(); i++) codes.add(Code.fromJson(a.getJSONObject(i)));
             if ((a = o.optJSONArray("reports")) != null) for (int i = 0; i < a.length(); i++) reports.add(Report.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("packs")) != null) for (int i = 0; i < a.length(); i++) packs.add(CoinPack.fromJson(a.getJSONObject(i)));
+            if ((a = o.optJSONArray("orders")) != null) for (int i = 0; i < a.length(); i++) orders.add(Order.fromJson(a.getJSONObject(i)));
             JSONObject p = o.optJSONObject("purchases");
             if (p != null) {
                 Iterator<String> keys = p.keys();
@@ -84,7 +89,7 @@ public class LocalBackend implements Backend {
                 }
             }
         } catch (Exception e) {
-            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear(); codes.clear(); reports.clear();
+            users.clear(); items.clear(); txns.clear(); notices.clear(); tickets.clear(); chat.clear(); purchases.clear(); codes.clear(); reports.clear(); packs.clear(); orders.clear();
         } finally {
             if (in != null) try { in.close(); } catch (Exception ignored) {}
         }
@@ -102,6 +107,8 @@ public class LocalBackend implements Backend {
             a = new JSONArray(); for (ChatMsg m : chat) a.put(m.toJson()); o.put("chat", a);
             a = new JSONArray(); for (Code c : codes) a.put(c.toJson()); o.put("codes", a);
             a = new JSONArray(); for (Report r : reports) a.put(r.toJson()); o.put("reports", a);
+            a = new JSONArray(); for (CoinPack p : packs) a.put(p.toJson()); o.put("packs", a);
+            a = new JSONArray(); for (Order r : orders) a.put(r.toJson()); o.put("orders", a);
             JSONObject p = new JSONObject();
             for (Map.Entry<String, Set<String>> e : purchases.entrySet()) p.put(e.getKey(), new JSONArray(e.getValue()));
             o.put("purchases", p);
@@ -308,6 +315,7 @@ public class LocalBackend implements Backend {
         Code c = findCode(promoCode);
         if (c == null || !Code.PROMO.equals(c.kind)) throw new Exception("Código promocional inválido");
         checkCodeLimits(c, findUser(userId), "");
+        if ("packs".equals(c.appliesTo)) throw new Exception("Este código vale só na loja de saldo");
         if (!c.itemId.isEmpty() && !c.itemId.equals(itemId)) throw new Exception("Este código não vale para este item");
         long off = c.discountPct > 0 ? it.price * Math.min(100, c.discountPct) / 100 : c.discountFixed;
         q.discount = Math.max(0, Math.min(it.price, off));
@@ -343,6 +351,202 @@ public class LocalBackend implements Backend {
         if (give) { if (owned.add(itemId)) addTxn(userId, 0, "Item liberado pela equipe: " + it.name); }
         else if (owned.remove(itemId)) addTxn(userId, 0, "Item removido pela equipe: " + it.name);
         save();
+    }
+
+    // ------------------------------------------------------------------ loja de saldo
+
+    private CoinPack findPack(String id) throws Exception {
+        for (CoinPack p : packs) if (p.id.equals(id)) return p;
+        throw new Exception("Pack não encontrado");
+    }
+
+    private Order findOrder(String id) throws Exception {
+        for (Order o : orders) if (o.id.equals(id)) return o;
+        throw new Exception("Pedido não encontrado");
+    }
+
+    @Override public synchronized List<CoinPack> listPacks(boolean includeHidden) throws Exception {
+        List<CoinPack> out = new ArrayList<CoinPack>();
+        for (CoinPack p : packs) if (includeHidden || !CoinPack.HIDDEN.equals(p.status)) out.add(CoinPack.fromJson(p.toJson()));
+        Collections.sort(out, new Comparator<CoinPack>() {
+            @Override public int compare(CoinPack a, CoinPack b) {
+                if (a.sortOrder != b.sortOrder) return a.sortOrder - b.sortOrder;
+                return Long.compare(a.priceCents, b.priceCents);
+            }
+        });
+        return out;
+    }
+
+    @Override public synchronized void savePack(CoinPack p) throws Exception {
+        if (p.name == null || p.name.trim().isEmpty()) throw new Exception("Dê um nome ao pack");
+        if (p.coins <= 0) throw new Exception("O pack precisa dar Flow Coins");
+        if (p.priceCents <= 0) throw new Exception("Defina o preço em reais");
+        if (p.oldPriceCents > 0 && p.oldPriceCents <= p.priceCents) throw new Exception("O preço \"de\" precisa ser maior que o preço atual");
+        long now = System.currentTimeMillis();
+        p.updatedAt = now;
+        if (p.id == null || p.id.isEmpty()) {
+            p.id = newId("pk"); p.createdAt = now;
+            packs.add(CoinPack.fromJson(p.toJson()));
+        } else {
+            CoinPack cur = findPack(p.id);
+            p.sold = cur.sold; p.createdAt = cur.createdAt;
+            packs.set(packs.indexOf(cur), CoinPack.fromJson(p.toJson()));
+        }
+        save();
+    }
+
+    @Override public synchronized void deletePack(String id) throws Exception { packs.remove(findPack(id)); save(); }
+
+    @Override public synchronized Quote quotePack(String userId, String packId, String promoCode) throws Exception {
+        CoinPack p = findPack(packId);
+        Quote q = new Quote();
+        q.original = p.priceCents;
+        q.total = p.priceCents;
+        if (promoCode == null || promoCode.trim().isEmpty()) return q;
+        Code c = findCode(promoCode);
+        if (c == null || !Code.PROMO.equals(c.kind)) throw new Exception("Código promocional inválido");
+        if ("itens".equals(c.appliesTo)) throw new Exception("Este código vale só para itens da loja");
+        checkCodeLimits(c, findUser(userId), "");
+        if (!c.itemId.isEmpty() && !c.itemId.equals(packId)) throw new Exception("Este código não vale para este pack");
+        long off = c.discountPct > 0 ? p.priceCents * Math.min(100, c.discountPct) / 100 : c.discountFixed * 100;
+        q.discount = Math.max(0, Math.min(p.priceCents - 1, off)); // Pix precisa de valor > 0
+        q.total = p.priceCents - q.discount;
+        q.code = c.code;
+        q.label = c.discountPct > 0 ? c.discountPct + "% OFF" : "-" + Models.brl(c.discountFixed * 100);
+        return q;
+    }
+
+    @Override public synchronized Order createOrder(User author, String packId, String promoCode) throws Exception {
+        if (!config.coinShopEnabled) throw new Exception("A loja de saldo está fechada no momento");
+        if (config.pixKey == null || config.pixKey.trim().isEmpty()) throw new Exception("Pagamento ainda não configurado pela equipe");
+        User u = findUser(author.id);
+        CoinPack p = findPack(packId);
+        if (!p.buyable()) throw new Exception("Este pack está " + p.statusLabel().toLowerCase(java.util.Locale.ROOT));
+        int mine = 0, open = 0;
+        for (Order o : orders) if (o.userId.equals(u.id)) {
+            if (o.packId.equals(packId) && (Order.APPROVED.equals(o.status) || o.open())) mine++;
+            if (o.open()) open++;
+        }
+        if (p.perUser > 0 && mine >= p.perUser) throw new Exception("Limite de " + p.perUser + " por conta neste pack");
+        if (open >= 3) throw new Exception("Você já tem pedidos aguardando. Finalize ou cancele antes de abrir outro.");
+        Quote q = quotePack(u.id, packId, promoCode);
+        long now = System.currentTimeMillis();
+        Order o = new Order();
+        o.id = newId("pd"); o.userId = u.id; o.userNick = u.nick; o.packId = p.id; o.packName = p.name;
+        o.coins = p.totalCoins(); o.priceCents = q.original; o.discountCents = q.discount; o.totalCents = q.total;
+        o.promoCode = q.code; o.createdAt = o.updatedAt = now;
+        // atendimento estilo WhatsApp com o Pix
+        Ticket t = new Ticket();
+        t.id = newId("tk"); t.userId = u.id; t.userNick = u.nick; t.subject = "Pedido " + p.name; t.orderId = o.id;
+        t.createdAt = t.updatedAt = now;
+        TicketMsg m1 = new TicketMsg();
+        m1.authorId = u.id; m1.authorNick = u.nick; m1.at = now;
+        m1.text = "Quero comprar o pack " + p.name + " (" + o.coins + " FC) por " + Models.brl(o.totalCents)
+                + (o.promoCode.isEmpty() ? "" : " com o código " + o.promoCode) + ".";
+        t.messages.add(m1);
+        TicketMsg m2 = new TicketMsg();
+        m2.authorId = "system"; m2.authorNick = "FlowLabs"; m2.staff = true; m2.at = now + 1;
+        m2.text = "Pedido #" + shortId(o.id) + " criado! Pague " + Models.brl(o.totalCents) + " via Pix usando o Pix Copia e Cola"
+                + " ou a chave " + config.pixKey + (config.pixName.isEmpty() ? "" : " (" + config.pixName + ")")
+                + ". Depois envie o comprovante aqui (foto) e a equipe libera seu código de resgate."
+                + (config.pixInstructions.isEmpty() ? "" : "\n\n" + config.pixInstructions);
+        t.messages.add(m2);
+        t.status = Ticket.OPEN;
+        tickets.add(t);
+        o.ticketId = t.id;
+        orders.add(o);
+        save();
+        return Order.fromJson(o.toJson());
+    }
+
+    static String shortId(String id) { return id.substring(Math.max(0, id.length() - 6)).toUpperCase(java.util.Locale.ROOT); }
+
+    @Override public synchronized List<Order> orders(String userIdOrNull) throws Exception {
+        List<Order> out = new ArrayList<Order>();
+        for (Order o : orders) if (userIdOrNull == null || o.userId.equals(userIdOrNull)) out.add(Order.fromJson(o.toJson()));
+        Collections.sort(out, new Comparator<Order>() {
+            @Override public int compare(Order a, Order b) {
+                if (a.open() != b.open()) return a.open() ? -1 : 1;
+                return Long.compare(b.updatedAt, a.updatedAt);
+            }
+        });
+        return out;
+    }
+
+    @Override public synchronized Order getOrder(String id) throws Exception { return Order.fromJson(findOrder(id).toJson()); }
+
+    private void ticketMsg(String ticketId, User staff, String text) {
+        for (Ticket t : tickets) if (t.id.equals(ticketId)) {
+            TicketMsg m = new TicketMsg();
+            m.authorId = staff.id; m.authorNick = staff.nick; m.staff = true; m.text = text; m.at = System.currentTimeMillis();
+            t.messages.add(m);
+            t.updatedAt = m.at;
+            t.status = Ticket.ANSWERED;
+        }
+    }
+
+    @Override public synchronized Order approveOrder(String orderId, User staff) throws Exception {
+        Order o = findOrder(orderId);
+        if (!o.open()) throw new Exception("Este pedido já foi " + o.statusLabel().toLowerCase(java.util.Locale.ROOT));
+        // código de saldo de uso único, preso à conta do comprador
+        Code c = new Code();
+        String abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        SecureRandom rnd = new SecureRandom();
+        do {
+            StringBuilder sb = new StringBuilder("PIX-");
+            for (int i = 0; i < 8; i++) { if (i == 4) sb.append('-'); sb.append(abc.charAt(rnd.nextInt(abc.length()))); }
+            c.code = sb.toString();
+        } while (findCode(c.code) != null);
+        c.kind = Code.SALDO; c.coins = o.coins; c.maxUses = 1; c.perAccount = 1; c.maxDevices = 0;
+        c.note = "Pedido #" + shortId(o.id) + " de " + o.userNick; c.createdAt = System.currentTimeMillis();
+        c.ownerId = o.userId;
+        codes.add(Code.fromJson(c.toJson()));
+        o.status = Order.APPROVED; o.redeemCode = c.code; o.updatedAt = System.currentTimeMillis();
+        for (CoinPack p : packs) if (p.id.equals(o.packId)) p.sold++;
+        if (!o.promoCode.isEmpty()) { Code pc = findCode(o.promoCode); if (pc != null) markUsed(pc, findUser(o.userId), ""); }
+        ticketMsg(o.ticketId, staff, "Pagamento confirmado! ✅ Seu código de resgate: " + c.code
+                + "\nToque em \"Resgatar\" no topo desta conversa ou use Início → Resgatar código.");
+        save();
+        return Order.fromJson(o.toJson());
+    }
+
+    @Override public synchronized void rejectOrder(String orderId, User staff, String reason) throws Exception {
+        Order o = findOrder(orderId);
+        if (!o.open()) throw new Exception("Este pedido já foi finalizado");
+        o.status = Order.REJECTED; o.note = reason == null ? "" : reason.trim(); o.updatedAt = System.currentTimeMillis();
+        ticketMsg(o.ticketId, staff, "Pedido recusado" + (o.note.isEmpty() ? "." : ": " + o.note) + " Se precisar, responda aqui.");
+        save();
+    }
+
+    @Override public synchronized void cancelOrder(String orderId, String userId) throws Exception {
+        Order o = findOrder(orderId);
+        if (!o.userId.equals(userId)) throw new Exception("Pedido de outra conta");
+        if (!o.open()) throw new Exception("Este pedido já foi finalizado");
+        o.status = Order.CANCELED; o.updatedAt = System.currentTimeMillis();
+        for (Ticket t : tickets) if (t.id.equals(o.ticketId)) t.status = Ticket.CLOSED;
+        save();
+    }
+
+    private void seedPacks() {
+        long now = System.currentTimeMillis();
+        String[][] d = {
+                {"Pack Inicial", "500", "0", "490", "0", "", "1"},
+                {"Pack Popular", "1200", "200", "990", "1290", "MAIS VENDIDO", "2"},
+                {"Pack Pro", "3000", "750", "2490", "0", "MELHOR CUSTO", "3"},
+                {"Pack Lendário", "8000", "2500", "5990", "0", "", "4"},
+        };
+        for (String[] r : d) {
+            CoinPack p = new CoinPack();
+            p.id = newId("pk"); p.name = r[0]; p.coins = Long.parseLong(r[1]); p.bonusCoins = Long.parseLong(r[2]);
+            p.priceCents = Long.parseLong(r[3]); p.oldPriceCents = Long.parseLong(r[4]); p.badge = r[5];
+            p.sortOrder = Integer.parseInt(r[6]); p.featured = "2".equals(r[6]); p.createdAt = p.updatedAt = now;
+            p.description = p.bonusCoins > 0 ? "Inclui +" + p.bonusCoins + " Flow Coins de bônus" : "Para começar na loja";
+            packs.add(p);
+        }
+        Code promo = new Code();
+        promo.code = "SALDO10"; promo.kind = Code.PROMO; promo.appliesTo = "packs"; promo.discountPct = 10;
+        promo.maxUses = 0; promo.perAccount = 1; promo.note = "Exemplo: 10% em qualquer pack de saldo"; promo.createdAt = now;
+        codes.add(promo);
     }
 
     // ------------------------------------------------------------------ carteira
@@ -427,6 +631,9 @@ public class LocalBackend implements Backend {
         m.authorId = author.id; m.authorNick = author.nick; m.text = text.trim(); m.staff = staff; m.at = System.currentTimeMillis();
         m.imageUrl = imageUrl == null ? "" : imageUrl;
         t.messages.add(m);
+        if (!staff && !m.imageUrl.isEmpty() && !t.orderId.isEmpty()) {
+            for (Order o : orders) if (o.id.equals(t.orderId) && Order.WAITING.equals(o.status)) { o.status = Order.PROOF; o.updatedAt = m.at; }
+        }
         t.updatedAt = m.at;
         t.status = staff ? Ticket.ANSWERED : Ticket.OPEN;
         save();
@@ -536,7 +743,8 @@ public class LocalBackend implements Backend {
         User u = findUser(userId);
         Code c = findCode(code);
         if (c == null) throw new Exception("Código inválido");
-        if (Code.PROMO.equals(c.kind)) throw new Exception("Este é um código promocional: use na hora de comprar um item");
+        if (Code.PROMO.equals(c.kind)) throw new Exception("Este é um código promocional: use na hora de comprar");
+        if (c.ownerId != null && !c.ownerId.isEmpty() && !c.ownerId.equals(userId)) throw new Exception("Este código pertence a outra conta");
         checkCodeLimits(c, u, deviceId);
         String msg;
         if (Code.ITEM.equals(c.kind)) {

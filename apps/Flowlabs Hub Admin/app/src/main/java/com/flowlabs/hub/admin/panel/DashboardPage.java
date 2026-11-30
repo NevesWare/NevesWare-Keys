@@ -22,7 +22,7 @@ import java.util.List;
 /** Visão geral numa tela só: status, números e atalhos. */
 public class DashboardPage extends Page {
 
-    private static class Data { AppConfig cfg; List<User> users; List<StoreItem> items; List<Ticket> tickets; List<Code> codes; int reports; }
+    private static class Data { AppConfig cfg; List<User> users; List<StoreItem> items; List<Ticket> tickets; List<Code> codes; int reports; int openOrders; long revenueCents; }
 
     @Override public String title() { return "Painel"; }
 
@@ -40,6 +40,10 @@ public class DashboardPage extends Page {
                 int pend = 0;
                 for (com.flowlabs.hub.admin.core.Models.Report r : Hub.api().reports()) if (!r.resolved) pend++;
                 d.reports = pend;
+                for (com.flowlabs.hub.admin.core.Models.Order o : Hub.api().orders(null)) {
+                    if (o.open()) d.openOrders++;
+                    if (com.flowlabs.hub.admin.core.Models.Order.APPROVED.equals(o.status)) d.revenueCents += o.totalCents;
+                }
                 return d;
             }
             @Override public void ok(Data d) { root.removeAllViews(); fill(root, d); }
@@ -85,9 +89,9 @@ public class DashboardPage extends Page {
         stats.add(Cards.stat(host, "cart", "Vendas", String.valueOf(sales), Theme.success));
         stats.add(Cards.stat(host, "coin", "Receita (FC)", UI.coins(revenue), Theme.warn));
         stats.add(Cards.stat(host, "support", "Tickets abertos", String.valueOf(open), open > 0 ? Theme.danger : Theme.textFaint));
-        stats.add(Cards.stat(host, "layers", "FC em circulação", UI.coins(coins), Theme.accent2));
+        stats.add(Cards.stat(host, "wallet", "Pedidos Pix abertos", String.valueOf(d.openOrders), d.openOrders > 0 ? Theme.warn : Theme.textFaint));
+        stats.add(Cards.stat(host, "coin", "Faturado (Pix)", com.flowlabs.hub.admin.core.Models.brl(d.revenueCents), Theme.success));
         stats.add(Cards.stat(host, "key", "Códigos ativos", String.valueOf(active), Theme.accent));
-        stats.add(Cards.stat(host, "check", "Resgates", String.valueOf(redeemed), Theme.success));
         stats.add(Cards.stat(host, "shield", "Denúncias", String.valueOf(d.reports), d.reports > 0 ? Theme.danger : Theme.textFaint));
         root.addView(UI.section(host, "Números"));
         root.addView(UI.grid(host, stats, host.wide() ? 5 : 3, 10));

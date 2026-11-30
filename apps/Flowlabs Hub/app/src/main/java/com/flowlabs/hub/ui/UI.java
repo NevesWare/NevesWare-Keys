@@ -437,6 +437,19 @@ public final class UI {
         return l;
     }
 
+    /** "9,90" / "9.90" / "10" → centavos. */
+    public static long parseCents(String s, long def) {
+        try {
+            String t = s.trim().replace("R$", "").replace(" ", "");
+            if (t.contains(",")) t = t.replace(".", "").replace(",", ".");
+            return Math.round(Double.parseDouble(t) * 100);
+        } catch (Exception e) { return def; }
+    }
+
+    public static String centsText(long cents) {
+        return String.format(Locale.ROOT, "%d,%02d", cents / 100, cents % 100);
+    }
+
     public static long parseLong(String s, long def) {
         try { return Long.parseLong(s.trim()); } catch (Exception e) { return def; }
     }

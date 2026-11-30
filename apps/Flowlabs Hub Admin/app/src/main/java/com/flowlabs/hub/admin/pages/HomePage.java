@@ -121,6 +121,13 @@ public class HomePage extends Page {
             @Override public void onClick(View x) { host.push(new SettingsPages.Wallet()); }
         });
         bal.addView(wallet);
+        View buy = UI.fab(host, "plus", 44, new View.OnClickListener() {
+            @Override public void onClick(View x) { host.push(new CoinShopPage()); }
+        });
+        LinearLayout.LayoutParams bl = UI.lp(UI.dp(host, 44), UI.dp(host, 44));
+        bl.leftMargin = UI.dp(host, 8);
+        buy.setLayoutParams(bl);
+        bal.addView(buy);
         card.addView(bal);
         if ("vip".equals(u.role) && u.vipUntil > 0) {
             TextView vip = UI.caption(host, "VIP até " + UI.date(u.vipUntil));

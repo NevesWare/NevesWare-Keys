@@ -287,8 +287,11 @@ public final class SettingsPages {
             btns.addView(daily);
             card.addView(btns);
             card.addView(UI.space(host, 6));
-            card.addView(UI.button(host, "Comprar Flow Coins · em breve", "plus", 3, new View.OnClickListener() {
-                @Override public void onClick(View x) { UI.alert(host, "Comprar moedas", "Os pacotes de Flow Coins chegam em breve!"); }
+            card.addView(UI.button(host, "Comprar Flow Coins (Pix)", "plus", 1, new View.OnClickListener() {
+                @Override public void onClick(View x) { host.push(new CoinShopPage()); }
+            }));
+            card.addView(UI.button(host, "Meus pedidos", "wallet", 3, new View.OnClickListener() {
+                @Override public void onClick(View x) { host.push(new OrdersPage()); }
             }));
             root.addView(card);
 

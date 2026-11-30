@@ -53,7 +53,13 @@ create table if not exists public.app_config (
   apk_size            bigint not null default 0,
   slow_mode_sec       int not null default 0,
   banned_words        text not null default '',
-  chat_images         boolean not null default true
+  chat_images         boolean not null default true,
+  pix_key             text not null default '',
+  pix_key_type        text not null default 'aleatoria',
+  pix_name            text not null default '',
+  pix_city            text not null default '',
+  pix_instructions    text not null default '',
+  coin_shop_enabled   boolean not null default true
 );
 insert into public.app_config (id) values (1) on conflict do nothing;
 
@@ -122,6 +128,7 @@ create table if not exists public.tickets (
   user_id    uuid not null references public.profiles(id) on delete cascade,
   subject    text not null,
   status     text not null default 'aberto' check (status in ('aberto','respondido','fechado')),
+  order_id   uuid,  -- pedido de saldo ligado ao atendimento
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -149,6 +156,47 @@ create table if not exists public.chat_messages (
   check (text <> '' or image_url <> '')
 );
 
+-- ---------- loja de saldo: packs vendidos por Pix ----------
+create table if not exists public.coin_packs (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  description     text not null default '',
+  badge           text not null default '',
+  status          text not null default 'disponivel' check (status in ('disponivel','esgotado','em_breve','indisponivel')),
+  coins           bigint not null check (coins > 0),
+  bonus_coins     bigint not null default 0 check (bonus_coins >= 0),
+  price_cents     bigint not null check (price_cents > 0),
+  old_price_cents bigint not null default 0 check (old_price_cents >= 0),
+  stock           int not null default 0 check (stock >= 0),
+  sold            int not null default 0,
+  per_user        int not null default 0 check (per_user >= 0),
+  sort_order      int not null default 0,
+  featured        boolean not null default false,
+  promo_ends_at   timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create table if not exists public.orders (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null references public.profiles(id) on delete cascade,
+  pack_id        uuid references public.coin_packs(id) on delete set null,
+  pack_name      text not null,
+  coins          bigint not null,
+  price_cents    bigint not null,
+  discount_cents bigint not null default 0,
+  total_cents    bigint not null,
+  promo_code     text not null default '',
+  status         text not null default 'aguardando_pagamento'
+                 check (status in ('aguardando_pagamento','comprovante_enviado','aprovado','recusado','cancelado')),
+  ticket_id      uuid references public.tickets(id) on delete set null,
+  redeem_code    text not null default '',
+  note           text not null default '',
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists orders_user on public.orders(user_id);
+
 -- ---------- denúncias do chat ----------
 create table if not exists public.reports (
   id          uuid primary key default gen_random_uuid(),
@@ -166,7 +214,9 @@ create table if not exists public.reports (
 create table if not exists public.codes (
   code        text primary key check (code = upper(code) and char_length(code) >= 4),
   kind        text not null default 'saldo' check (kind in ('saldo','item','promo')),
-  item_id     uuid references public.items(id) on delete cascade,  -- item liberado (item) ou alvo do desconto (promo; null = loja toda)
+  item_id     uuid,          -- item liberado (item) ou alvo do desconto (promo: item ou pack; null = todos)
+  applies_to  text not null default 'itens' check (applies_to in ('itens','packs','tudo')),
+  owner_id    uuid references public.profiles(id) on delete cascade,  -- só esta conta resgata (códigos de pedidos)
   coins       bigint not null default 0 check (coins >= 0),
   vip_days    int not null default 0 check (vip_days >= 0),
   discount_pct   int not null default 0 check (discount_pct between 0 and 100),
@@ -246,6 +296,11 @@ begin
   new.staff := is_staff();
   new.author_id := auth.uid();
   update tickets set updated_at = now(), status = case when new.staff then 'respondido' else 'aberto' end where id = new.ticket_id;
+  -- foto enviada pelo cliente num atendimento de pedido = comprovante
+  if not new.staff and new.image_url <> '' then
+    update orders set status = 'comprovante_enviado', updated_at = now()
+     where status = 'aguardando_pagamento' and id = (select order_id from tickets where id = new.ticket_id);
+  end if;
   return new;
 end $$;
 drop trigger if exists on_ticket_message on public.ticket_messages;
@@ -328,6 +383,7 @@ begin
   if coalesce(trim(p_promo), '') <> '' then
     select * into c from codes where code = upper(trim(p_promo));
     if c is null or c.kind <> 'promo' then raise exception 'Código promocional inválido'; end if;
+    if c.applies_to = 'packs' then raise exception 'Este código vale só na loja de saldo'; end if;
     perform code_check(c, me, '');
     if c.item_id is not null and c.item_id <> it.id then raise exception 'Este código não vale para este item'; end if;
     off := case when c.discount_pct > 0 then it.price * c.discount_pct / 100 else c.discount_fixed end;
@@ -373,7 +429,8 @@ begin
   if me is null or me.banned then raise exception 'Conta inválida'; end if;
   select * into c from codes where code = upper(trim(p_code)) for update;
   if c is null then raise exception 'Código inválido'; end if;
-  if c.kind = 'promo' then raise exception 'Este é um código promocional: use na hora de comprar um item'; end if;
+  if c.kind = 'promo' then raise exception 'Este é um código promocional: use na hora de comprar'; end if;
+  if c.owner_id is not null and c.owner_id <> me.id then raise exception 'Este código pertence a outra conta'; end if;
   perform code_check(c, me, p_device);
   perform set_config('flowlabs.trusted', 'on', true);
   if c.kind = 'item' then
@@ -400,6 +457,111 @@ begin
   return msg || '!';
 end $$;
 grant execute on function public.redeem_code(text, text) to authenticated;
+
+-- ---------- loja de saldo ----------
+create or replace function public.quote_pack(p_pack uuid, p_promo text default '') returns json
+language plpgsql security definer set search_path = public as $$
+declare pk coin_packs; c codes; me profiles; off bigint := 0;
+begin
+  select * into me from profiles where id = auth.uid();
+  select * into pk from coin_packs where id = p_pack;
+  if pk is null then raise exception 'Pack não encontrado'; end if;
+  if coalesce(trim(p_promo), '') <> '' then
+    select * into c from codes where code = upper(trim(p_promo));
+    if c is null or c.kind <> 'promo' then raise exception 'Código promocional inválido'; end if;
+    if c.applies_to = 'itens' then raise exception 'Este código vale só para itens da loja'; end if;
+    perform code_check(c, me, '');
+    if c.item_id is not null and c.item_id <> pk.id then raise exception 'Este código não vale para este pack'; end if;
+    off := case when c.discount_pct > 0 then pk.price_cents * c.discount_pct / 100 else c.discount_fixed * 100 end;
+    off := least(pk.price_cents - 1, greatest(0, off));
+  end if;
+  return json_build_object('original', pk.price_cents, 'discount', off, 'total', pk.price_cents - off, 'code', coalesce(c.code, ''));
+end $$;
+grant execute on function public.quote_pack(uuid, text) to authenticated;
+
+-- cria o pedido + atendimento com as instruções do Pix; devolve o id do pedido
+create or replace function public.create_order(p_pack uuid, p_promo text default '') returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me profiles; pk coin_packs; cfg app_config; q json; o_id uuid; t_id uuid; mine int; open_n int; total bigint;
+begin
+  select * into me from profiles where id = auth.uid();
+  if me is null or me.banned then raise exception 'Conta inválida'; end if;
+  select * into cfg from app_config where id = 1;
+  if not cfg.coin_shop_enabled then raise exception 'A loja de saldo está fechada no momento'; end if;
+  if cfg.pix_key = '' then raise exception 'Pagamento ainda não configurado pela equipe'; end if;
+  select * into pk from coin_packs where id = p_pack for update;
+  if pk is null or pk.status <> 'disponivel' or (pk.stock > 0 and pk.sold >= pk.stock) then
+    raise exception 'Este pack não está disponível';
+  end if;
+  select count(*) into mine from orders where user_id = me.id and pack_id = pk.id and status in ('aguardando_pagamento','comprovante_enviado','aprovado');
+  if pk.per_user > 0 and mine >= pk.per_user then raise exception 'Limite de % por conta neste pack', pk.per_user; end if;
+  select count(*) into open_n from orders where user_id = me.id and status in ('aguardando_pagamento','comprovante_enviado');
+  if open_n >= 3 then raise exception 'Você já tem pedidos aguardando. Finalize ou cancele antes de abrir outro.'; end if;
+  q := quote_pack(p_pack, p_promo);
+  total := (q->>'total')::bigint;
+  insert into tickets (user_id, subject) values (me.id, 'Pedido ' || pk.name) returning id into t_id;
+  insert into orders (user_id, pack_id, pack_name, coins, price_cents, discount_cents, total_cents, promo_code, ticket_id)
+  values (me.id, pk.id, pk.name, pk.coins + pk.bonus_coins, pk.price_cents, (q->>'discount')::bigint, total, q->>'code', t_id)
+  returning id into o_id;
+  update tickets set order_id = o_id where id = t_id;
+  insert into ticket_messages (ticket_id, author_id, text, staff) values
+    (t_id, me.id, 'Quero comprar o pack ' || pk.name || ' por R$ ' || to_char(total / 100.0, 'FM999G990D00'), false);
+  return o_id;
+end $$;
+grant execute on function public.create_order(uuid, text) to authenticated;
+
+-- equipe aprova: cria código de saldo de uso único preso ao comprador e responde no atendimento
+create or replace function public.approve_order(p_order uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare o orders; code_txt text; abc text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int;
+begin
+  if not is_staff() then raise exception 'Apenas a equipe'; end if;
+  select * into o from orders where id = p_order for update;
+  if o is null or o.status not in ('aguardando_pagamento','comprovante_enviado') then raise exception 'Pedido já finalizado'; end if;
+  loop
+    code_txt := 'PIX-';
+    for i in 1..8 loop
+      if i = 5 then code_txt := code_txt || '-'; end if;
+      code_txt := code_txt || substr(abc, 1 + floor(random() * length(abc))::int, 1);
+    end loop;
+    exit when not exists (select 1 from codes where code = code_txt);
+  end loop;
+  insert into codes (code, kind, coins, max_uses, per_account, owner_id, note)
+  values (code_txt, 'saldo', o.coins, 1, 1, o.user_id, 'Pedido ' || o.id);
+  update orders set status = 'aprovado', redeem_code = code_txt, updated_at = now() where id = o.id;
+  update coin_packs set sold = sold + 1 where id = o.pack_id;
+  if o.promo_code <> '' then
+    update codes set uses = uses + 1 where code = o.promo_code;
+    insert into code_redemptions (code, user_id) values (o.promo_code, o.user_id);
+  end if;
+  insert into ticket_messages (ticket_id, author_id, text) values
+    (o.ticket_id, auth.uid(), 'Pagamento confirmado! Seu código de resgate: ' || code_txt);
+  return code_txt;
+end $$;
+grant execute on function public.approve_order(uuid) to authenticated;
+
+create or replace function public.reject_order(p_order uuid, p_reason text default '') returns void
+language plpgsql security definer set search_path = public as $$
+declare o orders;
+begin
+  if not is_staff() then raise exception 'Apenas a equipe'; end if;
+  select * into o from orders where id = p_order for update;
+  if o is null or o.status not in ('aguardando_pagamento','comprovante_enviado') then raise exception 'Pedido já finalizado'; end if;
+  update orders set status = 'recusado', note = coalesce(p_reason, ''), updated_at = now() where id = o.id;
+  insert into ticket_messages (ticket_id, author_id, text) values
+    (o.ticket_id, auth.uid(), 'Pedido recusado' || case when coalesce(p_reason, '') <> '' then ': ' || p_reason else '.' end);
+end $$;
+grant execute on function public.reject_order(uuid, text) to authenticated;
+
+create or replace function public.cancel_order(p_order uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update orders set status = 'cancelado', updated_at = now()
+   where id = p_order and user_id = auth.uid() and status in ('aguardando_pagamento','comprovante_enviado');
+  if not found then raise exception 'Pedido não encontrado ou já finalizado'; end if;
+  update tickets set status = 'fechado' where id = (select ticket_id from orders where id = p_order);
+end $$;
+grant execute on function public.cancel_order(uuid) to authenticated;
 
 -- equipe: dar ou tirar um item de uma conta
 create or replace function public.grant_item(p_user uuid, p_item uuid, p_give boolean) returns void
@@ -473,6 +635,8 @@ alter table public.chat_messages   enable row level security;
 alter table public.codes           enable row level security;
 alter table public.code_redemptions enable row level security;
 alter table public.reports          enable row level security;
+alter table public.coin_packs       enable row level security;
+alter table public.orders           enable row level security;
 
 create policy "perfil: ler o próprio ou equipe" on public.profiles for select using (id = auth.uid() or is_staff());
 create policy "perfil: editar o próprio ou equipe" on public.profiles for update using (id = auth.uid() or is_staff());
@@ -509,6 +673,10 @@ create policy "chat: enviar como si" on public.chat_messages for insert with che
 create policy "chat: equipe apaga" on public.chat_messages for delete using (is_staff());
 create policy "chat: equipe fixa" on public.chat_messages for update using (is_staff());
 
+create policy "packs: visíveis ou equipe" on public.coin_packs for select using (status <> 'indisponivel' or is_staff());
+create policy "packs: equipe gerencia" on public.coin_packs for all using (is_staff()) with check (is_staff());
+create policy "pedidos: próprios ou equipe" on public.orders for select using (user_id = auth.uid() or is_staff());
+
 create policy "denúncias: enviar" on public.reports for insert with check (reporter_id = auth.uid());
 create policy "denúncias: equipe vê" on public.reports for select using (is_staff() or reporter_id = auth.uid());
 create policy "denúncias: equipe resolve" on public.reports for update using (is_staff());
@@ -536,6 +704,15 @@ create policy "itens: baixa quem comprou" on storage.objects for select
   using (bucket_id = 'itens' and (is_staff() or exists (
     select 1 from items i join purchases p on p.item_id = i.id
     where p.user_id = auth.uid() and i.file_path = storage.objects.name)));
+
+-- ---------- dados iniciais da loja de saldo (edite pelo app admin) ----------
+insert into public.coin_packs (name, description, badge, coins, bonus_coins, price_cents, old_price_cents, sort_order, featured)
+select * from (values
+  ('Pack Inicial', 'Para começar na loja', '', 500::bigint, 0::bigint, 490::bigint, 0::bigint, 1, false),
+  ('Pack Popular', 'Inclui +200 Flow Coins de bônus', 'MAIS VENDIDO', 1200, 200, 990, 1290, 2, true),
+  ('Pack Pro', 'Inclui +750 Flow Coins de bônus', 'MELHOR CUSTO', 3000, 750, 2490, 0, 3, false),
+  ('Pack Lendário', 'Inclui +2.500 Flow Coins de bônus', '', 8000, 2500, 5990, 0, 4, false)
+) v where not exists (select 1 from public.coin_packs);
 
 -- Depois de criar sua conta (cadastro pelo Supabase Auth com metadata {"nick":"Neves"}),
 -- vire admin rodando estas duas linhas JUNTAS no SQL Editor:
