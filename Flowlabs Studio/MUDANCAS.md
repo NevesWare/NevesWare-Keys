@@ -1,3 +1,66 @@
+# FlowLabs Studio 2.4 — novidades desta versão
+
+## Editor de cena estilo Unity (2D e 3D)
+- Acabou a gaveta por cima das ferramentas: agora tem um **painel encaixado** com 4 abas:
+  - **Hierarquia** (objetos da cena), **Inspetor** (componentes), **Projeto** (pastas e assets) e **Console**.
+  - Em pé: o painel fica embaixo e a vista em cima. Arraste o cabeçalho para aumentar/diminuir; tocar na aba aberta minimiza.
+  - Deitado: o painel fica na direita, com a vista do lado.
+- **Girar a tela**: botão na barra da esquerda e no menu ⋯ (dá para editar deitado). Em Configurações > Editor dá para travar em pé ou deitado.
+- Barra de cima limpa: voltar, cena, **desfazer**, **refazer**, código (JSON), **play** e ⋯.
+- Barra de ferramentas na lateral da vista: **+ objeto**, mover, girar, escalar, olhar, vista (grade, encaixe, ângulos, esqueletos, prévia), focar e girar a tela.
+- **Projeto (explorador de assets)**: navega nas pastas do projeto com miniaturas.
+  - Criar pasta, script (com modelos), cena, imagem (pixel art) e prefab.
+  - Importar imagem, som, modelo 3D e **animação 3D**.
+  - Tocar num arquivo mostra o que dá para fazer: usar como sprite/textura/fundo, folha de animação, colocar modelo na cena, abrir cena, colocar script no objeto, editar imagem, renomear (atualiza a cena), apagar.
+  - **Organizar pastas**: cria cenas, scripts, img, texturas, modelos, animacoes, sons e prefabs.
+- **Console**: mostra avisos e erros do editor, e o botão **Verificar cena** procura arquivos faltando, alvos que não existem, física sem colisor, falta de chão, etc. Tocar na linha leva ao objeto. "Copiar tudo" para colar no Claude.
+- **Novo objeto** separado por grupos (Personagens, Formas, Mundo, Luzes, Lógica, Interface e efeitos).
+
+## Mundo 3D
+- **Terreno**: 8 estilos procedurais (planície, colinas, montanhas, ilha, dunas, cânion, crateras, vale com rio), semente, altura, tamanho, detalhe, água e visual low-poly.
+- **Esculpir o terreno** com o dedo: elevar, abaixar, suavizar e achatar, com raio e força. Dois dedos continuam movendo a vista.
+- **Luzes**: lâmpada, holofote, sol, ambiente e céu (aparecem como bolinha da cor da luz no editor).
+- **Câmeras do jogo**: terceira pessoa, primeira pessoa, de cima, de lado (2.5D), órbita e fixa.
+- Presets: Boneco jogável, NPC parado, **NPC que segue**, **Inimigo 3D**, plataforma móvel, moeda girando, porta e área de perigo.
+- **Importar animação** (FBX/GLB, ex.: Mixamo) para um modelo; a lista de animações extras aparece no inspetor.
+
+## Lógica sem programar (comportamentos)
+- 15 comportamentos prontos para 2D e 3D: girar, flutuar, patrulha, seguir, projétil, 8 direções, plataforma, piscar, arrastar, destruir fora da tela, coletável, perigo, gerador, porta e câmera segue.
+- **Presets de controles**: plataforma, ação, tiro/1ª pessoa, D-pad, corrida, só toque e nenhum.
+- **Modelos de script**: vazio, jogador de plataforma, top-down, inimigo, coletável, porta, gerador, temporizador e jogador 3D.
+
+## 2D
+- **Editor de animação 2D**: escolhe a folha de sprites, fatia sozinho, toca nos quadros para montar cada animação, fps, loop, inicial e prévia tocando.
+- Presets novos: jogador top-down, inimigo patrulha, plataforma móvel, moeda, espinho, porta e gerador.
+
+## Editor de imagem / pixel art (novo)
+- Lápis, borracha, balde, conta-gotas, linha, retângulo, círculo (contorno ou cheio), **espelho**, grade, tamanho do pincel 1–8 px, transparência.
+- Zoom e mover com dois dedos, desfazer/refazer, virar, girar 90°, trocar uma cor na imagem toda, mudar tamanho (esticar ou recortar).
+- Salva PNG no projeto. Abre pelo explorador do editor de cena, pelo editor de animação ou tocando numa imagem do projeto > **Editar (pixel art)**.
+- Funciona deitado (ferramentas na esquerda, cores na direita).
+
+## App
+- Tudo **centralizado** na abertura (logo, nome, frase, versão e direitos) e o mesmo padrão em mensagens, títulos das folhas e telas de PIN.
+- **Início cabe numa tela**: criar (App, Jogo 2D, Jogo 3D, Site) numa linha, abrir (Pasta, Importar zip, Zips) noutra e os 3 projetos recentes. Sem botão flutuante por cima dos cartões (o "+" foi para a aba Projetos).
+- **Barra de baixo** nova: pílula fina; só a aba atual mostra o nome.
+- Ícones novos e fáceis de reconhecer: brilho = IA/Claude, mapa = estrutura do projeto, robô = APK, controles deslizantes = ajustes, escudo = segurança.
+- O designer de layouts também ganhou painéis encaixados (não cobrem mais a tela do celular).
+- **Configurações completas**, por categoria:
+  - Conta; **Aparência** (tema, vidro, animações, tamanho do texto); **Editor** (fonte, quebra, salvar, orientação dos editores, abrir jogos direto no editor).
+  - **Acessibilidade** (texto grande, alto contraste, reduzir movimento, vibrar ao tocar, confirmar antes de apagar).
+  - **Notificações** (APK pronto, erro ao compilar, som, lembrete de backup a cada X dias, testar).
+  - **Segurança e privacidade** (PIN ao abrir, PIN para apagar projetos, trocar/remover PIN, bloquear prints, manter conectado).
+  - **Armazenamento e backup** (pastas, espaço usado, backup de todos os projetos, chave de assinatura, limpar backups/cache).
+  - **Projetos** (começo do pacote, orientação padrão), Comunidade e Sobre.
+
+## O que testar
+1. Abrir o app: splash centralizado; criar PIN em Configurações > Segurança e fechar/abrir o app.
+2. Início: tudo cabe sem rolar; a barra de baixo não cobre nada.
+3. Jogo 3D > Cena: painel com as 4 abas; arrastar o cabeçalho; botão girar a tela; + > Mundo > Terreno > um estilo; ferramentas de esculpir; + > Luzes.
+4. Aba Projeto: Organizar pastas, importar uma imagem, tocar nela > Editar (pixel art), desenhar e salvar.
+5. Jogo 2D: + > Inimigo patrulha / Moeda / Porta; ⋯ > Verificar cena; Play.
+6. Compilar um APK com o app em segundo plano: chega a notificação "APK pronto".
+
 # FlowLabs Studio 2.3 — novidades desta versão
 
 ## Editor de jogo 3D de verdade

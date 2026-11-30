@@ -187,7 +187,13 @@
     '.flow-bts{position:absolute;right:24px;bottom:30px;display:flex;flex-direction:row-reverse;gap:16px;align-items:flex-end}',
     '.flow-bt{width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);color:#fff;font:600 20px sans-serif;display:flex;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}',
     '.flow-bt.on{background:rgba(255,255,255,.35)}',
-    '.flow-bt:nth-child(2){margin-bottom:46px}'
+    '.flow-bt:nth-child(2){margin-bottom:46px}',
+    '.flow-dpad{position:absolute;left:24px;bottom:24px;width:150px;height:150px}',
+    '.flow-dpad.setas{width:170px;height:70px}',
+    '.flow-dp{position:absolute;width:50px;height:50px;border-radius:14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;display:flex;align-items:center;justify-content:center;font:18px sans-serif;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}',
+    '.flow-dp.on{background:rgba(255,255,255,.4)}',
+    '.flow-dp.cima{left:50px;top:0}.flow-dp.baixo{left:50px;bottom:0}.flow-dp.esq{left:0;top:50px}.flow-dp.dir{right:0;top:50px}',
+    '.flow-dpad.setas .flow-dp{width:70px;height:70px;top:0}.flow-dpad.setas .esq{left:0}.flow-dpad.setas .dir{right:0;left:auto}'
   ].join('\n');
 
   function injetarCss() {
@@ -1050,9 +1056,148 @@
     if (falta === 0) pronto();
   }
 
+  // ---------------- comportamentos prontos (como "behaviors" do Construct/GDevelop) ----------------
+  // {"tipo":"comportamento","preset":"girar","velocidade":90}  — funcionam em 2D (pixels) e 3D (metros)
+  function eh3() { return jogo.cena && jogo.cena.dimensao === '3d'; }
+  var COMPORTAMENTOS = Flow.comportamentos = {
+    girar: { atualizar: function (o, j, dt) { o.rotacao += num(this.comp.velocidade, 90) * dt; } },
+    flutuar: {
+      iniciar: function (o) { this.base = eh3() ? o.z : o.y; this.t = Math.random() * 6; },
+      atualizar: function (o, j, dt) {
+        this.t += dt * num(this.comp.velocidade, 2);
+        var a = num(this.comp.amplitude, eh3() ? 0.25 : 8) * Math.sin(this.t);
+        if (eh3()) o.z = this.base + a; else o.y = this.base + a;
+      }
+    },
+    patrulha: {
+      iniciar: function (o) { this.x0 = o.x; this.y0 = o.y; this.dir = 1; },
+      atualizar: function (o, j, dt) {
+        var eixo = this.comp.eixo === 'y' ? 'y' : 'x', base = eixo === 'x' ? this.x0 : this.y0;
+        var d = num(this.comp.distancia, eh3() ? 3 : 100), v = num(this.comp.velocidade, eh3() ? 2 : 80);
+        var fis = o.comps.fisica && (o.comps.fisica.corpo || 'dinamico') === 'dinamico';
+        if (fis) o['v' + eixo] = v * this.dir; else o[eixo] += v * this.dir * dt;
+        if (o[eixo] > base + d) this.dir = -1; else if (o[eixo] < base - d) this.dir = 1;
+        if (o.comps.sprite && eixo === 'x') o.comps.sprite.inverterX = this.dir < 0;
+        if (eh3()) o.rotacao = eixo === 'x' ? (this.dir > 0 ? -90 : 90) : (this.dir > 0 ? 180 : 0);
+      }
+    },
+    seguir: {
+      atualizar: function (o, j, dt) {
+        var alvo = j.encontrar(this.comp.alvo || 'Jogador'); if (!alvo) return;
+        var dx = alvo.x - o.x, dy = alvo.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
+        var min = num(this.comp.distanciaMin, eh3() ? 1.2 : 40), max = num(this.comp.distanciaMax, 1e9), v = num(this.comp.velocidade, eh3() ? 2.5 : 90);
+        var fis = o.comps.fisica && (o.comps.fisica.corpo || 'dinamico') === 'dinamico';
+        if (d > min && d < max) {
+          var vx = dx / d * v, vy = dy / d * v;
+          if (fis) { o.vx = vx; if (eh3()) o.vy = vy; } else { o.x += vx * dt; o.y += vy * dt; }
+          if (eh3()) o.rotacao = -Math.atan2(dx, dy) * 180 / Math.PI;
+          else if (o.comps.sprite) o.comps.sprite.inverterX = dx < 0;
+        } else if (fis) { o.vx = 0; if (eh3()) o.vy = 0; }
+      }
+    },
+    projetil: {
+      iniciar: function () { this.t = 0; },
+      atualizar: function (o, j, dt) {
+        var v = num(this.comp.velocidade, eh3() ? 12 : 400), a = (o.rotacao || 0) * Math.PI / 180;
+        if (eh3()) { o.x += -Math.sin(-a) * v * dt; o.y += Math.cos(-a) * v * dt; } else { o.x += Math.cos(a) * v * dt; o.y += Math.sin(a) * v * dt; }
+        this.t += dt;
+        if (this.t > num(this.comp.vida, 3)) j.destruir(o);
+      },
+      aoColidir: function (o, outro, j) { if (this.comp.destruirAoBater !== false && (!this.comp.tagAlvo || outro.tag === this.comp.tagAlvo)) j.destruir(o); }
+    },
+    oitoDirecoes: {
+      atualizar: function (o, j, dt) {
+        var v = num(this.comp.velocidade, eh3() ? 4 : 160), e = Flow.entrada;
+        var fis = o.comps.fisica && (o.comps.fisica.corpo || 'dinamico') === 'dinamico';
+        if (fis) { o.vx = e.eixoX * v; o.vy = e.eixoY * v; } else { o.x += e.eixoX * v * dt; o.y += e.eixoY * v * dt; }
+        if (this.comp.girar !== false && (e.eixoX || e.eixoY)) o.rotacao = eh3() ? -Math.atan2(e.eixoX, e.eixoY) * 180 / Math.PI : Math.atan2(e.eixoY, e.eixoX) * 180 / Math.PI;
+      }
+    },
+    plataforma: {
+      atualizar: function (o, j, dt) {
+        var e = Flow.entrada;
+        o.vx = e.eixoX * num(this.comp.velocidade, 190);
+        if (o.comps.sprite && e.eixoX) o.comps.sprite.inverterX = e.eixoX < 0;
+        if (o.noChao && e.pressionou(this.comp.botao || 'A')) { o.vy = -num(this.comp.pulo, 560); Flow.vibrar(12); }
+        if (o.comps.animacao) o.tocarAnimacao(!o.noChao ? 'pular' : Math.abs(o.vx) > 5 ? 'andar' : 'parado');
+      }
+    },
+    piscar: {
+      iniciar: function () { this.t = 0; },
+      atualizar: function (o, j, dt) { if (this.comp.ativo === false) return; this.t += dt; var i = num(this.comp.intervalo, 0.4); o.visivel = Math.floor(this.t / i) % 2 === 0; if (this.comp.duracao && this.t > num(this.comp.duracao)) { o.visivel = true; this.comp.ativo = false; } }
+    },
+    arrastar: {
+      atualizar: function (o, j) {
+        var t = Flow.entrada.toque;
+        if (t.comecou) {
+          var b = Flow.caixaColisor(o);
+          var w = b ? (b.r - b.l) / 2 : 30, h = b ? (b.b - b.t) / 2 : 30;
+          this.pego = Math.abs(t.x - o.x) < w + 10 && Math.abs(t.y - o.y) < h + 10;
+          this.dx = o.x - t.x; this.dy = o.y - t.y;
+        }
+        if (!t.ativo) this.pego = false;
+        if (this.pego) { o.x = t.x + this.dx; o.y = t.y + this.dy; o.vx = o.vy = 0; }
+      }
+    },
+    destruirFora: {
+      atualizar: function (o, j) {
+        var m = num(this.comp.margem, eh3() ? 40 : 600), c = j.camera;
+        if (eh3()) { if (o.z < -m || Math.abs(o.x) > m * 5 || Math.abs(o.y) > m * 5) j.destruir(o); }
+        else if (Math.abs(o.x - c.x) > j.largura / 2 + m || Math.abs(o.y - c.y) > j.altura / 2 + m) j.destruir(o);
+      }
+    },
+    coletavel: {
+      aoColidir: function (o, outro, j) {
+        if (outro.tag !== (this.comp.tagColetor || 'jogador')) return;
+        var v = this.comp.variavel || 'pontos';
+        j.var[v] = (Number(j.var[v]) || 0) + num(this.comp.valor, 1);
+        if (this.comp.som) Flow.som.tocar(this.comp.som);
+        Flow.vibrar(15);
+        if (o.comps.particulas && o.comps.particulas.explodir) o.comps.particulas.explodir(16);
+        j.destruir(o);
+      }
+    },
+    perigo: {
+      aoColidir: function (o, outro, j) {
+        if (outro.tag !== (this.comp.tagAlvo || 'jogador')) return;
+        Flow.vibrar(80);
+        if (this.comp.acao === 'destruir') j.destruir(outro); else j.reiniciar();
+      }
+    },
+    gerador: {
+      iniciar: function () { this.t = 0; },
+      atualizar: function (o, j, dt) {
+        this.t += dt;
+        if (this.t >= num(this.comp.intervalo, 2)) {
+          this.t = 0;
+          var esp = num(this.comp.espalhar, 0), n = j.criar(this.comp.objeto || '', o.x + (Math.random() - 0.5) * esp, o.y + (Math.random() - 0.5) * esp);
+          if (n && eh3()) n.z = o.z;
+        }
+      }
+    },
+    porta: {
+      aoColidir: function (o, outro, j) {
+        if (outro.tag !== (this.comp.tagAlvo || 'jogador')) return;
+        if (this.comp.cena) j.mudarCena(this.comp.cena);
+        else if (this.comp.mensagem) Flow.toast(this.comp.mensagem);
+      }
+    },
+    cameraSegue: { iniciar: function (o, j) { if (eh3()) { j.cena.camera3d = j.cena.camera3d || {}; j.cena.camera3d.seguir = o.nome; } else j.camera.seguir = o.nome; } }
+  };
+  Flow.NOMES_COMPORTAMENTOS = Object.keys(COMPORTAMENTOS);
+
   function criarObjeto(def) {
     var o = new Obj(def, jogo);
     cada(o.lista, function (c) {
+      if (c.tipo === 'comportamento') {
+        var dc = COMPORTAMENTOS[c.preset];
+        if (!dc) { console.warn('Comportamento desconhecido: ' + c.preset); return; }
+        if (c.ativo === false) return;
+        var ic = Object.create(dc);
+        ic.def = dc; ic.nome = 'comportamento ' + c.preset; ic.obj = o; ic.comp = c;
+        o.scripts.push(ic);
+        return;
+      }
       if (c.tipo === 'script' || c.tipo === 'nos') {
         var nome = nomeScript(c), d = scripts[nome];
         if (!d) { if (c.tipo === 'script' && !c.arquivo) return; console.warn('Script "' + nome + '" nao registrado (use Flow.script(\'' + nome + '\', {...}))'); return; }
@@ -1217,12 +1362,29 @@
     return { l: o.x - w, t: o.y - h, r: o.x + w, b: o.y + h };
   }
 
+  /** Controles prontos: plataforma, acao, fps, dpad, corrida, toque, nenhum. Campos escritos na cena valem mais. */
+  var PRESETS_CONTROLES = {
+    plataforma: { joystick: true, botoes: ['A'] },
+    acao: { joystick: true, botoes: ['A', 'B', 'C'] },
+    fps: { joystick: true, botoes: ['A', 'B'] },
+    dpad: { dpad: true, botoes: ['A', 'B'] },
+    corrida: { setas: true, botoes: ['A', 'B'] },
+    toque: {},
+    nenhum: {}
+  };
+  Flow.PRESETS_CONTROLES = PRESETS_CONTROLES;
   function controles(c) {
     if (ctlEl && ctlEl.parentNode) ctlEl.parentNode.removeChild(ctlEl);
     ctlEl = null;
     entrada._joyX = entrada._joyY = 0;
     entrada._btTela = {};
-    if (!c.joystick && !(c.botoes && c.botoes.length)) return;
+    if (c.preset && PRESETS_CONTROLES[c.preset]) {
+      var pc = PRESETS_CONTROLES[c.preset], cc = {};
+      for (var k0 in pc) cc[k0] = pc[k0];
+      for (var k1 in c) if (k1 !== 'preset') cc[k1] = c[k1];
+      c = cc;
+    }
+    if (!c.joystick && !c.dpad && !c.setas && !(c.botoes && c.botoes.length)) return;
     ctlEl = doc.createElement('div');
     ctlEl.className = 'flow-ctl';
     raiz.appendChild(ctlEl);
@@ -1246,6 +1408,24 @@
       var soltar = function (ev) { if (ativo !== ev.pointerId) return; ativo = null; k.style.transform = ''; entrada._joyX = entrada._joyY = 0; };
       j.addEventListener('pointerup', soltar);
       j.addEventListener('pointercancel', soltar);
+    }
+    if (c.dpad || c.setas) {
+      var dp = doc.createElement('div'); dp.className = 'flow-dpad' + (c.setas ? ' setas' : '');
+      var dirs = c.setas ? [['esq', -1, 0, '◀'], ['dir', 1, 0, '▶']] : [['cima', 0, -1, '▲'], ['esq', -1, 0, '◀'], ['dir', 1, 0, '▶'], ['baixo', 0, 1, '▼']];
+      var apertados = {};
+      var calc = function () {
+        var x = 0, y = 0;
+        for (var n in apertados) if (apertados[n]) { x += apertados[n][0]; y += apertados[n][1]; }
+        entrada._joyX = limitar(x, -1, 1); entrada._joyY = limitar(y, -1, 1);
+      };
+      cada(dirs, function (d) {
+        var b = doc.createElement('div'); b.className = 'flow-dp ' + d[0]; b.textContent = d[3];
+        b.addEventListener('pointerdown', function (ev) { apertados[d[0]] = [d[1], d[2]]; b.classList.add('on'); calc(); try { b.setPointerCapture(ev.pointerId); } catch (e) { } ev.preventDefault(); Flow.vibrar(6); });
+        var up = function () { apertados[d[0]] = null; b.classList.remove('on'); calc(); };
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+        dp.appendChild(b);
+      });
+      ctlEl.appendChild(dp);
     }
     if (c.botoes && c.botoes.length) {
       var bts = doc.createElement('div'); bts.className = 'flow-bts';
@@ -1674,6 +1854,9 @@
       var ex = e.eixoX, ey = e.eixoY, forca = Math.min(1, Math.sqrt(ex * ex + ey * ey));
       var v = forca > 0.85 && (e.botao(pc.botaoCorrer || 'B') || pc.correrSempre) ? corre : vel;
       // direita = (cos yaw, -sin yaw); frente = (-sin yaw, -cos yaw)
+      var modo = (jogo.cena.camera3d || {}).modo;
+      if (modo === 'lado') { yaw = 0; ey = 0; }
+      if (modo === 'cima' || modo === 'fixa') yaw = 0;
       var mx = ex * Math.cos(yaw) + ey * Math.sin(yaw), my = -ex * Math.sin(yaw) + ey * Math.cos(yaw);
       o.vx = mx * v; o.vy = my * v;
       if (forca > 0.1) o.rotacao = -Math.atan2(mx, my) / RAD;
@@ -1684,9 +1867,10 @@
 
   function fisica3d(dt) {
     personagens3d(dt);
-    var objs = jogo.objetos, solidos = [], dinam = [], todos = [];
+    var objs = jogo.objetos, solidos = [], dinam = [], todos = [], terrenos = [];
     cada(objs, function (o) {
       if (!o.ativo) return;
+      if (o.comps.terreno) { terrenos.push(o); return; }
       if (o.z == null) o.z = num(o.def.z);
       if (o.vz == null) o.vz = 0;
       var f = o.comps.fisica, col = o.comps.colisor;
@@ -1713,6 +1897,14 @@
           o[k] += desl;
           if (k === 'z' && desl > 0) o.noChao = true;
           if ((desl > 0 && o[vk] < 0) || (desl < 0 && o[vk] > 0)) o[vk] = -o[vk] * num(f.quique, 0);
+        }
+      }
+      // chao do terreno (relevo esculpido / gerado)
+      if (terrenos.length && Flow.d3) {
+        var meia = (dims3(o).z1 - dims3(o).z0) / 2;
+        for (var tt = 0; tt < terrenos.length; tt++) {
+          var hT = Flow.d3.alturaTerreno(terrenos[tt], terrenos[tt].comps.terreno, o.x, o.y);
+          if (hT != null && o.z - meia < hT) { o.z = hT + meia; if (o.vz < 0) o.vz = 0; o.noChao = true; }
         }
       }
       if (o.noChao) { var atr = f.atrito == null ? 0.2 : num(f.atrito); o.vx *= Math.max(0, 1 - atr * 6 * dt); o.vy *= Math.max(0, 1 - atr * 6 * dt); }
@@ -1756,8 +1948,8 @@
       if (cena.neblina) s.fog = new T.Fog(cena.fundo || '#101018', num(cena.neblina, 30) * 0.4, num(cena.neblina, 30));
       this.cam = new T.PerspectiveCamera(num((cena.camera3d || {}).campo, 60), 1, 0.1, 2000);
       var luz = cena.luz || {};
-      s.add(new T.HemisphereLight(0xffffff, 0x444466, num(luz.ambiente, 0.55)));
-      var sol = new T.DirectionalLight(luz.cor || 0xffffff, num(luz.intensidade, 0.9));
+      if (luz.padrao !== false) s.add(new T.HemisphereLight(0xffffff, 0x444466, num(luz.ambiente, 0.55)));
+      var sol = new T.DirectionalLight(luz.cor || 0xffffff, luz.padrao === false ? 0 : num(luz.intensidade, 0.9));
       sol.position.set(8, 20, 10);
       if (luz.sombras !== false) {
         sol.castShadow = true;
@@ -1773,7 +1965,7 @@
       var T = G.THREE;
       if (o.z == null) o.z = num(o.def.z);
       if (o.vz == null) o.vz = 0;
-      if (!T || (!o.comps.malha && !o.comps.modelo && !o.comps.boneco)) return;
+      if (!T || (!o.comps.malha && !o.comps.modelo && !o.comps.boneco && !o.comps.terreno && !o.comps.luz)) return;
       var r = Flow.d3.construir(o.comps, Flow._baseImagens || '', function (msg) { console.error(msg + ' @ ' + ((o.comps.modelo || {}).arquivo || 'cena') + ':1'); });
       o._mesh = r.obj;
       o._3d = r;
@@ -1786,11 +1978,13 @@
       if (this._toqueOk) return;
       this._toqueOk = true;
       var ult = null;
-      canvas.addEventListener('pointerdown', function (ev) { ult = ev.clientX; });
+      var ultY = null;
+      canvas.addEventListener('pointerdown', function (ev) { ult = ev.clientX; ultY = ev.clientY; });
       canvas.addEventListener('pointermove', function (ev) {
         if (ult == null || !jogo.cena || jogo.cena.dimensao !== '3d' || (jogo.cena.camera3d || {}).girarComToque === false) return;
         self.yaw = (self.yaw || 0) - (ev.clientX - ult) * 0.008;
-        ult = ev.clientX;
+        if ((jogo.cena.camera3d || {}).modo === 'primeira') self.pitch = limitar((self.pitch || 0) - (ev.clientY - ultY) * 0.006, -1.2, 1.2);
+        ult = ev.clientX; ultY = ev.clientY;
       });
       var fim = function () { ult = null; };
       canvas.addEventListener('pointerup', fim);
@@ -1804,7 +1998,7 @@
       this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
       this.ligarToque();
       cada(j.objetos, function (o) {
-        if (!o._mesh && (o.comps.malha || o.comps.modelo || o.comps.boneco)) self.criarMalha(o);
+        if (!o._mesh && (o.comps.malha || o.comps.modelo || o.comps.boneco || o.comps.terreno || o.comps.luz)) self.criarMalha(o);
         if (!o._mesh) return;
         var m = o.comps.malha || {};
         o._mesh.visible = o.ativo && o.visivel;
@@ -1817,12 +2011,26 @@
       this.s.children.slice().forEach(function (c) { if ((c.isMesh || c.isGroup) && !j.objetos.some(function (o) { return o._mesh === c; })) self.s.remove(c); });
       var c3 = j.cena.camera3d || {}, alvo = c3.seguir ? j.encontrar(c3.seguir) : null;
       var ax = alvo ? alvo.x : num(c3.alvoX), ay = alvo ? alvo.y : num(c3.alvoY), az = alvo ? alvo.z : 0;
-      var dist = num(c3.distancia, 9), alt = num(c3.altura, 6), yaw = this.yaw || 0;
-      var cx = c3.x != null && !alvo ? num(c3.x) : ax + Math.sin(yaw) * dist, cy = c3.y != null && !alvo ? num(c3.y) + dist : ay + Math.cos(yaw) * dist, cz = c3.z != null && !alvo ? num(c3.z) : az + alt;
-      var cam = this.cam;
-      cam.position.x += (cx - cam.position.x) * 0.15; cam.position.y += (cz - cam.position.y) * 0.15; cam.position.z += (cy - cam.position.z) * 0.15;
+      var dist = num(c3.distancia, 9), alt = num(c3.altura, 6), yaw = this.yaw || 0, modo = c3.modo || 'terceira';
+      var cam = this.cam, suave = num(c3.suave, 0.15);
+      var cx, cy, cz, lx = ax, ly = ay, lz = az + num(c3.olharAltura, 0.8);
+      if (alvo && alvo._mesh) alvo._mesh.visible = modo !== 'primeira' && alvo.ativo && alvo.visivel;
+      if (modo === 'primeira') {
+        // olhos na cabeca, olhando para onde o personagem vira
+        var olho = az + (dims3(alvo || { comps: {}, x: 0, y: 0, z: 0 }).z1 - az) * 0.85, pt = this.pitch || 0;
+        cx = ax; cy = ay; cz = olho;
+        lx = ax - Math.sin(yaw) * Math.cos(pt) * 5; ly = ay - Math.cos(yaw) * Math.cos(pt) * 5; lz = olho + Math.sin(pt) * 5;
+        suave = 1;
+      } else if (modo === 'cima') { cx = ax; cy = ay + 0.01 + dist * 0.25; cz = az + Math.max(dist, alt) * 1.6; }
+      else if (modo === 'lado') { cx = ax; cy = ay + dist; cz = az + alt * 0.35; lz = az + 0.6; }
+      else if (modo === 'fixa') { cx = num(c3.x, 0); cy = num(c3.y, 10); cz = num(c3.z, 8); if (!alvo) { lx = num(c3.alvoX); ly = num(c3.alvoY); lz = 0; } }
+      else {
+        if (modo === 'orbita') this.yaw = yaw = yaw + dt * num(c3.velocidadeOrbita, 0.3);
+        cx = ax + Math.sin(yaw) * dist; cy = ay + Math.cos(yaw) * dist; cz = az + alt;
+      }
+      cam.position.x += (cx - cam.position.x) * suave; cam.position.y += (cz - cam.position.y) * suave; cam.position.z += (cy - cam.position.z) * suave;
       if (!this._camIni) { cam.position.set(cx, cz, cy); this._camIni = true; }
-      cam.lookAt(ax, az + num(c3.olharAltura, 0.8), ay);
+      cam.lookAt(lx, lz, ly);
       this.sol.position.set(ax + 8, 20, ay + 10); this.sol.target.position.set(ax, 0, ay);
       this.r.render(this.s, cam);
       // HUD (textos fixos) no canvas 2D por cima
@@ -2138,6 +2346,8 @@
     r.aoPronto = function (f) { if (r.animador || r.pronto) f(r); else r.prontos.push(f); };
     function pronto() { r.pronto = true; r.prontos.forEach(function (f) { f(r); }); r.prontos = []; }
     var m = comps.malha, mo = comps.modelo, bo = comps.boneco;
+    if (comps.luz) { r.luz = construirLuz(comps.luz, grupo); if (!m && !mo && !bo && !comps.terreno) { r.altura = 0; pronto(); return r; } }
+    if (comps.terreno) { r.terreno = construirTerreno(comps.terreno, grupo); r.altura = 0; pronto(); return r; }
     if (m) {
       var w = Number(m.largura) || 1, d = Number(m.profundidade) || (m.forma === 'plano' ? 10 : 1), h = Number(m.altura) || 1;
       var geo = m.forma === 'esfera' ? new T.SphereGeometry(w / 2, 28, 18)
@@ -2192,16 +2402,146 @@
         aj.rotation.y = (Number(mo.giro) || 0) * Math.PI / 180;
         pivo.add(aj);
         r.modelo = cena;
-        r.clipes = res.clipes;
-        r.animador = new Animador(cena, res.clipes, aj);
-        r.animador.tocar(mo.animacao || (res.clipes[0] ? res.clipes[0].name : 'parado'));
-        pronto();
+        var clipes = res.clipes.slice();
+        var extras = (mo.animacoes || []).filter(function (x) { return x; });
+        var falta = extras.length;
+        function fimExtras() {
+          r.clipes = clipes;
+          r.animador = new Animador(cena, clipes, aj);
+          r.animador.tocar(mo.animacao || (clipes[0] ? clipes[0].name : 'parado'));
+          pronto();
+        }
+        if (!falta) { fimExtras(); return; }
+        // animacoes em arquivos separados (ex.: Mixamo "sem pele": Correr.fbx, Pular.fbx)
+        extras.forEach(function (arq) {
+          d3.carregar(arq, base, function (ex, erro2) {
+            if (ex && ex.clipes) ex.clipes.forEach(function (c, i) {
+              var cc = c.clone();
+              if (!cc.name || /^(mixamo\.com|take ?\d*|animation|anim|default)$/i.test(cc.name) || ex.clipes.length === 1) cc.name = arq.split('/').pop().replace(/\.[^.]+$/, '') + (ex.clipes.length > 1 && i ? '_' + i : '');
+              // tira o prefixo "mixamorig:" das trilhas para casar com o modelo
+              cc.tracks.forEach(function (tk) { tk.name = tk.name.replace(/mixamorig\d*:/g, 'mixamorig'); });
+              clipes.push(cc);
+            });
+            else if (aoErro) aoErro('Animacao ' + arq + ': ' + erro2);
+            if (--falta === 0) fimExtras();
+          });
+        });
       });
       return r;
     }
     pronto();
     return r;
   };
+
+  // ================= TERRENO =================
+  // {"tipo":"terreno","tamanho":60,"resolucao":48,"alturas":[...(res+1)^2],"estilo":"colinas","semente":1,"alturaMax":8,"agua":true,"nivelAgua":0.18,
+  //  "cores":{"agua":"#2b6cb0","areia":"#d9c38f","grama":"#4f9d4f","rocha":"#7d7a74","neve":"#f5f5f5"}}
+  function aleatorio(semente) { var a = (semente | 0) || 1; return function () { a = (a * 1664525 + 1013904223) | 0; return ((a >>> 0) % 100000) / 100000; }; }
+  function ruido(semente) {
+    var r = aleatorio(semente), p = [];
+    for (var i = 0; i < 256; i++) p.push(r());
+    function v(x, y) { var h = (Math.imul((x | 0) * 374761393 + (y | 0) * 668265263, 1274126177) >>> 0) & 255; return p[h]; }
+    function suave(t) { return t * t * (3 - 2 * t); }
+    return function (x, y) {
+      var x0 = Math.floor(x), y0 = Math.floor(y), fx = suave(x - x0), fy = suave(y - y0);
+      var a = v(x0, y0), b = v(x0 + 1, y0), c = v(x0, y0 + 1), d = v(x0 + 1, y0 + 1);
+      return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+    };
+  }
+  function fbm(n, x, y, oit) { var t = 0, amp = 0.5, f = 1, s = 0; for (var i = 0; i < oit; i++) { t += n(x * f, y * f) * amp; s += amp; amp *= 0.5; f *= 2; } return t / s; }
+  d3.ESTILOS_TERRENO = { planicie: 'Planicie', colinas: 'Colinas', montanhas: 'Montanhas', ilha: 'Ilha', dunas: 'Dunas (deserto)', canion: 'Canion (degraus)', crateras: 'Crateras', vale: 'Vale com rio' };
+  /** Gera alturas (0..alturaMax) para (res+1)x(res+1) pontos. */
+  d3.gerarTerreno = function (res, estilo, semente, alturaMax) {
+    res = res | 0 || 48; alturaMax = Number(alturaMax) || 8;
+    var n = ruido(semente || 1), n2 = ruido((semente || 1) * 7 + 3), out = [];
+    var crat = [];
+    if (estilo === 'crateras') { var r = aleatorio(semente || 1); for (var k = 0; k < 7; k++) crat.push([r(), r(), 0.06 + r() * 0.12]); }
+    for (var iy = 0; iy <= res; iy++) for (var ix = 0; ix <= res; ix++) {
+      var u = ix / res, w = iy / res, x = u * 4, y = w * 4, h;
+      switch (estilo) {
+        case 'planicie': h = fbm(n, x, y, 3) * 0.18; break;
+        case 'montanhas': { var m = 0, amp = 0.5, f = 1, sum = 0; for (var o = 0; o < 6; o++) { var q = 1 - Math.abs(n(x * f, y * f) * 2 - 1); m += q * q * amp; sum += amp; amp *= 0.5; f *= 2; } h = Math.pow(m / sum, 1.6); break; }
+        case 'ilha': { var dx = u - 0.5, dy = w - 0.5, dist = Math.sqrt(dx * dx + dy * dy) * 2; h = Math.max(0, fbm(n, x, y, 5) * 1.1 - dist * dist * 0.95); break; }
+        case 'dunas': { var war = fbm(n2, x, y, 3) * 2; h = 0.25 + 0.22 * Math.sin((x * 2.2 + war) * 2.2) * (0.6 + 0.4 * fbm(n, x, y, 2)) + fbm(n, x * 2, y * 2, 2) * 0.1; break; }
+        case 'canion': { var b = fbm(n, x, y, 4); h = Math.floor(b * 7) / 7 + (b * 7 % 1) * 0.04; break; }
+        case 'crateras': { h = 0.35 + fbm(n, x, y, 4) * 0.25; for (var c = 0; c < crat.length; c++) { var ex = u - crat[c][0], ey = w - crat[c][1], d = Math.sqrt(ex * ex + ey * ey) / crat[c][2]; if (d < 1.3) h += d < 1 ? -0.3 * (1 - d * d) : 0.12 * (1.3 - d) / 0.3; } break; }
+        case 'vale': { var rio = Math.abs(w - 0.5 - Math.sin(u * 6.28 + fbm(n2, x, y, 2)) * 0.12) * 2; h = Math.min(1, rio * 1.4) * (0.5 + fbm(n, x, y, 5) * 0.6); break; }
+        default: h = fbm(n, x, y, 4) * 0.55; // colinas
+      }
+      out.push(Math.round(Math.max(0, Math.min(1, h)) * alturaMax * 100) / 100);
+    }
+    return out;
+  };
+  /** Altura do terreno (m, no mundo) no ponto (x, y) do mundo, ou null se fora. o = definicao/objeto do terreno. */
+  d3.alturaTerreno = function (o, tr, wx, wy) {
+    var S2 = Number(tr.tamanho) || 60, res = Number(tr.resolucao) || 48, a = tr.alturas || [];
+    var u = (wx - (o.x || 0) + S2 / 2) / S2 * res, v = (wy - (o.y || 0) + S2 / 2) / S2 * res;
+    if (u < 0 || v < 0 || u > res || v > res) return null;
+    var x0 = Math.min(res - 1, Math.floor(u)), y0 = Math.min(res - 1, Math.floor(v)), fx = u - x0, fy = v - y0, L = res + 1;
+    var h00 = a[y0 * L + x0] || 0, h10 = a[y0 * L + x0 + 1] || 0, h01 = a[(y0 + 1) * L + x0] || 0, h11 = a[(y0 + 1) * L + x0 + 1] || 0;
+    return (o.z || 0) + (h00 + (h10 - h00) * fx) + ((h01 + (h11 - h01) * fx) - (h00 + (h10 - h00) * fx)) * fy;
+  };
+  var CORES_TERRENO = { agua: '#2b6cb0', areia: '#d9c38f', grama: '#4f9d4f', rocha: '#7d7a74', neve: '#f5f5f5' };
+  /** Atualiza alturas e cores da malha do terreno (usado ao esculpir). */
+  d3.atualizarMalhaTerreno = function (mesh, tr) {
+    var T = G.THREE, geo = mesh.geometry, pos = geo.attributes.position, res = Number(tr.resolucao) || 48, a = tr.alturas || [];
+    var max = Number(tr.alturaMax) || 8, cs = tr.cores || {}, col = geo.attributes.color;
+    var cAgua = new T.Color(cs.agua || CORES_TERRENO.agua), cAreia = new T.Color(cs.areia || CORES_TERRENO.areia), cGrama = new T.Color(cs.grama || CORES_TERRENO.grama),
+      cRocha = new T.Color(cs.rocha || CORES_TERRENO.rocha), cNeve = new T.Color(cs.neve || CORES_TERRENO.neve), cor = new T.Color();
+    var nivel = tr.agua ? (Number(tr.nivelAgua) || 0.18) * max : -1;
+    for (var i = 0; i < pos.count; i++) {
+      var h = a[i] || 0;
+      pos.setY(i, h);
+      var t = h / max;
+      if (h <= nivel + 0.15) cor.copy(cAreia);
+      else if (t < 0.55) cor.copy(cGrama).lerp(cRocha, Math.max(0, (t - 0.4) / 0.15));
+      else if (t < 0.8) cor.copy(cRocha);
+      else cor.copy(cRocha).lerp(cNeve, Math.min(1, (t - 0.8) / 0.08));
+      col.setXYZ(i, cor.r, cor.g, cor.b);
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+  };
+  function construirTerreno(tr, grupo) {
+    var T = G.THREE;
+    var S2 = Number(tr.tamanho) || 60, res = Math.max(4, Math.min(160, Number(tr.resolucao) || 48));
+    tr.resolucao = res;
+    if (!tr.alturas || tr.alturas.length !== (res + 1) * (res + 1)) tr.alturas = d3.gerarTerreno(res, tr.estilo || 'colinas', tr.semente || 1, tr.alturaMax || 8);
+    var geo = new T.PlaneGeometry(S2, S2, res, res);
+    geo.rotateX(-Math.PI / 2);
+    geo.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+    var mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: tr.facetado !== false }));
+    mesh.receiveShadow = true; mesh.castShadow = true;
+    mesh.userData.terreno = true;
+    d3.atualizarMalhaTerreno(mesh, tr);
+    grupo.add(mesh);
+    if (tr.agua) {
+      var agua = new T.Mesh(new T.PlaneGeometry(S2, S2), new T.MeshStandardMaterial({ color: (tr.cores || {}).agua || CORES_TERRENO.agua, transparent: true, opacity: 0.72, roughness: 0.2, metalness: 0.1 }));
+      agua.rotation.x = -Math.PI / 2;
+      agua.position.y = (Number(tr.nivelAgua) || 0.18) * (Number(tr.alturaMax) || 8);
+      agua.userData.agua = true;
+      grupo.add(agua);
+    }
+    return mesh;
+  }
+
+  // ================= LUZES =================
+  // {"tipo":"luz","luz":"ponto|spot|direcional|ambiente|ceu","cor":"#fff","intensidade":1,"alcance":12,"angulo":35,"sombras":true}
+  function construirLuz(l, grupo) {
+    var T = G.THREE, cor = l.cor || '#ffffff', it = l.intensidade == null ? 1 : Number(l.intensidade), luz;
+    switch (l.luz) {
+      case 'spot': luz = new T.SpotLight(cor, it * 2, Number(l.alcance) || 20, (Number(l.angulo) || 35) * Math.PI / 180, 0.35, 1.5); luz.target.position.set(0, -1, 0); grupo.add(luz.target); break;
+      case 'direcional': luz = new T.DirectionalLight(cor, it); luz.target.position.set(-0.3, -1, -0.2); grupo.add(luz.target); break;
+      case 'ambiente': luz = new T.AmbientLight(cor, it * 0.6); break;
+      case 'ceu': luz = new T.HemisphereLight(cor, l.corChao || '#444455', it * 0.7); break;
+      default: luz = new T.PointLight(cor, it * 1.5, Number(l.alcance) || 12, 1.6);
+    }
+    if (l.sombras && luz.shadow) { luz.castShadow = true; luz.shadow.mapSize.set(512, 512); }
+    luz.userData.luz = true;
+    grupo.add(luz);
+    return luz;
+  }
 
   /** Escolhe a animacao do personagem pelo movimento (parado/andar/correr/pular). */
   d3.animarPersonagem = function (o, pc) {

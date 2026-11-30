@@ -77,12 +77,21 @@ public class Ui {
     public static boolean CLARO = false;
     public static String TEMA = "preto";
     public static boolean EFEITOS = true;
+    /** Acessibilidade e aparencia (Configuracoes): escala do texto, animacoes, vibrar ao tocar, alto contraste. */
+    public static float ESCALA = 1f;
+    public static boolean ANIMAR = true, VIBRAR_TOQUE = false, ALTO_CONTRASTE = false, SEGURO = false;
 
     /** Le o tema escolhido em Ajustes e ajusta a paleta. Chamado em cada tela. */
     public static void aplicarTema(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences("studio", Context.MODE_PRIVATE);
         String t = p.getString("tema", "preto");
         EFEITOS = p.getBoolean("efeitos", true);
+        ESCALA = p.getFloat("escalaTexto", 1f);
+        Projeto.PREFIXO = p.getString("prefixoPacote", "com.flowlabs");
+        ANIMAR = p.getBoolean("animacoes", true);
+        VIBRAR_TOQUE = p.getBoolean("vibrarToque", false);
+        ALTO_CONTRASTE = p.getBoolean("altoContraste", false);
+        SEGURO = p.getBoolean("bloquearCaptura", false);
         TEMA = t;
         if (t.equals("branco")) {
             CLARO = true;
@@ -112,6 +121,13 @@ public class Ui {
             FOLHA_1 = 0xF51C1C1C; FOLHA_2 = 0xF70E0E0E;
             MANCHAS = new int[]{0x2EFFFFFF, 0x1CFFFFFF, 0x16FFFFFF};
             ROXO = 0xFFB9B2FF; AZUL = 0xFF7FD3FF; VERDE = 0xFF7DEBB8; AMARELO = 0xFFFFD27A; ROSA = 0xFFFF8CC6; VERMELHO = 0xFFFF6B85;
+        }
+        if (ALTO_CONTRASTE) {
+            TEXTO = CLARO ? 0xFF000000 : 0xFFFFFFFF;
+            TEXTO_2 = CLARO ? 0xFF262626 : 0xFFE0E0E0;
+            TEXTO_3 = CLARO ? 0xFF4A4A4A : 0xFFB8B8B8;
+            BORDA = CLARO ? 0x66000000 : 0x80FFFFFF;
+            VIDRO_FORTE = CLARO ? 0x2E000000 : 0x40FFFFFF;
         }
     }
 
@@ -146,6 +162,7 @@ public class Ui {
         w.getDecorView().setSystemUiVisibility(f);
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(FUNDO_1);
+        if (SEGURO) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE); else w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         FrameLayout raiz = new FrameLayout(a);
         raiz.setBackgroundColor(FUNDO_1);
         Fundo fundo = new Fundo(a);
@@ -259,7 +276,7 @@ public class Ui {
     public static TextView texto(Context c, String s, float sp, int cor) {
         TextView t = new TextView(c);
         t.setText(s);
-        t.setTextSize(sp);
+        t.setTextSize(sp * ESCALA);
         t.setTextColor(cor);
         t.setTypeface(FONTE);
         t.setIncludeFontPadding(true);
@@ -339,7 +356,8 @@ public class Ui {
         v.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View view, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                    view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start();
+                    if (VIBRAR_TOQUE) view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    if (ANIMAR) view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start();
                 } else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
                 }
@@ -349,6 +367,7 @@ public class Ui {
     }
 
     public static void entrar(View v, int ordem) {
+        if (!ANIMAR) return;
         v.setAlpha(0f);
         v.setTranslationY(dp(v.getContext(), 14));
         v.animate().alpha(1f).translationY(0).setStartDelay(Math.min(ordem, 12) * 35L).setDuration(260)
@@ -430,8 +449,9 @@ public class Ui {
             caixa.addView(pega, lp);
             if (titulo != null) {
                 TextView t = titulo(c, titulo, 16);
+                t.setGravity(Gravity.CENTER);
                 t.setPadding(dp(c, 14), dp(c, 2), dp(c, 14), dp(c, 10));
-                caixa.addView(t);
+                caixa.addView(t, new LinearLayout.LayoutParams(-1, -2));
             }
             ScrollView sv = new ScrollView(c);
             sv.setVerticalScrollBarEnabled(false);
@@ -625,8 +645,8 @@ public class Ui {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER);
-        l.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
-        l.setBackground(vidro(c, 26, VIDRO_ESCURO, BORDA));
+        l.setPadding(dp(c, 6), dp(c, 4), dp(c, 6), dp(c, 4));
+        l.setBackground(vidro(c, 28, VIDRO_ESCURO, BORDA));
         l.setElevation(dp(c, 8));
         return l;
     }
@@ -635,17 +655,64 @@ public class Ui {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER);
-        l.setPadding(dp(c, 4), dp(c, 7), dp(c, 4), dp(c, 6));
-        l.setBackground(toque(c, new ColorDrawable(0), 20));
+        l.setPadding(dp(c, 4), dp(c, 8), dp(c, 4), dp(c, 6));
+        l.setBackground(toque(c, new ColorDrawable(0), 22));
+        l.setContentDescription(rotulo);
         ImageView iv = new ImageView(c);
         iv.setImageDrawable(new Icone(icone, TEXTO));
-        l.addView(iv, new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22)));
+        l.addView(iv, new LinearLayout.LayoutParams(dp(c, 21), dp(c, 21)));
         TextView t = texto(c, rotulo, 10, TEXTO_2);
+        t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(c, 3), 0, 0);
         t.setSingleLine(true);
         l.addView(t);
         l.setOnClickListener(ok);
         l.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        pressionar(l);
+        return l;
+    }
+
+    /** Mensagem centralizada (lista vazia, dicas). Padrao do app: texto no centro. */
+    public static TextView vazio(Context c, String s) {
+        TextView v = texto(c, s, 13, TEXTO_3);
+        v.setGravity(Gravity.CENTER);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        v.setPadding(dp(c, 24), dp(c, 24), dp(c, 24), dp(c, 24));
+        v.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return v;
+    }
+
+    /** TextView centralizado ocupando a largura (titulos de tela de abertura, login...). */
+    public static TextView centro(TextView t) {
+        t.setGravity(Gravity.CENTER);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return t;
+    }
+
+    /** Item da barra de navegacao: so icone; o escolhido vira uma pilula com icone + nome. */
+    public static LinearLayout itemNav(Context c, String icone, String rotulo, boolean on, View.OnClickListener ok) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER);
+        LinearLayout pilula = new LinearLayout(c);
+        pilula.setGravity(Gravity.CENTER);
+        pilula.setPadding(dp(c, on ? 14 : 10), dp(c, 9), dp(c, on ? 16 : 10), dp(c, 9));
+        if (on) pilula.setBackground(gradiente(c, 20, DESTAQUE, DESTAQUE_2));
+        ImageView iv = new ImageView(c);
+        iv.setImageDrawable(new Icone(icone, on ? TEXTO_BOTAO : TEXTO_2));
+        pilula.addView(iv, new LinearLayout.LayoutParams(dp(c, 21), dp(c, 21)));
+        if (on) {
+            TextView t = texto(c, rotulo, 13, TEXTO_BOTAO);
+            t.setTypeface(FONTE_MEDIA);
+            t.setSingleLine(true);
+            t.setPadding(dp(c, 7), 0, 0, 0);
+            pilula.addView(t);
+        }
+        l.addView(pilula);
+        l.setContentDescription(rotulo);
+        l.setOnClickListener(ok);
+        l.setLayoutParams(new LinearLayout.LayoutParams(0, dp(c, 50), on ? 1.6f : 1f));
         pressionar(l);
         return l;
     }
@@ -689,6 +756,13 @@ public class Ui {
         void linha(Canvas c, float x1, float y1, float x2, float y2) { c.drawLine(x1, y1, x2, y2, p); }
 
         void ret(Canvas c, float l, float t, float r, float b, float raio) { c.drawRoundRect(new RectF(l, t, r, b), raio, raio, p); }
+
+        /** Brilho de 4 pontas (icone de IA). */
+        void estrela4(Canvas c, float x, float y, float r) {
+            Path q = new Path();
+            q.moveTo(x, y - r); q.quadTo(x, y, x + r, y); q.quadTo(x, y, x, y + r); q.quadTo(x, y, x - r, y); q.quadTo(x, y, x, y - r); q.close();
+            c.drawPath(q, p);
+        }
 
         void cheio(boolean sim) { p.setStyle(sim ? Paint.Style.FILL : Paint.Style.STROKE); }
 
@@ -751,6 +825,19 @@ public class Ui {
             else if (n.equals("ordenar")) { linha(c, 4, 7, 20, 7); linha(c, 4, 12, 15, 12); linha(c, 4, 17, 10, 17); }
             else if (n.equals("web")) { ret(c, 3, 4, 21, 20, 3); linha(c, 3, 8.5f, 21, 8.5f); cheio(true); c.drawCircle(6, 6.3f, 0.9f, p); c.drawCircle(8.8f, 6.3f, 0.9f, p); }
             else if (n.equals("selecionar")) { p.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.5f, 2.5f}, 0)); ret(c, 4, 4, 20, 20, 2); p.setPathEffect(null); }
+            else if (n.equals("ia")) { estrela4(c, 11, 12, 7.5f); estrela4(c, 18.5f, 5.5f, 2.8f); estrela4(c, 18.5f, 18.5f, 2.2f); }
+            else if (n.equals("mapa")) { ret(c, 9, 3, 15, 8, 1.5f); ret(c, 2.5f, 16, 8.5f, 21, 1.5f); ret(c, 15.5f, 16, 21.5f, 21, 1.5f); linha(c, 12, 8, 12, 12); linha(c, 5.5f, 12, 18.5f, 12); linha(c, 5.5f, 12, 5.5f, 16); linha(c, 18.5f, 12, 18.5f, 16); }
+            else if (n.equals("android")) { c.drawArc(new RectF(5, 6, 19, 19), 180, 180, false, p); linha(c, 5, 12.5f, 19, 12.5f); linha(c, 8, 6.5f, 6.5f, 4); linha(c, 16, 6.5f, 17.5f, 4); cheio(true); c.drawCircle(9.5f, 10, 1f, p); c.drawCircle(14.5f, 10, 1f, p); cheio(false); ret(c, 5, 12.5f, 19, 19.5f, 2); }
+            else if (n.equals("ajustes")) { linha(c, 4, 7, 20, 7); linha(c, 4, 12, 20, 12); linha(c, 4, 17, 20, 17); cheio(true); c.drawCircle(15, 7, 2.3f, p); c.drawCircle(8, 12, 2.3f, p); c.drawCircle(13, 17, 2.3f, p); }
+            else if (n.equals("escudo")) { path.moveTo(12, 3); path.lineTo(19.5f, 6); path.lineTo(19.5f, 11.5f); path.cubicTo(19.5f, 16, 16, 19.5f, 12, 21); path.cubicTo(8, 19.5f, 4.5f, 16, 4.5f, 11.5f); path.lineTo(4.5f, 6); path.close(); c.drawPath(path, p); linha(c, 8.5f, 12, 11, 14.5f); linha(c, 11, 14.5f, 15.5f, 9.5f); }
+            else if (n.equals("acessibilidade")) { c.drawCircle(12, 4.5f, 1.8f, p); linha(c, 5, 8.5f, 19, 8.5f); linha(c, 12, 8.5f, 12, 14); linha(c, 12, 14, 8.5f, 20.5f); linha(c, 12, 14, 15.5f, 20.5f); }
+            else if (n.equals("sino")) { path.moveTo(6, 16.5f); path.lineTo(6, 11); path.cubicTo(6, 7.5f, 8.5f, 5, 12, 5); path.cubicTo(15.5f, 5, 18, 7.5f, 18, 11); path.lineTo(18, 16.5f); path.lineTo(19.5f, 18); path.lineTo(4.5f, 18); path.close(); c.drawPath(path, p); linha(c, 12, 3, 12, 5); c.drawArc(new RectF(10, 18.5f, 14, 22), 0, 180, false, p); }
+            else if (n.equals("paleta")) { path.moveTo(12, 3); path.cubicTo(6.5f, 3, 3, 7, 3, 12); path.cubicTo(3, 17, 7, 21, 11.5f, 21); path.cubicTo(13, 21, 13.5f, 19.8f, 12.8f, 18.6f); path.cubicTo(12, 17.2f, 13, 15.8f, 14.6f, 15.8f); path.lineTo(17, 15.8f); path.cubicTo(19.3f, 15.8f, 21, 14, 21, 11.6f); path.cubicTo(21, 6.8f, 17, 3, 12, 3); c.drawPath(path, p); cheio(true); c.drawCircle(7.5f, 11, 1.2f, p); c.drawCircle(10, 7, 1.2f, p); c.drawCircle(15, 7.5f, 1.2f, p); }
+            else if (n.equals("disco")) { c.drawOval(new RectF(4, 3, 20, 8), p); linha(c, 4, 5.5f, 4, 18.5f); linha(c, 20, 5.5f, 20, 18.5f); c.drawArc(new RectF(4, 9, 20, 14), 0, 180, false, p); c.drawArc(new RectF(4, 16, 20, 21), 0, 180, false, p); }
+            else if (n.equals("cadeado")) { ret(c, 5, 10.5f, 19, 21, 3); c.drawArc(new RectF(8, 3, 16, 13), 180, 180, false, p); linha(c, 8, 8, 8, 10.5f); linha(c, 16, 8, 16, 10.5f); linha(c, 12, 14.5f, 12, 17); }
+            else if (n.equals("pessoas")) { c.drawCircle(9, 8, 3.2f, p); path.moveTo(3, 20); path.quadTo(3, 13.5f, 9, 13.5f); path.quadTo(15, 13.5f, 15, 20); c.drawPath(path, p); c.drawArc(new RectF(14, 5, 20, 11), -100, 240, false, p); path.reset(); path.moveTo(17, 13.6f); path.quadTo(21, 14.5f, 21, 20); c.drawPath(path, p); }
+            else if (n.equals("pixel")) { ret(c, 4, 4, 10, 10, 1); ret(c, 10, 10, 14, 14, 1); ret(c, 14, 14, 20, 20, 1); ret(c, 14, 4, 20, 10, 1); ret(c, 4, 14, 10, 20, 1); }
+            else if (n.equals("celular")) { ret(c, 6.5f, 2.5f, 17.5f, 21.5f, 3); linha(c, 10.5f, 18.5f, 13.5f, 18.5f); }
             else { c.drawCircle(12, 12, 7, p); }
             cheio(false);
         }

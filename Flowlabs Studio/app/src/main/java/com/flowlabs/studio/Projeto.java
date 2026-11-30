@@ -269,13 +269,16 @@ public class Projeto {
         Arq.copiarAsset(c.getAssets(), "template/motor/LEIA-ME.md", new File(pasta, "LEIA-ME.md"));
     }
 
+    /** Comeco do pacote dos projetos novos (Configuracoes > Projetos). */
+    public static String PREFIXO = "com.flowlabs";
+
     public static String pacoteDe(String nome) {
         String s = Normalizer.normalize(nome, Normalizer.Form.NFD).replaceAll("[^\\p{ASCII}]", "");
         s = s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
         if (s.length() == 0) s = "app";
         if (Character.isDigit(s.charAt(0))) s = "a" + s;
         if (s.length() > 30) s = s.substring(0, 30);
-        return "com.flowlabs." + s;
+        return (PREFIXO == null || PREFIXO.length() == 0 ? "com.flowlabs" : PREFIXO) + "." + s;
     }
 
     public static boolean pacoteValido(String p) {

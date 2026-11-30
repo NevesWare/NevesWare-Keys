@@ -163,3 +163,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .lista-it small { color: var(--texto3); font-size: 11px; }
 .acoes { display: flex; gap: 6px; padding: 6px 4px 10px; flex-wrap: wrap; }
 ::-webkit-scrollbar { width: 0; height: 0; }
+
+/* ---------- visual mais limpo (2.4): barras sem bordas pesadas ---------- */
+.topo .bt:not(.play):not(.on) { background: transparent; border-color: transparent; }
+.topo .bt:not(.play):active { background: var(--vidro2); }
+.base { border-radius: 26px; padding: 4px 6px; }
+.ferr { padding: 6px 2px 4px; border-radius: 18px; }
+.ferr svg { width: 20px; height: 20px; }
+.secao .sc { min-height: 40px; }

@@ -20,7 +20,7 @@ import java.util.Calendar;
  */
 public class SplashActivity extends Activity {
 
-    public static final String VERSAO = "2.3";
+    public static final String VERSAO = "2.4";
 
     public static String direitos() {
         return "© " + Calendar.getInstance().get(Calendar.YEAR) + " FlowLabs Studio. Todos os direitos reservados.";
@@ -36,33 +36,34 @@ public class SplashActivity extends Activity {
             return;
         }
         FrameLayout raiz = Ui.janela(this);
+        // tudo centralizado: logo, nome e frase no meio da tela; versao e direitos no rodape
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
+        c.setPadding(Ui.dp(this, 24), 0, Ui.dp(this, 24), Ui.dp(this, 40));
         final Logo logo = new Logo(this, Ui.TEXTO);
         logo.progresso(0);
-        c.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 112), Ui.dp(this, 112)));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Ui.dp(this, 112), Ui.dp(this, 112));
+        ll.gravity = Gravity.CENTER_HORIZONTAL;
+        c.addView(logo, ll);
         Ui.espaco(c, 22);
-        final TextView nome = Ui.titulo(this, "FlowLabs Studio", 26);
+        final TextView nome = Ui.centro(Ui.titulo(this, "FlowLabs Studio", 26));
         nome.setLetterSpacing(0.04f);
         nome.setAlpha(0);
         c.addView(nome);
         Ui.espaco(c, 6);
-        final TextView sub = Ui.texto(this, "Crie apps e jogos no celular", 13, Ui.TEXTO_2);
+        final TextView sub = Ui.centro(Ui.texto(this, "Jogos 2D e 3D, apps e sites no celular", 13, Ui.TEXTO_2));
         sub.setAlpha(0);
         c.addView(sub);
-        raiz.addView(c, new FrameLayout.LayoutParams(-1, -1));
+        raiz.addView(c, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
 
         LinearLayout rodape = new LinearLayout(this);
         rodape.setOrientation(LinearLayout.VERTICAL);
         rodape.setGravity(Gravity.CENTER);
-        TextView ver = Ui.texto(this, "versao " + VERSAO, 11, Ui.TEXTO_3);
-        ver.setGravity(Gravity.CENTER);
-        rodape.addView(ver);
+        rodape.setPadding(Ui.dp(this, 24), 0, Ui.dp(this, 24), 0);
+        rodape.addView(Ui.centro(Ui.texto(this, "versao " + VERSAO, 11, Ui.TEXTO_3)));
         Ui.espaco(rodape, 4);
-        TextView dir = Ui.texto(this, direitos(), 11, Ui.TEXTO_3);
-        dir.setGravity(Gravity.CENTER);
-        rodape.addView(dir);
+        rodape.addView(Ui.centro(Ui.texto(this, direitos(), 11, Ui.TEXTO_3)));
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         fl.bottomMargin = Ui.dp(this, 34);
         raiz.addView(rodape, fl);
@@ -85,7 +86,21 @@ public class SplashActivity extends Activity {
     void seguir() {
         if (isFinishing()) return;
         boolean logado = LoginActivity.logado(this);
-        startActivity(new Intent(this, logado ? MainActivity.class : LoginActivity.class));
+        if (logado && Seguranca.pinAoAbrir(this)) {
+            Seguranca.teclado(this, "Digite o PIN", "FlowLabs Studio esta protegido", true, new Seguranca.Resultado() {
+                public void ok(String pin) {
+                    if (Seguranca.confere(SplashActivity.this, pin)) irPara(MainActivity.class);
+                    else { Ui.aviso(SplashActivity.this, "PIN errado"); seguir(); }
+                }
+            });
+            return;
+        }
+        irPara(logado ? MainActivity.class : LoginActivity.class);
+    }
+
+    void irPara(Class<?> alvo) {
+        if (isFinishing()) return;
+        startActivity(new Intent(this, alvo));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
     }

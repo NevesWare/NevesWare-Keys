@@ -80,9 +80,11 @@ public class ProjectActivity extends Activity {
             topo.addView(play);
             Ui.espaco(topo, 8);
         }
-        topo.addView(Ui.icone(this, "camadas", 42, new View.OnClickListener() {
+        ImageView mapaB = Ui.icone(this, "mapa", 42, new View.OnClickListener() {
             public void onClick(View v) { mapa(); }
-        }));
+        });
+        mapaB.setContentDescription("Mapa do projeto");
+        topo.addView(mapaB);
         Ui.espaco(topo, 8);
         topo.addView(Ui.icone(this, "menu", 42, new View.OnClickListener() {
             public void onClick(View v) { menu(); }
@@ -147,13 +149,13 @@ public class ProjectActivity extends Activity {
         barra.addView(Ui.ferramenta(this, "zip", "Zip", new View.OnClickListener() {
             public void onClick(View v) { menuZip(); }
         }));
-        barra.addView(Ui.ferramenta(this, "info", "Claude", new View.OnClickListener() {
+        barra.addView(Ui.ferramenta(this, "ia", "Claude", new View.OnClickListener() {
             public void onClick(View v) { pedirAoClaude(); }
         }));
-        barra.addView(Ui.ferramenta(this, "compilar", "APK", new View.OnClickListener() {
+        barra.addView(Ui.ferramenta(this, "android", "APK", new View.OnClickListener() {
             public void onClick(View v) { compilar(); }
         }));
-        if (p.flow) barra.addView(Ui.ferramenta(this, "config", "Ajustes", new View.OnClickListener() {
+        if (p.flow) barra.addView(Ui.ferramenta(this, "ajustes", "Ajustes", new View.OnClickListener() {
             public void onClick(View v) { config(); }
         }));
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
@@ -326,6 +328,7 @@ public class ProjectActivity extends Activity {
         if (Arq.ehImagem(n)) {
             Intent i = new Intent(this, ImagemActivity.class);
             i.putExtra("arquivo", f.getAbsolutePath());
+            i.putExtra("pasta", p.pasta.getAbsolutePath());
             startActivity(i);
         } else if (n.toLowerCase().endsWith(".zip")) {
             Ui.aviso(this, "Use Zip > Importar para substituir o projeto.");
@@ -604,10 +607,10 @@ public class ProjectActivity extends Activity {
         if (p.flow || new File(p.pasta, "index.html").isFile()) f.item("play", "Preview", "Roda com as funcoes nativas", new Runnable() {
             public void run() { preview(null); }
         });
-        f.item("camadas", "Mapa do projeto", "Todas as telas, layouts XML e codigo", new Runnable() {
+        f.item("mapa", "Mapa do projeto", "Todas as telas, layouts XML e codigo", new Runnable() {
             public void run() { mapa(); }
         });
-        f.item("info", "Pedir uma mudanca ao Claude", "Exporta o zip e copia o pedido pronto", new Runnable() {
+        f.item("ia", "Pedir uma mudanca ao Claude", "Exporta o zip e copia o pedido pronto", new Runnable() {
             public void run() { pedirAoClaude(); }
         });
         f.item("zip", "Zip (exportar / importar)", new Runnable() {
@@ -617,7 +620,7 @@ public class ProjectActivity extends Activity {
             f.item("compilar", "Compilar APK", new Runnable() {
                 public void run() { compilar(); }
             });
-            f.item("config", "Configuracoes", "Nome, pacote, versao, icone, orientacao", new Runnable() {
+            f.item("ajustes", "Configuracoes", "Nome, pacote, versao, icone, orientacao", new Runnable() {
                 public void run() { config(); }
             });
             f.item("recarregar", "Atualizar motor (js/flow.js)", "Copia o motor desta versao do Studio", new Runnable() {

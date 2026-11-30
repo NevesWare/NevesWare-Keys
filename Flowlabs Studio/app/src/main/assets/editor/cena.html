@@ -6,38 +6,105 @@
   <title>Editor de cena</title>
   <link rel="stylesheet" href="comum.css">
   <style>
-    #palco { position: absolute; left: 0; right: 0; top: 0; bottom: 0; touch-action: none; }
+    :root { --barra: 56px; --dockH: 46vh; --dockW: 40vw; }
+    /* ---------- topo ---------- */
+    #topo { position: absolute; left: 0; right: 0; top: 0; z-index: 30; display: flex; align-items: center; gap: 6px; padding: calc(var(--topo) + 6px) 10px 6px; }
+    #topo .tit { flex: 1; min-width: 0; }
+    #topo .bt { width: 38px; height: 38px; }
+    #topo .bt svg { width: 19px; height: 19px; }
+    .modos { display: flex; padding: 3px; border-radius: 14px; background: var(--vidro); border: 1px solid var(--borda); flex: none; }
+    .modos span { padding: 6px 10px; border-radius: 11px; font-size: 12px; color: var(--texto2); cursor: pointer; }
+    /* ---------- vista (palco) ---------- */
+    #palco { position: absolute; left: 0; right: 0; top: calc(var(--topo) + var(--barra)); bottom: var(--dockH); touch-action: none; overflow: hidden; transition: bottom .2s, right .2s; }
     #palco canvas { width: 100%; height: 100%; display: block; }
-    #ferramentas { position: absolute; left: 10px; top: calc(var(--topo) + 64px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
-    #info { position: absolute; right: 12px; top: calc(var(--topo) + 66px); z-index: 19; font: 11px monospace; color: var(--texto2); padding: 6px 10px; pointer-events: none; }
-    #tiles { position: absolute; left: 64px; right: 10px; top: calc(var(--topo) + 64px); z-index: 20; display: none; gap: 6px; padding: 6px; overflow-x: auto; }
-    #tiles .t { flex: none; width: 36px; height: 36px; border-radius: 10px; border: 2px solid transparent; background-size: cover; image-rendering: pixelated; cursor: pointer; display: flex; align-items: center; justify-content: center; font: 11px sans-serif; color: #fff; }
-    #tiles .t.on { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,.5); }
-    #codigoArea { position: absolute; left: 8px; right: 8px; bottom: 60px; top: calc(var(--topo) + 60px); display: none; flex-direction: column; z-index: 22; }
+    #ferramentas { position: absolute; left: 8px; top: 8px; z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 18px; max-height: calc(100% - 16px); overflow-y: auto; }
+    #ferramentas::-webkit-scrollbar { display: none; }
+    #ferramentas .bt { width: 34px; height: 34px; border: 0; background: transparent; }
+    #ferramentas .bt.on { background: var(--destaque, #fff); color: var(--texto-botao, #000); }
+    #ferramentas .bt.on svg { stroke: var(--texto-botao, #000); }
+    #ferramentas .sep { height: 1px; background: var(--borda); margin: 2px 4px; }
+    #info { position: absolute; right: 8px; top: 8px; z-index: 19; font: 11px monospace; color: var(--texto2); padding: 5px 9px; border-radius: 12px; pointer-events: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #tiles, #pincelTerreno { position: absolute; left: 56px; right: 8px; bottom: 8px; z-index: 20; display: none; gap: 6px; padding: 6px; overflow-x: auto; border-radius: 16px; align-items: center; }
+    #tiles .t { flex: none; width: 34px; height: 34px; border-radius: 10px; border: 2px solid transparent; background-size: cover; image-rendering: pixelated; cursor: pointer; display: flex; align-items: center; justify-content: center; font: 11px sans-serif; color: #fff; }
+    #tiles .t.on { border-color: #fff; }
+    #pincelTerreno label { font-size: 11px; color: var(--texto2); white-space: nowrap; }
+    #pincelTerreno input[type=range] { width: 90px; }
+    /* ---------- dock (Hierarquia / Inspetor / Projeto / Console) ---------- */
+    #dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dockH); z-index: 25; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; border-bottom: 0; transition: height .2s; }
+    #dockCab { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 4px; touch-action: none; }
+    #dockCab .pega { position: absolute; left: 50%; top: 4px; width: 34px; height: 4px; margin-left: -17px; border-radius: 2px; background: var(--texto3); opacity: .6; }
+    .aba-d { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; border-radius: 14px; color: var(--texto3); font-size: 10px; cursor: pointer; }
+    .aba-d svg { width: 19px; height: 19px; }
+    .aba-d.on { color: var(--texto); background: var(--vidro2); }
+    #dockCorpo { flex: 1; min-height: 0; position: relative; }
+    .painel { position: absolute; inset: 0; overflow-y: auto; padding: 4px 10px 24px; display: none; -webkit-overflow-scrolling: touch; }
+    .painel.on { display: block; }
+    body.dock-min #dock { height: calc(var(--barra) + 6px); }
+    body.dock-min #palco { bottom: calc(var(--barra) + 6px); }
+    body.dock-max #dock { height: 80vh; }
+    body.dock-max #palco { bottom: 80vh; }
+    /* paisagem: dock na direita, tela cheia de altura */
+    @media (orientation: landscape) {
+      #palco { bottom: 0 !important; right: var(--dockW); }
+      #dock { top: calc(var(--topo) + var(--barra)); left: auto; width: var(--dockW); height: auto !important; border-radius: 22px 0 0 0; }
+      #dockCab .pega { display: none; }
+      body.dock-min #palco { right: 64px; }
+      body.dock-min #dock { width: 64px; }
+      body.dock-min #dockCab { flex-direction: column; }
+      body.dock-min .aba-d span:last-child { display: none; }
+      body.dock-max #palco { right: 62vw; }
+      body.dock-max #dock { width: 62vw; }
+    }
+    /* ---------- projeto (assets) ---------- */
+    .trilha { display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 4px 0 8px; }
+    .trilha::-webkit-scrollbar { display: none; }
+    .trilha span { white-space: nowrap; padding: 5px 10px; border-radius: 12px; font-size: 12px; color: var(--texto2); background: var(--vidro); cursor: pointer; }
+    .trilha span.on { color: var(--texto); background: var(--vidro2); }
+    .assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; }
+    .asset { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; border-radius: 14px; cursor: pointer; min-width: 0; }
+    .asset:active { background: var(--vidro2); }
+    .asset .mini-ic { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--vidro); border: 1px solid var(--borda); overflow: hidden; }
+    .asset .mini-ic img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+    .asset .mini-ic svg { width: 24px; height: 24px; }
+    .asset .nm { font-size: 11px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .asset .tp { font-size: 9px; color: var(--texto3); text-transform: uppercase; letter-spacing: .06em; }
+    .console-l { font: 11.5px monospace; padding: 6px 4px; border-bottom: 1px solid var(--borda); color: var(--texto2); white-space: pre-wrap; }
+    .console-l.erro { color: var(--vermelho); }
+    /* ---------- codigo ---------- */
+    #codigoArea { position: absolute; left: 8px; right: 8px; bottom: 60px; top: calc(var(--topo) + var(--barra)); display: none; flex-direction: column; z-index: 22; }
     #codigoArea .ecw { flex: 1; min-height: 0; }
     #erroJson { display: none; margin-bottom: 6px; padding: 8px 12px; border-radius: 14px; background: rgba(255,92,122,.18); border: 1px solid rgba(255,92,122,.5); color: #ffd0d8; font-size: 12px; }
     #simbolos { position: absolute; left: 8px; right: 8px; bottom: 8px; display: none; z-index: 22; }
-    body.m-codigo #codigoArea, body.m-codigo #simbolos { display: flex; }
+    body.m-codigo #codigoArea { display: flex; }
     body.m-codigo #simbolos { display: block; }
-    body.m-codigo #palco { visibility: hidden; }
-    body.m-codigo .base, body.m-codigo #ferramentas, body.m-codigo #info, body.m-codigo #tiles { display: none !important; }
-    .modos { display: flex; padding: 3px; border-radius: 16px; background: var(--vidro); border: 1px solid var(--borda); flex: none; }
-    .modos span { padding: 6px 10px; border-radius: 12px; font-size: 12px; color: var(--texto2); cursor: pointer; }
-    .modos span.on { background: rgba(139,124,255,.4); color: #fff; }
+    body.m-codigo #palco, body.m-codigo #dock { display: none; }
     .comp-acoes { display: flex; gap: 4px; }
+    .barraAcoes { display: flex; gap: 6px; padding: 2px 0 10px; flex-wrap: wrap; }
+    .barraAcoes .botao { padding: 8px 12px; font-size: 12px; }
+    .cab-painel { display: flex; align-items: center; gap: 6px; padding: 2px 0 8px; }
+    .cab-painel b { flex: 1; font-weight: 500; font-size: 14px; }
   </style>
 </head>
 <body class="m-design">
-  <div id="palco"><canvas id="cv"></canvas></div>
   <div class="topo" id="topo"></div>
-  <div id="ferramentas" class="vidro-escuro"></div>
-  <div id="tiles" class="vidro-escuro"></div>
-  <div id="info" class="vidro"></div>
+  <div id="palco">
+    <canvas id="cv"></canvas>
+    <div id="ferramentas" class="vidro-escuro"></div>
+    <div id="tiles" class="vidro-escuro"></div>
+    <div id="pincelTerreno" class="vidro-escuro"></div>
+    <div id="info" class="vidro"></div>
+  </div>
+  <div id="dock" class="vidro-escuro">
+    <div id="dockCab"><i class="pega"></i></div>
+    <div id="dockCorpo">
+      <div class="painel" id="pHier"><div class="cab-painel"><b>Hierarquia</b></div><div id="hier"></div></div>
+      <div class="painel" id="pInsp"><div class="cab-painel"><b id="inspTit">Inspetor</b></div><div id="insp"></div></div>
+      <div class="painel" id="pProj"><div id="proj"></div></div>
+      <div class="painel" id="pCons"><div class="cab-painel"><b>Console</b></div><div id="cons"></div></div>
+    </div>
+  </div>
   <div id="codigoArea"><div id="erroJson"></div></div>
   <div id="simbolos" class="vidro-escuro"></div>
-  <div class="gaveta esq vidro-escuro" id="gHier"><div class="cab"><b>Hierarquia</b></div><div class="corpo" id="hier"></div></div>
-  <div class="gaveta dir vidro-escuro" id="gInsp"><div class="cab"><b id="inspTit">Inspetor</b></div><div class="corpo" id="insp"></div></div>
-  <div class="base vidro-escuro" id="base"></div>
   <script src="../template/jogo3d/js/lib/three.min.js"></script>
   <script src="../template/jogo3d/js/lib/three-extras.min.js"></script>
   <script src="../template/motor/flow.js"></script>

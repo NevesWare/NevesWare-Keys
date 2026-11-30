@@ -199,6 +199,7 @@
     if (m === 'codigo') Array.prototype.forEach.call(document.querySelectorAll('.gaveta.aberta'), function (g) { g.classList.remove('aberta'); });
     try { localStorage.setItem('designer.modo', m); } catch (e) { }
     document.body.className = 'm-' + m + (D === ANDROID ? ' d-android' : '');
+    document.body.classList.toggle('gav-on', !!document.querySelector('.gaveta.aberta'));
     topo();
     setTimeout(function () { ajustarEscala(); marcarSel(); marcarCodigo(true); ec.sincronizar(); }, 30);
   }
@@ -228,6 +229,11 @@
     var fa = document.getElementById('fArvore'), fp = document.getElementById('fProps');
     if (fa) fa.classList.toggle('on', document.getElementById('gArvore').classList.contains('aberta'));
     if (fp) fp.classList.toggle('on', document.getElementById('gProps').classList.contains('aberta'));
+    ajustarGavetas();
+  }
+  function ajustarGavetas() {
+    document.body.classList.toggle('gav-on', !!document.querySelector('.gaveta.aberta'));
+    setTimeout(function () { ajustarEscala(); marcarSel(); }, 270);
   }
 
   // ---------- arquivos (telas / layouts) ----------
@@ -840,7 +846,7 @@
   // ===================================================================
   // Ganchos e inicio
   // ===================================================================
-  Editor.voltar = function () { if (Editor._voltarBase()) return true; salvarJa(); return false; };
+  Editor.voltar = function () { if (Editor._voltarBase()) { ajustarGavetas(); return true; } salvarJa(); return false; };
   Editor.salvarJa = function () { salvarJa(); };
   Editor.aoVoltarAoEditor = function () {
     if (D === ANDROID) recursos = new Android.Recursos(arquivo);

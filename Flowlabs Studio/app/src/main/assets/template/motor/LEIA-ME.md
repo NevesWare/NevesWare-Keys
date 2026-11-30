@@ -164,3 +164,45 @@ Flow.script('jogador', {
 - Animações prontas: `parado, andar, correr, pular, acenar, dancar, atacar, sentar, morrer`. Funcionam no boneco e em modelos com esqueleto humano (nomes estilo Mixamo/Unity: Hips, Spine, LeftArm, LeftUpLeg...). Animações do próprio arquivo (GLB/FBX) têm prioridade pelo nome.
 - No script: `obj.tocarAnimacao('acenar', true, 2)` (reinicia e segura 2 s; depois o personagem volta às animações automáticas).
 - `camera3d {seguir, distancia, altura, olharAltura, girarComToque}` — arrastar o dedo na tela gira a câmera.
+- `modelo.animacoes: ["animacoes/Correr.fbx", ...]` — animações em arquivos separados (ex.: Mixamo "without skin"). O nome do clipe é o nome do arquivo (`obj.tocarAnimacao('Correr')`).
+
+### Câmeras 3D
+- `camera3d.modo`: `terceira` (padrão, atrás do personagem), `primeira` (nos olhos; arrastar olha para cima/baixo), `cima` (top-down), `lado` (2.5D), `orbita` (gira sozinha, `velocidadeOrbita`), `fixa` (`x, y, z` da câmera + `alvoX, alvoY`).
+- Outros campos: `seguir`, `distancia`, `altura`, `olharAltura`, `suave` (0–1), `girarComToque`, `giro` (graus iniciais).
+
+### Luzes
+- Componente `luz {luz: "ponto"|"spot"|"direcional"|"ambiente"|"ceu", cor, intensidade, alcance, angulo, corChao, sombras}` num objeto (a posição do objeto é a posição da luz).
+- `luz.padrao: false` na cena desliga o sol e o céu automáticos (para cenas noturnas só com as suas luzes).
+
+### Terreno
+- Componente `terreno {tamanho (m), resolucao (4–160), estilo, semente, alturaMax, agua, nivelAgua (0–1), facetado, cores {agua, areia, grama, rocha, neve}, alturas: [...]}`.
+- Estilos procedurais: `planicie, colinas, montanhas, ilha, dunas, canion, crateras, vale`. Sem `alturas` (ou com tamanho errado) o terreno é gerado pelo estilo + semente.
+- `alturas` tem `(resolucao+1)²` números (metros), linha por linha; o editor de cena escreve isso quando você esculpe (elevar, abaixar, suavizar, achatar).
+- A física 3D usa o terreno como chão. No script: `Flow.d3.alturaTerreno(objTerreno, objTerreno.comps.terreno, x, y)`.
+
+## Comportamentos prontos (2D e 3D)
+Componente `{"tipo": "comportamento", "preset": "...", ...campos}` — dá para ter vários no mesmo objeto.
+
+| preset | o que faz | campos |
+|---|---|---|
+| `girar` | gira sem parar | `velocidade` (graus/s) |
+| `flutuar` | sobe e desce | `velocidade`, `amplitude` |
+| `patrulha` | vai e volta | `eixo` (x/y), `distancia`, `velocidade` |
+| `seguir` | anda até o alvo | `alvo` (nome), `velocidade`, `distanciaMin`, `distanciaMax` |
+| `projetil` | anda para frente e some | `velocidade`, `vida`, `destruirAoBater`, `tagAlvo` |
+| `oitoDirecoes` | anda com o joystick (top-down) | `velocidade`, `girar` |
+| `plataforma` | anda e pula (2D) | `velocidade`, `pulo`, `botao` |
+| `piscar` | aparece e some | `intervalo`, `duracao` |
+| `arrastar` | arrastar com o dedo | — |
+| `destruirFora` | some ao sair da tela | `margem` |
+| `coletavel` | soma na variável e some | `tagColetor`, `variavel`, `valor`, `som` |
+| `perigo` | reinicia a fase (ou destrói) | `tagAlvo`, `acao` |
+| `gerador` | cria cópias de um objeto | `objeto`, `intervalo`, `espalhar` |
+| `porta` | vai para outra cena | `tagAlvo`, `cena`, `mensagem` |
+| `cameraSegue` | a câmera segue este objeto | — |
+
+## Controles na tela (presets)
+`controles.preset` na cena: `plataforma` (joystick + A), `acao` (joystick + A, B, C), `fps` (joystick + A, B), `dpad` (cruz + A, B), `corrida` (setas ← → + A, B), `toque` e `nenhum`. Campos escritos na cena (`joystick`, `dpad`, `setas`, `botoes`) valem mais que o preset.
+
+## Animação 2D
+Componente `animacao {imagem (folha de sprites), colunas, linhas, largura, altura, anims: {nome: {quadros: [0,1,2], fps, loop}}, inicial}`. No script: `obj.tocarAnimacao('andar')`. O editor de cena tem um editor visual (tocar nos quadros da folha) e o Studio tem um editor de pixel art para desenhar a folha.

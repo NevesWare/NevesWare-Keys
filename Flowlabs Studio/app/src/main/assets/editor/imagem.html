@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Editor de imagem</title>
+  <link rel="stylesheet" href="comum.css">
+  <style>
+    #area { position: absolute; left: 0; right: 0; top: calc(var(--topo) + 56px); bottom: 150px; overflow: hidden; touch-action: none; }
+    #area canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+    #info { position: absolute; left: 10px; top: 8px; z-index: 5; font: 11px monospace; color: var(--texto2); padding: 5px 9px; border-radius: 12px; pointer-events: none; }
+    #ferr { position: absolute; left: 8px; right: 8px; bottom: 76px; height: 62px; z-index: 10; display: flex; align-items: center; gap: 2px; padding: 4px 6px; overflow-x: auto; border-radius: 24px; }
+    #ferr::-webkit-scrollbar, #paleta::-webkit-scrollbar { display: none; }
+    #ferr .bt { width: 44px; height: 44px; border: 0; background: transparent; }
+    #ferr .bt.on { background: var(--destaque, #fff); }
+    #ferr .bt.on svg { stroke: var(--texto-botao, #000); }
+    #ferr .sep { width: 1px; height: 26px; background: var(--borda); margin: 0 4px; flex: none; }
+    #paleta { position: absolute; left: 8px; right: 8px; bottom: 10px; height: 58px; z-index: 10; display: flex; align-items: center; gap: 6px; padding: 6px 8px; overflow-x: auto; border-radius: 24px; }
+    .cor-at { flex: none; width: 42px; height: 42px; border-radius: 14px; border: 2px solid var(--texto); position: relative; overflow: hidden; background: repeating-conic-gradient(#888 0 25%, #555 0 50%) 0 0/10px 10px; }
+    .cor-at i { position: absolute; inset: 0; }
+    .cor-at input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+    .amostra { flex: none; width: 30px; height: 30px; border-radius: 10px; border: 1px solid var(--borda); cursor: pointer; }
+    .amostra.on { outline: 2px solid var(--texto); outline-offset: 2px; }
+    .tam { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--texto2); padding: 0 6px; }
+    @media (orientation: landscape) {
+      #area { bottom: 8px; left: 70px; right: 128px; }
+      #ferr { left: 8px; right: auto; top: calc(var(--topo) + 56px); bottom: 8px; width: 56px; height: auto; flex-direction: column; overflow-y: auto; }
+      #ferr .sep { width: 26px; height: 1px; margin: 4px 0; }
+      #paleta { left: auto; right: 8px; top: calc(var(--topo) + 56px); bottom: 8px; width: 112px; height: auto; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topo" id="topo"></div>
+  <div id="area"><canvas id="cv"></canvas><div id="info" class="vidro"></div></div>
+  <div id="ferr" class="vidro-escuro"></div>
+  <div id="paleta" class="vidro-escuro"></div>
+  <script src="comum.js"></script>
+  <script src="imagem.js"></script>
+</body>
+</html>

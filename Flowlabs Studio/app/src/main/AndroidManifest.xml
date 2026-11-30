@@ -56,7 +56,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name="com.flowlabs.studio.VisualActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name="com.flowlabs.studio.PreviewActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

@@ -38,7 +38,6 @@ public class MainActivity extends Activity {
 
     FrameLayout conteudo;
     LinearLayout barra;
-    View fab;
     String aba = "inicio";
     String filtro = "todos", busca = "";
     boolean porNome = false;
@@ -64,6 +63,7 @@ public class MainActivity extends Activity {
         if (b != null && b.getString("aba") != null) aba = b.getString("aba");
         montar();
         pedirPermissao();
+        Notificacoes.lembreteBackup(this);
     }
 
     @Override
@@ -88,39 +88,34 @@ public class MainActivity extends Activity {
         tx.addView(Ui.titulo(this, "FlowLabs Studio", 19));
         tx.addView(Ui.texto(this, "Ola, " + LoginActivity.nome(this), 12, Ui.TEXTO_2));
         topo.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        topo.addView(Ui.icone(this, "config", 42, new View.OnClickListener() {
+        ImageView aj = Ui.icone(this, "ajustes", 42, new View.OnClickListener() {
             public void onClick(View v) { startActivity(new Intent(MainActivity.this, AjustesActivity.class)); }
-        }));
+        });
+        aj.setContentDescription("Configuracoes");
+        topo.addView(aj);
         col.addView(topo);
 
         conteudo = new FrameLayout(this);
         col.addView(conteudo, new LinearLayout.LayoutParams(-1, 0, 1));
         raiz.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
+        // barra de navegacao: pilula fina; so a aba atual mostra o nome
         barra = Ui.barraInferior(this);
+        barra.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 6), Ui.dp(this, 5));
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        fl.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 16));
+        fl.setMargins(Ui.dp(this, 18), 0, Ui.dp(this, 18), Ui.dp(this, 14));
         raiz.addView(barra, fl);
-
-        fab = Ui.fab(this, "mais", new View.OnClickListener() {
-            public void onClick(View v) { menuNovo(); }
-        });
-        FrameLayout.LayoutParams ff = new FrameLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58), Gravity.BOTTOM | Gravity.END);
-        ff.setMargins(0, 0, Ui.dp(this, 24), Ui.dp(this, 100));
-        raiz.addView(fab, ff);
         setContentView(raiz);
         mostrar(aba);
     }
 
     void desenharBarra() {
         barra.removeAllViews();
-        String[][] abas = {{"inicio", "casa", "Inicio"}, {"projetos", "pasta", "Projetos"}, {"comunidade", "discord", "Comunidade"}, {"conta", "usuario", "Conta"}};
+        String[][] abas = {{"inicio", "casa", "Inicio"}, {"projetos", "pasta", "Projetos"}, {"comunidade", "pessoas", "Comunidade"}, {"conta", "usuario", "Conta"}};
         for (final String[] a : abas) {
-            LinearLayout f = Ui.ferramenta(this, a[1], a[2], new View.OnClickListener() {
-                public void onClick(View v) { mostrar(a[0]); }
-            });
-            if (a[0].equals(aba)) f.setBackground(Ui.vidro(this, 20, Ui.VIDRO_FORTE, 0));
-            barra.addView(f);
+            barra.addView(Ui.itemNav(this, a[1], a[2], a[0].equals(aba), new View.OnClickListener() {
+                public void onClick(View v) { if (!a[0].equals(aba)) mostrar(a[0]); }
+            }));
         }
     }
 
@@ -129,7 +124,6 @@ public class MainActivity extends Activity {
         desenharBarra();
         conteudo.removeAllViews();
         listaProjetos = null;
-        fab.setVisibility(a.equals("inicio") || a.equals("projetos") ? View.VISIBLE : View.GONE);
         View v;
         if (a.equals("projetos")) v = abaProjetos();
         else if (a.equals("comunidade")) v = abaComunidade();
@@ -144,7 +138,7 @@ public class MainActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         sv.setClipToPadding(false);
         dentro.setOrientation(LinearLayout.VERTICAL);
-        dentro.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 120));
+        dentro.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 96));
         sv.addView(dentro);
         return sv;
     }
@@ -161,47 +155,94 @@ public class MainActivity extends Activity {
     View abaInicio() {
         LinearLayout c = new LinearLayout(this);
         ScrollView sv = rolagem(c);
+        // criar: 4 quadrados numa linha so
         c.addView(secao("CRIAR"));
-        LinearLayout l1 = new LinearLayout(this), l2 = new LinearLayout(this);
-        l1.addView(cartaoCriar("app", "Aplicativo", "Telas em XML + JS", "app"));
-        Ui.espaco(l1, 12);
-        l1.addView(cartaoCriar("jogo", "Jogo 2D", "Cena, fisica, tiles", "jogo"));
-        l2.addView(cartaoCriar("jogo3d", "Jogo 3D", "three.js offline", "cubo"));
-        Ui.espaco(l2, 12);
-        l2.addView(cartaoCriar("web", "Pagina web", "HTML, CSS e JS", "web"));
+        LinearLayout l1 = new LinearLayout(this);
+        l1.addView(tile("app", "App", "app"));
+        Ui.espaco(l1, 8);
+        l1.addView(tile("jogo", "Jogo 2D", "jogo"));
+        Ui.espaco(l1, 8);
+        l1.addView(tile("jogo3d", "Jogo 3D", "cubo"));
+        Ui.espaco(l1, 8);
+        l1.addView(tile("web", "Site", "web"));
         c.addView(l1);
-        Ui.espaco(c, 12);
-        c.addView(l2);
-
+        // abrir: 3 atalhos numa linha
         c.addView(secao("ABRIR"));
-        LinearLayout g = Ui.painel(this, 22, 4);
-        g.setElevation(0);
-        g.addView(linha("pasta", "Abrir pasta do celular", "Projetos do AIDE (AppProjects) ou qualquer pasta", new Runnable() {
+        LinearLayout l2 = new LinearLayout(this);
+        l2.addView(atalho("pasta", "Pasta", new Runnable() {
             public void run() { startActivity(new Intent(MainActivity.this, PastaActivity.class)); }
         }));
-        g.addView(linha("importar", "Importar zip", "Qualquer zip: FlowLabs, AIDE ou pasta comum", new Runnable() {
+        Ui.espaco(l2, 8);
+        l2.addView(atalho("importar", "Importar zip", new Runnable() {
             public void run() { escolherZip(); }
         }));
-        g.addView(linha("zip", "Zips no celular", "/FlowLabs/zips e Download", new Runnable() {
+        Ui.espaco(l2, 8);
+        l2.addView(atalho("zip", "Zips", new Runnable() {
             public void run() { zipsDaPasta(); }
         }));
-        c.addView(g);
+        c.addView(l2);
 
         List<Projeto> rec = todos();
-        c.addView(secao(rec.isEmpty() ? "" : "RECENTES"));
-        if (rec.isEmpty()) {
-            TextView v = Ui.texto(this, "Nenhum projeto ainda. Crie um acima ou importe um zip.", 13, Ui.TEXTO_3);
-            v.setGravity(Gravity.CENTER);
-            v.setPadding(0, Ui.dp(this, 10), 0, 0);
-            c.addView(v);
-        }
-        for (int i = 0; i < rec.size() && i < 5; i++) c.addView(cartao(rec.get(i)));
-        if (rec.size() > 5) {
-            c.addView(Ui.botaoVidro(this, "Ver todos os " + rec.size() + " projetos", new View.OnClickListener() {
+        LinearLayout cab = new LinearLayout(this);
+        cab.setGravity(Gravity.CENTER_VERTICAL);
+        cab.addView(secao("CONTINUAR"), new LinearLayout.LayoutParams(0, -2, 1));
+        if (rec.size() > 3) {
+            TextView ver = Ui.texto(this, "Ver todos (" + rec.size() + ")", 12, Ui.TEXTO_2);
+            ver.setPadding(Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 10));
+            ver.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { mostrar("projetos"); }
-            }));
+            });
+            cab.addView(ver);
         }
+        c.addView(cab);
+        if (rec.isEmpty()) c.addView(Ui.vazio(this, "Nenhum projeto ainda.\nCrie um acima ou importe um zip."));
+        for (int i = 0; i < rec.size() && i < 3; i++) c.addView(cartao(rec.get(i)));
         return sv;
+    }
+
+    /** Quadrado de criar (icone + nome), 4 por linha. */
+    View tile(final String modelo, String t, String ic) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 12));
+        c.setBackground(Ui.toque(this, Ui.vidro(this, 20), 20));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(new Ui.Icone(ic, Ui.TEXTO));
+        c.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+        Ui.espaco(c, 8);
+        TextView tt = Ui.centro(Ui.texto(this, t, 12, Ui.TEXTO));
+        tt.setSingleLine(true);
+        c.addView(tt);
+        c.setContentDescription("Criar " + t);
+        c.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { novo(modelo); }
+        });
+        Ui.pressionar(c);
+        c.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        return c;
+    }
+
+    /** Atalho horizontal (icone + texto). */
+    View atalho(String ic, String t, final Runnable r) {
+        LinearLayout c = new LinearLayout(this);
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12));
+        c.setBackground(Ui.toque(this, Ui.vidro(this, 18), 18));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(new Ui.Icone(ic, Ui.TEXTO));
+        c.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 19), Ui.dp(this, 19)));
+        TextView tt = Ui.texto(this, t, 12, Ui.TEXTO);
+        tt.setSingleLine(true);
+        tt.setEllipsize(TextUtils.TruncateAt.END);
+        tt.setPadding(Ui.dp(this, 7), 0, 0, 0);
+        c.addView(tt);
+        c.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { r.run(); }
+        });
+        Ui.pressionar(c);
+        c.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        return c;
     }
 
     View cartaoCriar(final String modelo, String t, String s, String ic) {
@@ -283,6 +324,15 @@ public class MainActivity extends Activity {
         lb.addView(Ui.icone(this, "ordenar", 44, new View.OnClickListener() {
             public void onClick(View v) { porNome = !porNome; Ui.aviso(MainActivity.this, porNome ? "Ordem: nome" : "Ordem: mais recentes"); preencherProjetos(); }
         }));
+        Ui.espaco(lb, 6);
+        ImageView novoB = Ui.fab(this, "mais", new View.OnClickListener() {
+            public void onClick(View v) { menuNovo(); }
+        });
+        int pdn = Ui.dp(this, 11);
+        novoB.setPadding(pdn, pdn, pdn, pdn);
+        novoB.setElevation(0);
+        novoB.setContentDescription("Novo projeto");
+        lb.addView(novoB, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
         c.addView(lb);
         Ui.espaco(c, 10);
         LinearLayout chips = new LinearLayout(this);
@@ -319,12 +369,7 @@ public class MainActivity extends Activity {
             listaProjetos.addView(cartao(p));
             n++;
         }
-        if (n == 0) {
-            TextView v = Ui.texto(this, busca.length() > 0 ? "Nada encontrado para \"" + busca + "\"" : "Nenhum projeto neste filtro.", 13, Ui.TEXTO_3);
-            v.setGravity(Gravity.CENTER);
-            v.setPadding(0, Ui.dp(this, 30), 0, 0);
-            listaProjetos.addView(v);
-        }
+        if (n == 0) listaProjetos.addView(Ui.vazio(this, busca.length() > 0 ? "Nada encontrado para \"" + busca + "\"" : "Nenhum projeto neste filtro."));
     }
 
     View cartao(final Projeto p) {
@@ -420,11 +465,13 @@ public class MainActivity extends Activity {
         }));
         c.addView(secao("NOVIDADES DA VERSAO " + SplashActivity.VERSAO));
         LinearLayout g = Ui.painel(this, 22, 16);
-        String[] nov = {"Editor 3D de verdade: camera em volta, gizmo de mover/girar/escalar, toque para selecionar",
-                "Importar modelos 3D (GLB, GLTF, OBJ, FBX) e usar como personagem jogavel",
-                "Boneco pronto com esqueleto e 9 animacoes (parado, andar, correr, pular, acenar, dancar, atacar, sentar, morrer)",
-                "Animacoes prontas funcionam em esqueletos importados (estilo Mixamo)", "Mapa do projeto: todas as telas, layouts XML e codigo Java",
-                "Editor de codigo com copiar tudo, colar e substituir tudo", "Importa qualquer zip (FlowLabs, AIDE ou pasta)"};
+        String[] nov = {"Editor estilo Unity: Hierarquia, Inspetor, Projeto (pastas e assets) e Console num painel encaixado",
+                "Edite com a tela deitada: botao de girar a tela nos editores",
+                "Terreno 3D: 8 estilos procedurais e pincel para elevar, abaixar, suavizar e achatar",
+                "Luzes (lampada, holofote, sol, ceu), cameras de 1a/3a pessoa, de cima, de lado e orbita",
+                "15 comportamentos prontos (seguir, patrulha, coletavel, perigo, porta, gerador...) e presets de controles",
+                "Editor de pixel art e animacao 2D por folha de sprites; importar animacoes 3D (FBX/GLB)",
+                "Configuracoes completas: aparencia, acessibilidade, notificacoes, seguranca com PIN e backup"};
         for (String s : nov) {
             TextView t = Ui.texto(this, "•  " + s, 13, Ui.TEXTO_2);
             t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
@@ -485,7 +532,7 @@ public class MainActivity extends Activity {
         c.addView(secao("CONTA"));
         LinearLayout g = Ui.painel(this, 22, 4);
         g.setElevation(0);
-        g.addView(linha("config", "Configuracoes", "Tema, editor, pastas e backup", new Runnable() {
+        g.addView(linha("ajustes", "Configuracoes", "Aparencia, acessibilidade, seguranca, backup", new Runnable() {
             public void run() { startActivity(new Intent(MainActivity.this, AjustesActivity.class)); }
         }));
         g.addView(linha("usuario", "Criar conta na nuvem", "Em breve", new Runnable() {
@@ -569,6 +616,13 @@ public class MainActivity extends Activity {
     // =================================================================== acoes
 
     void abrir(Projeto p) {
+        if (p.flow && p.ehJogo() && Ui.prefs(this).getBoolean("abrirDireto", false)) {
+            Intent v = new Intent(this, VisualActivity.class);
+            v.putExtra("pasta", p.pasta.getAbsolutePath());
+            v.putExtra("editor", "cena");
+            startActivity(v);
+            return;
+        }
         Intent i = new Intent(this, ProjectActivity.class);
         i.putExtra("pasta", p.pasta.getAbsolutePath());
         startActivity(i);
@@ -644,14 +698,20 @@ public class MainActivity extends Activity {
         });
         f.item("lixeira", "Apagar", "Apaga a pasta (faz backup em zip antes)", new Runnable() {
             public void run() {
-                Ui.confirmar(MainActivity.this, "Apagar \"" + p.nome + "\"?", "A pasta inteira sera apagada. Um backup vai para /FlowLabs/zips/backup.", "Apagar", new Runnable() {
+                final Runnable apagar = new Runnable() {
                     public void run() {
-                        Importador.backup(MainActivity.this, p.pasta);
-                        Recentes.remover(MainActivity.this, p.pasta);
-                        Arq.apagar(p.pasta);
-                        mostrar(aba);
+                        Seguranca.confirmar(MainActivity.this, "para apagar \"" + p.nome + "\"", new Runnable() {
+                            public void run() {
+                                Importador.backup(MainActivity.this, p.pasta);
+                                Recentes.remover(MainActivity.this, p.pasta);
+                                Arq.apagar(p.pasta);
+                                mostrar(aba);
+                            }
+                        });
                     }
-                });
+                };
+                if (!Ui.prefs(MainActivity.this).getBoolean("confirmarApagar", true)) { apagar.run(); return; }
+                Ui.confirmar(MainActivity.this, "Apagar \"" + p.nome + "\"?", "A pasta inteira sera apagada. Um backup vai para /FlowLabs/zips/backup.", "Apagar", apagar);
             }
         });
         f.mostrar();

@@ -47,6 +47,12 @@
     vibrar: function (ms) { if (J) J.vibrar(ms || 10); },
     copiar: function (t) { if (J && J.copiar) J.copiar(t); else if (navigator.clipboard) navigator.clipboard.writeText(t); },
     sair: function () { if (J) J.sair(); else history.back(); },
+    renomear: function (de, para) { if (J && J.renomear) return J.renomear(de, para); var t = S.ler(de); if (t == null) return false; mem[para] = t; delete mem[de]; return true; },
+    criarPasta: function (rel) { if (J && J.criarPasta) return J.criarPasta(rel); return true; },
+    escreverBase64: function (rel, b64) { if (J && J.escreverBase64) return J.escreverBase64(rel, b64); mem[rel] = 'data:image/png;base64,' + b64; return true; },
+    lerBase64: function (rel) { if (J && J.lerBase64) { var r = J.lerBase64(rel); return r == null ? null : String(r); } return null; },
+    girarTela: function () { if (J && J.girarTela) return String(J.girarTela()); var r = screen.orientation; return r ? r.type : ''; },
+    orientacao: function () { return innerWidth > innerHeight ? 'paisagem' : 'retrato'; },
     _mem: mem
   };
   G.S = S;
@@ -68,6 +74,21 @@
     pasta: 'M3 7v11h18V9h-9.5l-2-3H3z', som: 'M4 9.5h4l5-4.5v14l-5-4.5H4zM16 9a4 4 0 010 6', mao: 'M8 13V5a1.5 1.5 0 013 0v6M11 10V4a1.5 1.5 0 013 0v6M14 10V5.5a1.5 1.5 0 013 0V14a7 7 0 01-7 7c-3 0-4-1-6-4l-2.5-4a1.5 1.5 0 012.5-1.6L8 13',
     componente: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', salvar: 'M5 4h11l4 4v12H5zM8 13h9v7H8zM8 4v5h6',
     tilemap: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    cena: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', usuario: 'M12 4a4 4 0 110 8 4 4 0 010-8zM4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6',
+    jogo: 'M7 8h10a5 5 0 015 5v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a5 5 0 015-5zM7.5 10.5v3M6 12h3M16 11.5v.01M18 13v.01',
+    importar: 'M12 3v12M7 10l5 5 5-5M4 20h16', exportar: 'M12 15V3M7 8l5-5 5 5M4 20h16', arquivo: 'M6 3h8l5 5v13H6zM14 3v5h5',
+    luz: 'M9 18h6M10 21h4M12 3a6 6 0 00-3.6 10.8c.6.5 1.1 1.2 1.1 2.2h5c0-1 .5-1.7 1.1-2.2A6 6 0 0012 3z',
+    sol: 'M12 8a4 4 0 110 8 4 4 0 010-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    holofote: 'M8 3h8l-1 6H9zM9 9l-5 12h16L15 9', montanha: 'M2 20l7-12 4 6 3-4 6 10z', terminal: 'M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4',
+    raio: 'M13 2L4 14h7l-1 8 9-12h-7z', filme: 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4', pixel: 'M4 4h6v6H4zM10 10h4v4h-4zM14 14h6v6h-6zM14 4h6v6h-6zM4 14h6v6H4z',
+    girarTela: 'M8 2.5h5a2 2 0 012 2v8a2 2 0 01-2 2H8a2 2 0 01-2-2v-8a2 2 0 012-2zM18 8a5 5 0 013 5M19 15.5l2-2.5 2 2.5M3 17a6 6 0 007 4.5M8 22l2-.5-.5-2',
+    elevar: 'M12 4v11M7 9l5-5 5 5M3 20c3-3 6-3 9 0s6 3 9 0', abaixar: 'M12 4v11M7 10l5 5 5-5M3 20c3-3 6-3 9 0s6 3 9 0',
+    suavizar: 'M3 12c3-5 6-5 9 0s6 5 9 0M3 18h18', achatar: 'M3 14h18M6 9l6 5 6-5M6 20h12', joystick: 'M12 3a3 3 0 110 6 3 3 0 010-6zM12 9v6M5 15h14v5H5z',
+    pastaNova: 'M3 7v11h18V9h-9.5l-2-3H3zM12 11v5M9.5 13.5h5', lupa: 'M10.5 4.5a6 6 0 110 12 6 6 0 010-12zM15 15l5 5', mundo: 'M12 3a9 9 0 110 18 9 9 0 010-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+    estrela: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.3l6-.7z', ia: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z',
+    balde: 'M5 11l7-7 7 7-7 7zM19 13c1 1.5 2 3 2 4a2 2 0 01-4 0c0-1 1-2.5 2-4z', gotas: 'M14 4l6 6-2 2-6-6zM12 8L4 16v4h4l8-8', linha: 'M5 19L19 5', retangulo: 'M4 6h16v12H4z',
+    circulo: 'M12 4a8 8 0 110 16 8 8 0 010-16z', espelho: 'M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z', quadrado: 'M5 5h14v14H5zM5 5l14 14',
+    porta: 'M6 21V4a1 1 0 011-1h10a1 1 0 011 1v17M3 21h18M14.5 12v.01', moeda: 'M12 3a9 9 0 110 18 9 9 0 010-18zM12 7v10M9.5 9.5h3.5a1.5 1.5 0 010 3h-2a1.5 1.5 0 000 3h3.5',
     colar: 'M6 5h12v16H6zM9 3h6v4H9zM9 12h6M9 16h4', recarregar: 'M19 12a7 7 0 11-2.2-5.1M19 4v5h-5', quebra: 'M4 6h16M4 12h13a3 3 0 010 6h-5M14 16l-2 2 2 2M4 18h4',
     fonte: 'M4 19L9 5l5 14M6 14h6M15 19l3-8 3 8', selecionar: 'M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4', fisica: 'M12 3v10M7 8l5 5 5-5M5 21h14', sprite: 'M4 4h16v16H4zM9 9h.01M15 9h.01M8 15c2 2 6 2 8 0'
   };
@@ -321,6 +342,7 @@
   /** voltar: fecha folhas e gavetas antes de sair */
   G.Editor._voltarBase = function () {
     if (folhas.length) { folhas[folhas.length - 1].fechar(); return true; }
+    if (G.Editor._voltarExtra && G.Editor._voltarExtra()) return true;
     var g = document.querySelector('.gaveta.aberta');
     if (g) { g.classList.remove('aberta'); return true; }
     return false;

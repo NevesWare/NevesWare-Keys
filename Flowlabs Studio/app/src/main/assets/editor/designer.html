@@ -37,6 +37,15 @@
     .modos span.on { background: rgba(139,124,255,.4); color: #fff; }
     .arv .lista-it { padding: 7px 8px; }
     .arv .tipo { font-size: 10px; color: var(--texto3); }
+    /* paineis encaixados (nao ficam por cima da tela): embaixo em pe, na direita deitado */
+    .gaveta { left: 8px !important; right: 8px !important; width: auto; top: auto; bottom: 80px; height: 42vh; transform: translateY(calc(100% + 96px)) !important; transition: transform .25s; }
+    .gaveta.aberta { transform: none !important; }
+    #palco { transition: bottom .25s, right .25s; }
+    body.gav-on #palco { bottom: calc(42vh + 84px); }
+    @media (orientation: landscape) {
+      .gaveta { left: auto !important; right: 8px !important; width: 40vw; top: calc(var(--topo) + 60px); bottom: 80px; height: auto; transform: translateX(calc(100% + 16px)) !important; }
+      body.gav-on #palco { bottom: 84px; right: calc(40vw + 12px); }
+    }
   </style>
 </head>
 <body class="m-design">

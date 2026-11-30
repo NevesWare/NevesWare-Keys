@@ -31,12 +31,18 @@ public class NovoProjetoActivity extends Activity {
     final List<View> cards = new ArrayList<View>();
     LinearLayout orientacoes, locais;
 
+    String orientacaoPadrao(String m) {
+        String o = Ui.prefs(this).getString("orientacaoPadrao", "auto");
+        if (!o.equals("auto")) return o;
+        return m.equals("jogo3d") ? "paisagem" : "retrato";
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         String m = getIntent().getStringExtra("modelo");
         if (m != null) modelo = m;
-        orientacao = modelo.equals("jogo3d") ? "paisagem" : "retrato";
+        orientacao = orientacaoPadrao(modelo);
         FrameLayout raiz = Ui.janela(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -133,7 +139,7 @@ public class NovoProjetoActivity extends Activity {
         l.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 modelo = md[0];
-                orientacao = modelo.equals("jogo3d") ? "paisagem" : "retrato";
+                orientacao = orientacaoPadrao(modelo);
                 pintar();
             }
         });

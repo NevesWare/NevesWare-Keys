@@ -44,32 +44,92 @@
       ['forma', 'esc', 'Forma', ['cubo', 'esfera', 'cilindro', 'plano']], ['cor', 'cor', 'Cor'], ['largura', 'num', 'Largura (x)'], ['profundidade', 'num', 'Profundidade (y)'], ['altura', 'num', 'Altura (z)'],
       ['imagem', 'arquivo', 'Textura', IMG, 'img'], ['repetir', 'num', 'Repetir textura'], ['aspereza', 'num', 'Aspereza (0-1)'], ['metal', 'num', 'Metal (0-1)']] }
   };
+  // comportamentos prontos (Flow.comportamentos no motor): nome e campos de cada um
+  var COMPORT = {
+    girar: ['Girar sem parar', [['velocidade', 'num', 'Graus por segundo']]],
+    flutuar: ['Flutuar (sobe e desce)', [['velocidade', 'num', 'Velocidade'], ['amplitude', 'num', 'Amplitude']]],
+    patrulha: ['Patrulha (vai e volta)', [['eixo', 'esc', 'Eixo', ['x', 'y']], ['distancia', 'num', 'Distancia'], ['velocidade', 'num', 'Velocidade']]],
+    seguir: ['Seguir um alvo', [['alvo', 'obj', 'Alvo'], ['velocidade', 'num', 'Velocidade'], ['distanciaMin', 'num', 'Para a esta distancia'], ['distanciaMax', 'num', 'Enxerga ate (distancia)']]],
+    projetil: ['Projetil (tiro)', [['velocidade', 'num', 'Velocidade'], ['vida', 'num', 'Vida (s)'], ['destruirAoBater', 'bool', 'Some ao bater'], ['tagAlvo', 'txt', 'Tag do alvo']]],
+    oitoDirecoes: ['Andar em 8 direcoes (top-down)', [['velocidade', 'num', 'Velocidade'], ['girar', 'bool', 'Virar para onde anda']]],
+    plataforma: ['Controle de plataforma (2D)', [['velocidade', 'num', 'Velocidade'], ['pulo', 'num', 'Forca do pulo'], ['botao', 'txt', 'Botao de pulo']]],
+    piscar: ['Piscar (aparece e some)', [['intervalo', 'num', 'Intervalo (s)'], ['duracao', 'num', 'Duracao (s)']]],
+    arrastar: ['Arrastar com o dedo', []],
+    destruirFora: ['Destruir ao sair da tela', [['margem', 'num', 'Margem']]],
+    coletavel: ['Coletavel (moeda, item)', [['tagColetor', 'txt', 'Quem coleta (tag)'], ['variavel', 'txt', 'Variavel (ex.: pontos)'], ['valor', 'num', 'Valor'], ['som', 'arquivo', 'Som', 'mp3,ogg,wav,m4a', 'sons']]],
+    perigo: ['Perigo (machuca)', [['tagAlvo', 'txt', 'Tag do alvo'], ['acao', 'esc', 'Ao tocar', ['reiniciar', 'destruir']]]],
+    gerador: ['Gerador (cria copias)', [['objeto', 'obj', 'Objeto modelo'], ['intervalo', 'num', 'Intervalo (s)'], ['espalhar', 'num', 'Espalhar']]],
+    porta: ['Porta / ir para outra cena', [['tagAlvo', 'txt', 'Tag de quem entra'], ['cena', 'cena', 'Ir para a cena'], ['mensagem', 'txt', 'Ou mostrar mensagem']]],
+    cameraSegue: ['Camera segue este objeto', []]
+  };
+  var ESTILOS = (Flow.d3 && Flow.d3.ESTILOS_TERRENO) || { colinas: 'Colinas' };
+  COMP.terreno = { nome: 'Terreno', ic: 'montanha', cor: 'var(--verde)', padrao: { tamanho: 60, resolucao: 48, estilo: 'colinas', semente: 1, alturaMax: 8, agua: true, nivelAgua: 0.18, facetado: true }, campos: [
+    ['estilo', 'esc', 'Estilo', Object.keys(ESTILOS).map(function (k) { return { v: k, t: ESTILOS[k] }; })], ['semente', 'num', 'Semente (muda o formato)'], ['alturaMax', 'num', 'Altura maxima (m)'],
+    ['tamanho', 'num', 'Tamanho (m)'], ['resolucao', 'num', 'Detalhe (4 a 160)'], ['agua', 'bool', 'Agua'], ['nivelAgua', 'num', 'Nivel da agua (0 a 1)'], ['facetado', 'bool', 'Visual low-poly'], ['cores', 'json', 'Cores {agua, areia, grama, rocha, neve}']] };
+  COMP.luz = { nome: 'Luz', ic: 'luz', cor: 'var(--amarelo)', padrao: { luz: 'ponto', cor: '#ffffff', intensidade: 1, alcance: 12 }, campos: [
+    ['luz', 'esc', 'Tipo', [{ v: 'ponto', t: 'Lampada (ponto)' }, { v: 'spot', t: 'Holofote (spot)' }, { v: 'direcional', t: 'Sol (direcional)' }, { v: 'ambiente', t: 'Ambiente' }, { v: 'ceu', t: 'Ceu (hemisferio)' }]],
+    ['cor', 'cor', 'Cor'], ['intensidade', 'num', 'Intensidade'], ['alcance', 'num', 'Alcance (m)'], ['angulo', 'num', 'Abertura do holofote (graus)'], ['corChao', 'cor', 'Cor do chao (ceu)'], ['sombras', 'bool', 'Faz sombra']] };
+  COMP.comportamento = { nome: 'Comportamento', ic: 'raio', cor: 'var(--roxo)', padrao: { preset: 'girar' }, campos: [] };
+
+  // presets do "Novo objeto", separados por grupo (como o menu GameObject da Unity)
   var PRESETS = [
-    { nome: 'Objeto vazio', ic: 'alvo', comps: [] },
-    { nome: 'Sprite', ic: 'sprite', comps: [['sprite']] },
-    { nome: 'Jogador', ic: 'mao', tag: 'jogador', comps: [['sprite', { cor: '#FFC857', largura: 26, altura: 34, raio: 6 }], ['colisor', { largura: 24, altura: 34 }], ['fisica'], ['script', 'novo']] },
-    { nome: 'Plataforma', ic: 'tela', comps: [['sprite', { cor: '#5BE3A5', largura: 160, altura: 24 }], ['colisor', { largura: 160, altura: 24 }]] },
-    { nome: 'Item (gatilho)', ic: 'check', comps: [['sprite', { forma: 'circulo', cor: '#FFD84D', largura: 18, altura: 18 }], ['colisor', { forma: 'circulo', raio: 10, gatilho: true }]] },
-    { nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
-    { nome: 'Tilemap', ic: 'tilemap', comps: [['tilemap']] },
-    { nome: 'Particulas', ic: 'mais', comps: [['particulas']] },
-    { nome: 'Som / musica', ic: 'som', comps: [['som']] }
+    { g: 'Basico', nome: 'Objeto vazio', ic: 'alvo', comps: [] },
+    { g: 'Basico', nome: 'Sprite', ic: 'sprite', comps: [['sprite']] },
+    { g: 'Personagens', nome: 'Jogador plataforma', ic: 'jogo', tag: 'jogador', comps: [['sprite', { cor: '#FFC857', largura: 26, altura: 34, raio: 6 }], ['colisor', { largura: 24, altura: 34 }], ['fisica'], ['script', 'plataforma']] },
+    { g: 'Personagens', nome: 'Jogador top-down', ic: 'joystick', tag: 'jogador', comps: [['sprite', { cor: '#7fd3ff', largura: 28, altura: 28, raio: 14 }], ['colisor', { forma: 'circulo', raio: 14 }], ['fisica', { gravidade: 0, atrito: 0 }], ['comportamento', { preset: 'oitoDirecoes', velocidade: 180, girar: false }]] },
+    { g: 'Personagens', nome: 'Inimigo patrulha', ic: 'usuario', tag: 'inimigo', comps: [['sprite', { cor: '#FF5C7A', largura: 28, altura: 28, raio: 6 }], ['colisor', { largura: 28, altura: 28 }], ['fisica'], ['comportamento', { preset: 'patrulha', eixo: 'x', distancia: 120, velocidade: 60 }], ['comportamento', { preset: 'perigo', tagAlvo: 'jogador' }]] },
+    { g: 'Mundo', nome: 'Plataforma', ic: 'tela', comps: [['sprite', { cor: '#5BE3A5', largura: 160, altura: 24 }], ['colisor', { largura: 160, altura: 24 }]] },
+    { g: 'Mundo', nome: 'Plataforma movel', ic: 'mover', comps: [['sprite', { cor: '#8B7CFF', largura: 110, altura: 20 }], ['colisor', { largura: 110, altura: 20 }], ['comportamento', { preset: 'patrulha', eixo: 'x', distancia: 100, velocidade: 50 }]] },
+    { g: 'Mundo', nome: 'Tilemap', ic: 'tilemap', comps: [['tilemap']] },
+    { g: 'Logica', nome: 'Moeda', ic: 'moeda', comps: [['sprite', { forma: 'circulo', cor: '#FFD84D', largura: 18, altura: 18 }], ['colisor', { forma: 'circulo', raio: 10, gatilho: true }], ['comportamento', { preset: 'coletavel', variavel: 'pontos', valor: 1 }], ['comportamento', { preset: 'flutuar' }]] },
+    { g: 'Logica', nome: 'Espinho (perigo)', ic: 'raio', tag: 'perigo', comps: [['sprite', { forma: 'triangulo', cor: '#FF5C7A', largura: 30, altura: 22 }], ['colisor', { largura: 26, altura: 18, gatilho: true }], ['comportamento', { preset: 'perigo' }]] },
+    { g: 'Logica', nome: 'Porta (outra cena)', ic: 'porta', comps: [['sprite', { cor: '#3B2F7A', largura: 34, altura: 52, raio: 4 }], ['colisor', { largura: 34, altura: 52, gatilho: true }], ['comportamento', { preset: 'porta', mensagem: 'Fase completa!' }]] },
+    { g: 'Logica', nome: 'Gatilho', ic: 'check', comps: [['colisor', { largura: 64, altura: 64, gatilho: true }], ['script', 'vazio']] },
+    { g: 'Logica', nome: 'Gerador', ic: 'mais', comps: [['comportamento', { preset: 'gerador', intervalo: 2, espalhar: 40 }]] },
+    { g: 'Interface e efeitos', nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
+    { g: 'Interface e efeitos', nome: 'Particulas', ic: 'estrela', comps: [['particulas']] },
+    { g: 'Interface e efeitos', nome: 'Som / musica', ic: 'som', comps: [['som']] }
   ];
 
   var PRESETS3D = [
-    { nome: 'Cubo', ic: 'cena', z: 0.5, comps: [['malha', { forma: 'cubo', cor: '#e8e8e8' }], ['colisor', {}]] },
-    { nome: 'Chao', ic: 'tilemap', z: -0.25, comps: [['malha', { forma: 'cubo', cor: '#2b2b33', largura: 20, profundidade: 20, altura: 0.5 }], ['colisor', {}]] },
-    { nome: 'Esfera', ic: 'alvo', z: 0.5, comps: [['malha', { forma: 'esfera', cor: '#7fd3ff' }], ['colisor', {}]] },
-    { nome: 'Cilindro', ic: 'camadas', z: 0.5, comps: [['malha', { forma: 'cilindro', cor: '#bdbdbd' }], ['colisor', {}]] },
-    { nome: 'Boneco jogavel', ic: 'mao', tag: 'jogador', z: 0.9, camera: true, comps: [['boneco', {}], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica', { atrito: 0.6 }], ['personagem', { animAuto: true }], ['script', 'novo']] },
-    { nome: 'Boneco (NPC)', ic: 'usuario', z: 0.9, comps: [['boneco', { corRoupa: '#7fd3ff', animacao: 'acenar' }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }]] },
-    { nome: 'Importar modelo 3D', ic: 'importar', importar: true, comps: [] },
-    { nome: 'Assets do projeto', ic: 'pasta', assets: true, comps: [] },
-    { nome: 'Jogador 3D', ic: 'mao', tag: 'jogador', z: 1, comps: [['malha', { forma: 'cubo', cor: '#ffffff', largura: 0.9, profundidade: 0.9, altura: 1.6 }], ['colisor', {}], ['fisica', { atrito: 0.6 }], ['script', 'novo']] },
-    { nome: 'Moeda 3D', ic: 'check', z: 0.6, comps: [['malha', { forma: 'cilindro', cor: '#ffd84d', largura: 0.7, altura: 0.15 }], ['colisor', { largura: 0.8, profundidade: 0.8, altura: 0.8, gatilho: true }]] },
-    { nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
-    { nome: 'Som / musica', ic: 'som', comps: [['som']] }
+    { g: 'Personagens', nome: 'Boneco jogavel', ic: 'jogo', tag: 'jogador', z: 0.9, camera: true, comps: [['boneco', {}], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica', { atrito: 0.6 }], ['personagem', { animAuto: true }], ['script', 'jogador3d']] },
+    { g: 'Personagens', nome: 'NPC parado', ic: 'usuario', z: 0.9, comps: [['boneco', { corRoupa: '#7fd3ff', animacao: 'acenar' }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }]] },
+    { g: 'Personagens', nome: 'NPC que segue', ic: 'usuario', z: 0.9, comps: [['boneco', { corRoupa: '#5BE3A5', animacao: 'andar' }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica'], ['comportamento', { preset: 'seguir', alvo: '@jogador', velocidade: 2, distanciaMin: 2 }]] },
+    { g: 'Personagens', nome: 'Inimigo 3D', ic: 'raio', tag: 'inimigo', z: 0.9, comps: [['boneco', { corRoupa: '#FF5C7A', corCalca: '#222', animacao: 'andar' }], ['colisor', { largura: 0.7, profundidade: 0.7, altura: 1.8 }], ['fisica'], ['comportamento', { preset: 'seguir', alvo: '@jogador', velocidade: 2.5, distanciaMax: 12 }], ['comportamento', { preset: 'perigo' }]] },
+    { g: 'Personagens', nome: 'Importar modelo 3D', ic: 'importar', importar: true, comps: [] },
+    { g: 'Personagens', nome: 'Modelos do projeto', ic: 'pasta', assets: true, comps: [] },
+    { g: 'Formas', nome: 'Cubo', ic: 'cena', z: 0.5, comps: [['malha', { forma: 'cubo', cor: '#e8e8e8' }], ['colisor', {}]] },
+    { g: 'Formas', nome: 'Esfera', ic: 'alvo', z: 0.5, comps: [['malha', { forma: 'esfera', cor: '#7fd3ff' }], ['colisor', {}]] },
+    { g: 'Formas', nome: 'Cilindro', ic: 'camadas', z: 0.5, comps: [['malha', { forma: 'cilindro', cor: '#bdbdbd' }], ['colisor', {}]] },
+    { g: 'Formas', nome: 'Chao', ic: 'tilemap', z: -0.25, comps: [['malha', { forma: 'cubo', cor: '#2b2b33', largura: 20, profundidade: 20, altura: 0.5 }], ['colisor', {}]] },
+    { g: 'Formas', nome: 'Jogador cubo', ic: 'mao', tag: 'jogador', z: 1, comps: [['malha', { forma: 'cubo', cor: '#ffffff', largura: 0.9, profundidade: 0.9, altura: 1.6 }], ['colisor', {}], ['fisica', { atrito: 0.6 }], ['script', 'vazio']] },
+    { g: 'Mundo', nome: 'Terreno', ic: 'montanha', terreno: true, z: 0, comps: [['terreno', {}]] },
+    { g: 'Mundo', nome: 'Plataforma movel', ic: 'mover', z: 1, comps: [['malha', { forma: 'cubo', cor: '#8B7CFF', largura: 3, profundidade: 3, altura: 0.4 }], ['colisor', {}], ['comportamento', { preset: 'patrulha', eixo: 'x', distancia: 4, velocidade: 1.5 }]] },
+    { g: 'Luzes', nome: 'Lampada', ic: 'luz', z: 3, comps: [['luz', { luz: 'ponto', cor: '#ffd9a0', intensidade: 1.5, alcance: 14 }]] },
+    { g: 'Luzes', nome: 'Holofote', ic: 'holofote', z: 5, comps: [['luz', { luz: 'spot', cor: '#ffffff', intensidade: 1.5, alcance: 20, angulo: 30, sombras: true }]] },
+    { g: 'Luzes', nome: 'Sol', ic: 'sol', z: 12, comps: [['luz', { luz: 'direcional', cor: '#fff4e0', intensidade: 0.9, sombras: true }]] },
+    { g: 'Luzes', nome: 'Luz ambiente', ic: 'mundo', z: 2, comps: [['luz', { luz: 'ambiente', cor: '#ffffff', intensidade: 0.5 }]] },
+    { g: 'Luzes', nome: 'Ceu', ic: 'mundo', z: 2, comps: [['luz', { luz: 'ceu', cor: '#bfe3ff', corChao: '#4a4035', intensidade: 0.8 }]] },
+    { g: 'Logica', nome: 'Moeda 3D', ic: 'moeda', z: 0.8, comps: [['malha', { forma: 'cilindro', cor: '#ffd84d', largura: 0.7, altura: 0.15 }], ['colisor', { largura: 0.8, profundidade: 0.8, altura: 0.8, gatilho: true }], ['comportamento', { preset: 'girar', velocidade: 180 }], ['comportamento', { preset: 'flutuar' }], ['comportamento', { preset: 'coletavel', variavel: 'pontos', valor: 1 }]] },
+    { g: 'Logica', nome: 'Porta 3D', ic: 'porta', z: 1.1, comps: [['malha', { forma: 'cubo', cor: '#3B2F7A', largura: 1.2, profundidade: 0.3, altura: 2.2 }], ['colisor', { gatilho: true }], ['comportamento', { preset: 'porta', mensagem: 'Fase completa!' }]] },
+    { g: 'Logica', nome: 'Area de perigo', ic: 'raio', tag: 'perigo', z: 0.1, comps: [['malha', { forma: 'cubo', cor: '#ff5c7a', largura: 2, profundidade: 2, altura: 0.2 }], ['colisor', { gatilho: true }], ['comportamento', { preset: 'perigo' }]] },
+    { g: 'Interface e efeitos', nome: 'Texto / HUD', ic: 'texto', comps: [['texto', { fixoNaTela: true }]] },
+    { g: 'Interface e efeitos', nome: 'Som / musica', ic: 'som', comps: [['som']] }
   ];
+
+  // modelos de script (Novo script)
+  var CAB = function (n, d) { return '// Script "' + n + '": ' + d + '\n// Funcoes: iniciar, atualizar(dt), aoColidir(outro), aoSeparar(outro), aoTocar(toque), aoDestruir\n'; };
+  var MODELOS_SCRIPT = {
+    vazio: ['Vazio', 'iniciar, atualizar e aoColidir', function (n) { return CAB(n, 'componente Script na cena') + "Flow.script('" + n + "', {\n  iniciar: function (obj, jogo) {\n  },\n\n  atualizar: function (obj, jogo, dt) {\n    // ex.: obj.vx = Flow.entrada.eixoX * 200;\n  },\n\n  aoColidir: function (obj, outro, jogo) {\n  }\n});\n"; }],
+    plataforma: ['Jogador de plataforma (2D)', 'anda, pula com A, volta ao cair', function (n) { return CAB(n, 'jogador de plataforma') + "Flow.script('" + n + "', {\n  velocidade: 190,\n  pulo: 560,\n\n  iniciar: function (obj, jogo) {\n    this.inicioX = obj.x; this.inicioY = obj.y;\n  },\n\n  atualizar: function (obj, jogo, dt) {\n    var e = Flow.entrada;\n    obj.vx = e.eixoX * this.velocidade;\n    if (obj.comps.sprite && e.eixoX < -0.1) obj.comps.sprite.inverterX = true;\n    if (obj.comps.sprite && e.eixoX > 0.1) obj.comps.sprite.inverterX = false;\n    if (obj.noChao && (e.pressionou('A') || e.tecla('ArrowUp'))) { obj.vy = -this.pulo; Flow.vibrar(15); }\n    if (obj.y > 1400) { obj.x = this.inicioX; obj.y = this.inicioY; obj.vx = obj.vy = 0; }\n  },\n\n  aoColidir: function (obj, outro, jogo) {\n    if (outro.tag === 'perigo') { Flow.vibrar(80); jogo.reiniciar(); }\n  }\n});\n"; }],
+    topdown: ['Jogador top-down (2D)', 'anda em 8 direcoes com o joystick', function (n) { return CAB(n, 'jogador visto de cima') + "Flow.script('" + n + "', {\n  velocidade: 180,\n\n  atualizar: function (obj, jogo, dt) {\n    var e = Flow.entrada;\n    obj.vx = e.eixoX * this.velocidade;\n    obj.vy = e.eixoY * this.velocidade;\n    if (Math.abs(e.eixoX) + Math.abs(e.eixoY) > 0.2) obj.rotacao = Math.atan2(e.eixoY, e.eixoX) * 180 / Math.PI + 90;\n  }\n});\n"; }],
+    inimigo: ['Inimigo que patrulha', 'vai e volta e reinicia ao tocar no jogador', function (n) { return CAB(n, 'inimigo') + "Flow.script('" + n + "', {\n  velocidade: 70,\n  distancia: 120,\n\n  iniciar: function (obj) { this.x0 = obj.x; this.dir = 1; },\n\n  atualizar: function (obj, jogo, dt) {\n    obj.x += this.dir * this.velocidade * dt;\n    if (Math.abs(obj.x - this.x0) > this.distancia) this.dir *= -1;\n    if (obj.comps.sprite) obj.comps.sprite.inverterX = this.dir < 0;\n  },\n\n  aoColidir: function (obj, outro, jogo) {\n    if (outro.tag === 'jogador') { Flow.vibrar(80); jogo.reiniciar(); }\n  }\n});\n"; }],
+    coletavel: ['Item coletavel', 'soma pontos e some', function (n) { return CAB(n, 'item coletavel') + "Flow.script('" + n + "', {\n  aoColidir: function (obj, outro, jogo) {\n    if (outro.tag !== 'jogador') return;\n    jogo.var.pontos = (jogo.var.pontos || 0) + 1;\n    Flow.vibrar(20);\n    jogo.destruir(obj);\n  }\n});\n"; }],
+    porta: ['Porta para outra cena', 'troca de cena quando o jogador entra', function (n) { return CAB(n, 'porta') + "Flow.script('" + n + "', {\n  cena: 'cenas/fase2.json',\n\n  aoColidir: function (obj, outro, jogo) {\n    if (outro.tag === 'jogador') jogo.mudarCena(this.cena);\n  }\n});\n"; }],
+    gerador: ['Gerador (spawner)', 'cria um objeto a cada X segundos', function (n) { return CAB(n, 'gerador') + "Flow.script('" + n + "', {\n  intervalo: 2,\n  modelo: 'Moeda', // nome de um objeto da cena\n\n  iniciar: function () { this.t = 0; },\n\n  atualizar: function (obj, jogo, dt) {\n    this.t += dt;\n    if (this.t < this.intervalo) return;\n    this.t = 0;\n    jogo.criar(this.modelo, obj.x + (Math.random() - 0.5) * 80, obj.y);\n  }\n});\n"; }],
+    temporizador: ['Temporizador', 'contagem regressiva no texto', function (n) { return CAB(n, 'temporizador (coloque num objeto com Texto)') + "Flow.script('" + n + "', {\n  segundos: 60,\n\n  iniciar: function () { this.resta = this.segundos; },\n\n  atualizar: function (obj, jogo, dt) {\n    this.resta -= dt;\n    if (obj.texto) obj.texto('Tempo: ' + Math.max(0, Math.ceil(this.resta)));\n    if (this.resta <= 0) { Flow.toast('Acabou o tempo!'); jogo.reiniciar(); }\n  }\n});\n"; }],
+    jogador3d: ['Jogador 3D', 'extra do componente personagem (ataque, respawn, placar)', function (n) { return CAB(n, 'jogador 3D (o componente personagem anda, corre, pula e anima)') + "Flow.script('" + n + "', {\n  iniciar: function (obj, jogo) {\n    this.inicio = { x: obj.x, y: obj.y, z: obj.z };\n  },\n\n  atualizar: function (obj, jogo, dt) {\n    if (Flow.entrada.pressionou('C') && obj.tocarAnimacao) obj.tocarAnimacao('atacar', true, 0.6);\n    if (obj.z < -15) { obj.x = this.inicio.x; obj.y = this.inicio.y; obj.z = this.inicio.z; obj.vx = obj.vy = obj.vz = 0; }\n    var placar = jogo.encontrar('Placar');\n    if (placar) placar.texto('Moedas: ' + (jogo.var.pontos || 0));\n  }\n});\n"; }]
+  };
   function eh3d() { return cena && cena.dimensao === '3d'; }
 
   // ---------- estado ----------
@@ -160,56 +220,116 @@
     if (!semPaineis) { hier(); insp(); }
   }
 
-  // ---------- topo, ferramentas, base ----------
+  // ---------- topo (barra de cima) ----------
   function topo() {
     var t = document.getElementById('topo'); t.innerHTML = '';
-    t.appendChild(U.bt('voltar', function () { salvarJa(); S.sair(); }));
-    t.appendChild(el('div', { classe: 'tit' }, [el('div', { classe: 'seletor', aoclick: menuCenas }, [el('b', { texto: arquivo.split('/').pop() }), el('span', { html: icone('baixo'), estilo: 'width:14px;height:14px;display:inline-flex' })])]));
-    var m = el('div', { classe: 'modos' });
-    [['design', 'Cena'], ['codigo', 'Codigo']].forEach(function (x) { m.appendChild(el('span', { classe: x[0] === modo ? 'on' : '', texto: x[1], aoclick: function () { definirModo(x[0]); } })); });
-    t.appendChild(m);
-    t.appendChild(U.bt('play', function () { salvarJa(); S.preview(arquivo); }, 'Play', 'play'));
+    t.appendChild(U.bt('voltar', function () { salvarJa(); S.sair(); }, 'Voltar'));
+    t.appendChild(el('div', { classe: 'tit' }, [el('div', { classe: 'seletor', aoclick: menuCenas }, [el('b', { texto: String(arquivo || '').split('/').pop().replace(/\.json$/, '') }), el('span', { html: icone('baixo'), estilo: 'width:14px;height:14px;display:inline-flex' })])]));
+    t.appendChild(U.bt('desfazer', function () { hist.desfazer(); }, 'Desfazer'));
+    t.appendChild(U.bt('refazer', function () { hist.refazer(); }, 'Refazer'));
+    t.appendChild(U.bt(modo === 'codigo' ? 'cena' : 'codigo', function () { definirModo(modo === 'codigo' ? 'design' : 'codigo'); }, modo === 'codigo' ? 'Voltar para a cena' : 'Codigo da cena (JSON)', modo === 'codigo' ? 'on' : ''));
+    t.appendChild(U.bt('play', function () { salvarJa(); S.preview(arquivo); }, 'Testar (play)', 'play'));
+    t.appendChild(U.bt('menu', menuMais, 'Mais opcoes'));
+  }
+  function menuMais() {
+    U.menu('Cena', [
+      { icone: 'config', texto: 'Configuracoes da cena', detalhe: 'fundo, camera, controles, gravidade, luz', acao: menuCena },
+      { icone: 'filme', texto: 'Cenas do projeto', detalhe: 'trocar, criar, duplicar, cena inicial', acao: menuCenas },
+      { icone: 'joystick', texto: 'Controles na tela', detalhe: 'joystick, D-pad, botoes (presets)', acao: menuControles },
+      eh3d() ? { icone: 'camera', texto: 'Camera do jogo', detalhe: 'terceira pessoa, primeira pessoa, de cima...', acao: menuCamera3d } : null,
+      '-',
+      { icone: 'check', texto: 'Verificar cena', detalhe: 'procura arquivos faltando e erros comuns', acao: verificarCena },
+      { icone: 'girarTela', texto: 'Girar a tela', detalhe: 'editar deitado (paisagem) ou em pe', acao: girarTela },
+      { icone: 'copiar', texto: 'Copiar JSON da cena', detalhe: 'para colar no Claude', acao: function () { S.copiar(texto); U.aviso('JSON copiado'); } }
+    ]);
+  }
+  function girarTela() {
+    var r = S.girarTela();
+    U.aviso(/land|paisagem/i.test(r) ? 'Tela deitada (paisagem)' : /port|retrato/i.test(r) ? 'Tela em pe (retrato)' : 'Girando a tela');
+    setTimeout(redimensionar, 400);
   }
   function definirModo(m) {
     modo = m;
-    if (m === 'codigo') Array.prototype.forEach.call(document.querySelectorAll('.gaveta.aberta'), function (g) { g.classList.remove('aberta'); });
-    document.body.className = 'm-' + m;
+    document.body.classList.remove('m-design', 'm-codigo');
+    document.body.classList.add('m-' + m);
     topo();
     if (ec) setTimeout(function () { ec.sincronizar(); }, 30);
+    if (m === 'design') setTimeout(redimensionar, 40);
   }
+
+  // ---------- barra de ferramentas (lateral da vista) ----------
+  var pincel = { raio: 4, forca: 1 };
   function ferramentas() {
     var f = document.getElementById('ferramentas'); f.innerHTML = '';
-    if (eh3d() && window.THREE) {
-      iniciarVista3D();
-      var mapa = { mover: 'translate', girar: 'rotate', escalar: 'scale', mao: 'nenhum' };
-      if (!mapa[ferramenta]) ferramenta = 'mover';
-      [['mover', 'mover', 'Mover'], ['girar', 'girar', 'Girar'], ['escalar', 'escalar', 'Escalar'], ['mao', 'mao', 'So olhar (sem gizmo)']].forEach(function (x) {
-        f.appendChild(U.bt(x[1], function () { ferramenta = x[0]; if (V) V.modo(mapa[x[0]]); ferramentas(); }, x[2], 'peq' + (ferramenta === x[0] ? ' on' : '')));
-      });
-      if (V) V.modo(mapa[ferramenta]);
-      f.appendChild(U.bt('grade', function () { grade = !grade; ferramentas(); }, 'Grade', 'peq' + (grade ? ' on' : '')));
-      f.appendChild(U.bt('ima', function () { encaixe = !encaixe; if (V) V.encaixe(encaixe); ferramentas(); U.aviso(encaixe ? 'Encaixe: 0.5 m, 15°' : 'Encaixe desligado'); }, 'Encaixe', 'peq' + (encaixe ? ' on' : '')));
-      f.appendChild(U.bt('camera', function () {
-        U.menu('Vista', [['perspectiva', 'Perspectiva'], ['topo', 'De cima'], ['frente', 'De frente'], ['lado', 'De lado']].map(function (v) { return { icone: 'camera', texto: v[1], acao: function () { V.vistaPronta(v[0]); } }; }));
-      }, 'Vistas', 'peq'));
-      f.appendChild(U.bt('alvo', function () { if (V) V.focar(sel); }, 'Focar no selecionado', 'peq'));
-      f.appendChild(U.bt('nos', function () { if (V) { V.mostrarEsqueletos(!V.esqueletos); ferramentas(); } }, 'Esqueletos', 'peq' + (V && V.esqueletos ? ' on' : '')));
-      f.appendChild(U.bt('play', function () { if (V) { V.animar = !V.animar; ferramentas(); } }, 'Animar previa', 'peq' + (V && V.animar ? ' on' : '')));
-      document.getElementById('tiles').style.display = 'none';
-      return;
-    }
-    [['mover', 'mover', 'Mover'], ['girar', 'girar', 'Girar'], ['escalar', 'escalar', 'Escalar'], ['mao', 'mao', 'Arrastar a vista']].forEach(function (x) {
-      f.appendChild(U.bt(x[1], function () { ferramenta = x[0]; ferramentas(); }, x[2], 'peq' + (ferramenta === x[0] ? ' on' : '')));
+    var b = function (ic, titulo, on, acao) { f.appendChild(U.bt(ic, acao, titulo, 'peq' + (on ? ' on' : ''))); };
+    var sep = function () { f.appendChild(el('div', { classe: 'sep' })); };
+    var e3 = eh3d() && !!window.THREE;
+    if (e3) iniciarVista3D();
+    var tr = sel && comp(sel, 'terreno'), tm = sel && comp(sel, 'tilemap');
+    if (!(tr && e3) && /^terr/.test(ferramenta)) ferramenta = 'mover';
+    if (!tm && (ferramenta === 'tile' || ferramenta === 'apagarTile')) ferramenta = 'mover';
+    b('mais', 'Novo objeto', false, menuNovoObjeto);
+    sep();
+    [['mover', 'mover', 'Mover'], ['girar', 'girar', 'Girar'], ['escalar', 'escalar', 'Escalar'], ['mao', 'mao', e3 ? 'So olhar (sem gizmo)' : 'Arrastar a vista']].forEach(function (x) {
+      b(x[1], x[2], ferramenta === x[0], function () { ferramenta = x[0]; ferramentas(); });
     });
-    var tm = sel && comp(sel, 'tilemap');
-    if (tm) {
-      f.appendChild(U.bt('pincel', function () { ferramenta = 'tile'; ferramentas(); }, 'Pintar tiles', 'peq' + (ferramenta === 'tile' ? ' on' : '')));
-      f.appendChild(U.bt('borracha', function () { ferramenta = 'apagarTile'; ferramentas(); }, 'Apagar tiles', 'peq' + (ferramenta === 'apagarTile' ? ' on' : '')));
-    } else if (ferramenta === 'tile' || ferramenta === 'apagarTile') ferramenta = 'mover';
-    f.appendChild(U.bt('grade', function () { grade = !grade; desenhar(); ferramentas(); }, 'Grade', 'peq' + (grade ? ' on' : '')));
-    f.appendChild(U.bt('ima', function () { encaixe = !encaixe; ferramentas(); U.aviso(encaixe ? 'Encaixe na grade: ' + passoGrade + 'px' : 'Encaixe desligado'); }, 'Encaixe', 'peq' + (encaixe ? ' on' : '')));
-    f.appendChild(U.bt('camera', function () { if (eh3d()) { vista.x = 0; vista.y = 0; ajustarZoom(); desenhar(); return; } var r = cena.resolucao || {}; var c = cena.camera || {}; vista.x = c.x || (r.largura || 360) / 2; vista.y = c.y || (r.altura || 640) / 2; ajustarZoom(); desenhar(); }, 'Ver a camera', 'peq'));
+    if (tr && e3) {
+      sep();
+      [['terrElevar', 'elevar', 'Elevar terreno'], ['terrAbaixar', 'abaixar', 'Abaixar terreno'], ['terrSuavizar', 'suavizar', 'Suavizar terreno'], ['terrAchatar', 'achatar', 'Achatar terreno']].forEach(function (x) {
+        b(x[1], x[2], ferramenta === x[0], function () { ferramenta = x[0]; ferramentas(); });
+      });
+    }
+    if (tm && !e3) {
+      sep();
+      b('pincel', 'Pintar tiles', ferramenta === 'tile', function () { ferramenta = 'tile'; ferramentas(); });
+      b('borracha', 'Apagar tiles', ferramenta === 'apagarTile', function () { ferramenta = 'apagarTile'; ferramentas(); });
+    }
+    sep();
+    b('olho', 'Vista: grade, encaixe, angulos', false, menuVista);
+    b('alvo', e3 ? 'Focar no selecionado' : 'Ver a camera', false, function () {
+      if (e3) { if (V) V.focar(sel); return; }
+      if (sel) { focar(sel); return; }
+      var r = cena.resolucao || {}, c = cena.camera || {}; vista.x = c.x || (r.largura || 360) / 2; vista.y = c.y || (r.altura || 640) / 2; ajustarZoom(); desenhar();
+    });
+    b('girarTela', 'Girar a tela', false, girarTela);
+    if (V && e3) {
+      var mapa = { mover: 'translate', girar: 'rotate', escalar: 'scale', mao: 'nenhum' };
+      var esc = /^terr/.test(ferramenta);
+      V.modo(esc ? 'nenhum' : (mapa[ferramenta] || 'translate'));
+      V.pincel = esc ? { modo: ferramenta.slice(4).toLowerCase(), raio: pincel.raio, forca: pincel.forca, id: sel.id } : null;
+    }
     paletaTiles();
+    barraPincel();
+  }
+  function menuVista() {
+    var e3 = eh3d() && V && V.ok;
+    U.menu('Vista', [
+      { icone: 'grade', texto: 'Grade: ' + (grade ? 'ligada' : 'desligada'), acao: function () { grade = !grade; desenhar(); } },
+      { icone: 'ima', texto: 'Encaixe: ' + (encaixe ? 'ligado' : 'desligado'), detalhe: e3 ? '0.5 m e 15 graus' : 'grade de ' + passoGrade + ' px', acao: function () { encaixe = !encaixe; if (V) V.encaixe(encaixe); } },
+      { icone: 'olho', texto: 'Colisores: ' + (verColisores ? 'visiveis' : 'escondidos'), acao: function () { verColisores = !verColisores; desenhar(); } },
+      e3 ? '-' : null,
+      e3 ? { icone: 'camera', texto: 'Perspectiva', acao: function () { V.vistaPronta('perspectiva'); } } : null,
+      e3 ? { icone: 'camera', texto: 'De cima', acao: function () { V.vistaPronta('topo'); } } : null,
+      e3 ? { icone: 'camera', texto: 'De frente', acao: function () { V.vistaPronta('frente'); } } : null,
+      e3 ? { icone: 'camera', texto: 'De lado', acao: function () { V.vistaPronta('lado'); } } : null,
+      e3 ? '-' : null,
+      e3 ? { icone: 'nos', texto: 'Esqueletos: ' + (V.esqueletos ? 'visiveis' : 'escondidos'), acao: function () { V.mostrarEsqueletos(!V.esqueletos); } } : null,
+      e3 ? { icone: 'filme', texto: 'Previa das animacoes: ' + (V.animar ? 'tocando' : 'parada'), acao: function () { V.animar = !V.animar; } } : null
+    ]);
+  }
+  /** Pincel do terreno: raio e forca. */
+  function barraPincel() {
+    var p = document.getElementById('pincelTerreno');
+    if (!/^terr/.test(ferramenta)) { p.style.display = 'none'; return; }
+    p.style.display = 'flex'; p.innerHTML = '';
+    var faixa = function (rot, min, max, passo, chave) {
+      var i = el('input', { type: 'range', min: min, max: max, step: passo, value: pincel[chave] });
+      var v = el('b', { texto: String(pincel[chave]), estilo: 'font-size:11px;min-width:22px' });
+      i.addEventListener('input', function () { pincel[chave] = Number(i.value); v.textContent = i.value; if (V && V.pincel) V.pincel[chave] = pincel[chave]; });
+      p.appendChild(el('label', { texto: rot })); p.appendChild(i); p.appendChild(v);
+    };
+    faixa('Raio', 1, 15, 0.5, 'raio');
+    faixa('Forca', 0.1, 3, 0.1, 'forca');
   }
   function paletaTiles() {
     var p = document.getElementById('tiles');
@@ -237,44 +357,318 @@
       })(j);
     }
   }
-  function base() {
-    var b = document.getElementById('base'); b.innerHTML = '';
-    var f = function (ic, nome, acao, id) { return el('div', { classe: 'ferr', id: id || null, aoclick: acao }, [el('span', { html: icone(ic) }), el('span', { texto: nome })]); };
-    b.appendChild(f('mais', 'Objeto', menuNovoObjeto));
-    b.appendChild(f('camadas', 'Hierarquia', function () { gaveta('gHier'); }, 'fHier'));
-    b.appendChild(f('config', 'Inspetor', function () { gaveta('gInsp'); }, 'fInsp'));
-    b.appendChild(f('desfazer', 'Desfazer', function () { hist.desfazer(); }));
-    b.appendChild(f('menu', 'Cena', menuCena));
+
+  // ---------- dock estilo Unity: Hierarquia | Inspetor | Projeto | Console ----------
+  var DOCK = [['hier', 'camadas', 'Hierarquia', 'pHier'], ['insp', 'config', 'Inspetor', 'pInsp'], ['proj', 'pasta', 'Projeto', 'pProj'], ['cons', 'terminal', 'Console', 'pCons']];
+  var abaDock = 'hier', dockEstado = 'meio', arrastouDock = false;
+  function montarDock() {
+    var cab = document.getElementById('dockCab'), dock = document.getElementById('dock');
+    DOCK.forEach(function (d) {
+      cab.appendChild(el('div', { classe: 'aba-d', id: 'aba-' + d[0], title: d[2], aoclick: function () {
+        if (arrastouDock) { arrastouDock = false; return; }
+        if (abaDock === d[0] && dockEstado !== 'min') definirDock('min');
+        else { abaDock = d[0]; if (dockEstado === 'min') definirDock('meio'); else mostrarAba(); }
+      } }, [el('span', { html: icone(d[1]) }), el('span', { texto: d[2] })]));
+    });
+    // arrastar o cabecalho para cima/baixo muda a altura (em pe)
+    var ini = null;
+    cab.addEventListener('pointerdown', function (e) {
+      if (S.orientacao() === 'paisagem') return;
+      ini = { y: e.clientY, h: dock.offsetHeight, mov: false };
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!ini) return;
+      var dy = ini.y - e.clientY;
+      if (!ini.mov && Math.abs(dy) < 10) return;
+      ini.mov = true;
+      var h = Math.max(60, Math.min(innerHeight * 0.85, ini.h + dy));
+      document.body.classList.remove('dock-min', 'dock-max');
+      dock.style.transition = 'none';
+      document.documentElement.style.setProperty('--dockH', Math.round(h) + 'px');
+    });
+    window.addEventListener('pointerup', function () {
+      if (!ini) return;
+      var mov = ini.mov; ini = null;
+      dock.style.transition = '';
+      if (!mov) return;
+      arrastouDock = true; setTimeout(function () { arrastouDock = false; }, 60);
+      var h = dock.offsetHeight;
+      if (h < 110) { document.documentElement.style.setProperty('--dockH', '46vh'); definirDock('min'); }
+      else { dockEstado = 'meio'; redimensionarDepois(); }
+    });
+    mostrarAba();
+  }
+  function definirDock(e) {
+    dockEstado = e;
+    document.body.classList.toggle('dock-min', e === 'min');
+    document.body.classList.toggle('dock-max', e === 'max');
+    mostrarAba();
+    redimensionarDepois();
+  }
+  function mostrarAba() {
+    DOCK.forEach(function (d) {
+      var on = d[0] === abaDock && dockEstado !== 'min';
+      document.getElementById('aba-' + d[0]).classList.toggle('on', on);
+      document.getElementById(d[3]).classList.toggle('on', d[0] === abaDock);
+    });
+    if (abaDock === 'proj') projeto();
+    if (abaDock === 'cons') consoleDesenhar();
+  }
+  function redimensionarDepois() { setTimeout(redimensionar, 230); }
+  /** Compatibilidade: gaveta('gInsp', true) abre a aba do inspetor; false minimiza. */
+  function gaveta(id, abrir) {
+    var a = id === 'gHier' ? 'hier' : id === 'gInsp' ? 'insp' : id;
+    if (abrir === false) { if (abaDock === a && dockEstado !== 'min') definirDock('min'); return; }
+    if (abrir == null && abaDock === a && dockEstado !== 'min') { definirDock('min'); return; }
+    abaDock = a;
+    if (dockEstado === 'min') definirDock('meio'); else mostrarAba();
+  }
+  function simbolos() {
     var s = document.getElementById('simbolos'); s.innerHTML = '';
     ec.barraSimbolos(s, ['{', '}', '[', ']', '"', ':', ',', '"tipo": ', 'true', 'false', '#']);
   }
-  function gaveta(id, abrir) {
-    var g = document.getElementById(id), outra = document.getElementById(id === 'gHier' ? 'gInsp' : 'gHier');
-    var vai = abrir == null ? !g.classList.contains('aberta') : abrir;
-    if (vai) outra.classList.remove('aberta');
-    g.classList.toggle('aberta', vai);
-    document.getElementById('fHier').classList.toggle('on', document.getElementById('gHier').classList.contains('aberta'));
-    document.getElementById('fInsp').classList.toggle('on', document.getElementById('gInsp').classList.contains('aberta'));
+
+  // ---------- Projeto: explorador de arquivos/assets do jogo ----------
+  var projPasta = '', projBusca = '';
+  var PASTAS_PADRAO = [['cenas', 'Cenas'], ['scripts', 'Scripts'], ['img', 'Imagens e sprites'], ['texturas', 'Texturas'], ['modelos', 'Modelos 3D'], ['animacoes', 'Animacoes'], ['sons', 'Sons e musicas'], ['prefabs', 'Prefabs (objetos prontos)']];
+  var TODAS_EXT = 'png,jpg,jpeg,gif,webp,bmp,glb,gltf,obj,mtl,fbx,mp3,ogg,wav,m4a,json,js,html,css,xml,md,txt';
+  function tipoArq(nome, pasta) {
+    if (pasta) return 'pasta';
+    var e = String(nome).split('.').pop().toLowerCase();
+    if (/^(png|jpe?g|gif|webp|bmp)$/.test(e)) return 'imagem';
+    if (/^(glb|gltf|obj|fbx)$/.test(e)) return 'modelo';
+    if (/^(mp3|ogg|wav|m4a)$/.test(e)) return 'som';
+    if (e === 'json' && /(^|\/)cenas\//.test(nome)) return 'cena';
+    if (e === 'json' && /(^|\/)prefabs\//.test(nome)) return 'prefab';
+    if (e === 'js') return 'script';
+    return 'arquivo';
+  }
+  var IC_TIPO = { pasta: 'pasta', imagem: 'imagem', modelo: 'cena', som: 'som', cena: 'mundo', prefab: 'componente', script: 'codigo', arquivo: 'arquivo' };
+  function projeto() {
+    var c = document.getElementById('proj'); c.innerHTML = '';
+    var tr = el('div', { classe: 'trilha', estilo: 'flex:1;min-width:0;padding:0' });
+    tr.appendChild(el('span', { classe: projPasta || projBusca ? '' : 'on', texto: 'Projeto', aoclick: function () { projPasta = ''; projBusca = ''; projeto(); } }));
+    var acum = '';
+    if (projBusca) tr.appendChild(el('span', { classe: 'on', texto: 'Busca: ' + projBusca }));
+    else projPasta.split('/').filter(Boolean).forEach(function (p, i, arr) {
+      acum += (acum ? '/' : '') + p;
+      var alvo = acum;
+      tr.appendChild(el('span', { classe: i === arr.length - 1 ? 'on' : '', texto: p, aoclick: function () { projPasta = alvo; projeto(); } }));
+    });
+    c.appendChild(el('div', { classe: 'cab-painel' }, [tr,
+      U.bt('mais', menuCriarAsset, 'Criar ou importar', 'peq'),
+      U.bt('lupa', function () { U.pedir('Buscar no projeto', projBusca, function (q) { projBusca = String(q || '').trim(); projeto(); }, { dica: 'nome do arquivo' }); }, 'Buscar', 'peq'),
+      U.bt('recarregar', projeto, 'Atualizar', 'peq')]));
+    var itens;
+    if (projBusca) {
+      var q = projBusca.toLowerCase();
+      itens = S.buscar(TODAS_EXT).filter(function (r) { return r.toLowerCase().indexOf(q) >= 0 && !/^js\/lib\//.test(r); }).slice(0, 120).map(function (r) { return { rel: r, nome: r.split('/').pop(), pasta: false, detalhe: r }; });
+    } else {
+      itens = (S.listar(projPasta) || []).filter(function (f) { return f.nome.charAt(0) !== '.'; }).map(function (f) { return { rel: (projPasta ? projPasta + '/' : '') + f.nome, nome: f.nome, pasta: f.pasta, tamanho: f.tamanho }; });
+      itens.sort(function (a, b) { return (b.pasta - a.pasta) || a.nome.localeCompare(b.nome); });
+    }
+    if (!projPasta && !projBusca) {
+      var faltam = PASTAS_PADRAO.filter(function (p) { return !itens.some(function (i) { return i.pasta && i.nome === p[0]; }); });
+      if (faltam.length >= 3) c.appendChild(el('div', { classe: 'barraAcoes' }, [el('button', { classe: 'botao vidro', texto: 'Organizar pastas (cenas, scripts, img, modelos, sons...)', aoclick: organizarPastas })]));
+    }
+    if (!itens.length) { c.appendChild(el('div', { classe: 'vazio', texto: projBusca ? 'Nada encontrado.' : 'Pasta vazia. Toque em + para criar ou importar.' })); return; }
+    var g = el('div', { classe: 'assets' });
+    itens.forEach(function (it) {
+      var tp = tipoArq(it.rel, it.pasta);
+      var mini = el('div', { classe: 'mini-ic' });
+      if (tp === 'imagem') mini.appendChild(el('img', { src: S.url(it.rel) + '?t=' + (S.modificado(it.rel) || 0), loading: 'lazy' }));
+      else mini.innerHTML = icone(IC_TIPO[tp]);
+      if (tp === 'pasta') mini.style.color = 'var(--amarelo)';
+      g.appendChild(el('div', { classe: 'asset', title: it.rel, aoclick: function () { if (tp === 'pasta') { projPasta = it.rel; projBusca = ''; projeto(); } else acoesAsset(it.rel, tp); } }, [
+        mini, el('div', { classe: 'nm', texto: it.nome }), el('div', { classe: 'tp', texto: tp === 'pasta' ? 'pasta' : tp === 'arquivo' ? String(it.nome).split('.').pop() : tp })
+      ]));
+    });
+    c.appendChild(g);
+  }
+  function organizarPastas() {
+    PASTAS_PADRAO.forEach(function (p) { S.criarPasta(p[0]); });
+    U.aviso('Pastas criadas'); projeto();
+  }
+  function pastaAtualOu(padrao) { return projPasta && !projBusca ? projPasta : padrao; }
+  function menuCriarAsset() {
+    U.menu('Criar ou importar', [
+      { icone: 'pastaNova', texto: 'Nova pasta', acao: function () { U.pedir('Nome da pasta', 'nova', function (n) { n = String(n).trim().replace(/[\\/:*?"<>|]/g, ''); if (!n) return; S.criarPasta((projPasta ? projPasta + '/' : '') + n); projeto(); }); } },
+      { icone: 'codigo', texto: 'Novo script', detalhe: 'com modelos prontos (jogador, inimigo, porta...)', acao: function () { escolherModeloScript(function (arq) { projeto(); S.codigo(arq, 1); }); } },
+      { icone: 'mundo', texto: 'Nova cena', acao: novaCena },
+      { icone: 'pixel', texto: 'Nova imagem (pixel art)', detalhe: 'abre o editor de imagem', acao: function () {
+        U.pedir('Nome da imagem', 'sprite' + (S.buscar('png').length + 1), function (n) { n = String(n).trim().replace(/[^\w-]/g, ''); if (!n) return; salvarJa(); S.editor('imagem', pastaAtualOu('img') + '/' + n + '.png'); });
+      } },
+      '-',
+      { icone: 'imagem', texto: 'Importar imagem / sprite', acao: function () { U._aoImportar = function () { projeto(); }; S.importar(pastaAtualOu('img')); } },
+      { icone: 'som', texto: 'Importar som ou musica', acao: function () { U._aoImportar = function () { projeto(); }; S.importar(pastaAtualOu('sons')); } },
+      { icone: 'cena', texto: 'Importar modelo 3D', detalhe: 'GLB, GLTF, OBJ, FBX', acao: function () { U._aoImportar = function () { projeto(); }; S.importar(pastaAtualOu('modelos')); } },
+      { icone: 'filme', texto: 'Importar animacao 3D', detalhe: 'FBX ou GLB (ex.: Mixamo)', acao: function () { U._aoImportar = function () { projeto(); }; S.importar(pastaAtualOu('animacoes')); } },
+      { icone: 'componente', texto: 'Salvar selecionado como prefab', detalhe: sel ? sel.nome : 'selecione um objeto antes', acao: function () {
+        if (!sel) { U.aviso('Selecione um objeto'); return; }
+        var o = U.copiar(sel); delete o.id;
+        S.criarPasta('prefabs'); S.escreverJson('prefabs/' + sel.nome.replace(/[^\w-]/g, '') + '.json', o); U.aviso('Prefab salvo'); projeto();
+      } },
+      { icone: 'pasta', texto: 'Organizar pastas padrao', acao: organizarPastas }
+    ]);
+  }
+  function renomearAsset(rel) {
+    var dir = rel.indexOf('/') >= 0 ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
+    U.pedir('Novo nome', rel.split('/').pop(), function (n) {
+      n = String(n).trim().replace(/[\\/:*?"<>|]/g, ''); if (!n) return;
+      var novo = dir + n;
+      if (novo === rel) return;
+      if (S.existe(novo)) { U.aviso('Ja existe um arquivo com esse nome'); return; }
+      if (!S.renomear(rel, novo)) { U.aviso('Nao deu para renomear'); return; }
+      // atualiza as referencias na cena aberta
+      if (texto.indexOf('"' + rel + '"') >= 0) { aplicarTexto(texto.split('"' + rel + '"').join('"' + novo + '"'), true); salvarJa(); hist.marcar(); }
+      if (rel === arquivo) { arquivo = novo; topo(); }
+      U.aviso('Renomeado'); projeto();
+    });
+  }
+  function apagarAsset(rel) {
+    if (rel === arquivo) { U.aviso('Esta cena esta aberta'); return; }
+    U.confirmar('Apagar?', rel, 'Apagar', function () { if (S.apagar(rel)) { U.aviso('Apagado'); projeto(); } else U.aviso('Nao deu para apagar'); });
+  }
+  function nomeScript(rel) {
+    var t = S.ler(rel) || '', m = t.match(/Flow\.script\(\s*['"]([^'"]+)['"]/);
+    return m ? m[1] : rel.split('/').pop().replace(/\.js$/, '');
+  }
+  function acoesAsset(rel, tp) {
+    var nome = rel.split('/').pop(), itens = [], e3 = eh3d();
+    if (tp === 'imagem') {
+      itens.push({ icone: 'mais', texto: e3 ? 'Criar plano com esta textura' : 'Criar sprite com esta imagem', acao: function () {
+        if (e3) criarObjeto({ nome: nome.replace(/\.[^.]+$/, ''), ic: 'imagem', z: 0.01, comps: [['malha', { forma: 'plano', cor: '#ffffff', largura: 4, profundidade: 4, imagem: rel }]] });
+        else { var im = new Image(); im.onload = function () { criarObjeto({ nome: nome.replace(/\.[^.]+$/, ''), ic: 'sprite', comps: [['sprite', { imagem: rel, largura: im.width || 32, altura: im.height || 32, cor: '' }]] }); }; im.onerror = function () { criarObjeto({ nome: nome.replace(/\.[^.]+$/, ''), ic: 'sprite', comps: [['sprite', { imagem: rel }]] }); }; im.src = S.url(rel); }
+      } });
+      if (sel) itens.push({ icone: 'check', texto: e3 ? 'Usar como textura em "' + sel.nome + '"' : 'Usar no sprite de "' + sel.nome + '"', acao: function () {
+        var k = comp(sel, e3 ? 'malha' : 'sprite');
+        if (!k) { k = novoComp(e3 ? 'malha' : 'sprite'); sel.componentes.push(k); }
+        k.imagem = rel; mudou(); desenhar();
+      } });
+      if (sel && !e3) itens.push({ icone: 'filme', texto: 'Usar como folha de animacao', detalhe: 'sprite sheet em "' + sel.nome + '"', acao: function () {
+        var k = comp(sel, 'animacao'); if (!k) { k = novoComp('animacao'); sel.componentes.push(k); }
+        k.imagem = rel; mudou(); editarAnimacao2d(sel, k);
+      } });
+      itens.push({ icone: 'imagem', texto: 'Usar como fundo da cena', acao: function () { cena.imagemFundo = rel; mudou(); desenhar(); } });
+      itens.push({ icone: 'pixel', texto: 'Editar (pixel art / imagem)', acao: function () { salvarJa(); S.editor('imagem', rel); } });
+    } else if (tp === 'modelo') {
+      itens.push({ icone: 'mais', texto: 'Colocar na cena', detalhe: 'personagem, NPC, objeto ou decoracao', acao: function () { usarModelo(rel); } });
+      var km = sel && comp(sel, 'modelo');
+      if (km) itens.push({ icone: 'filme', texto: 'Adicionar como animacao de "' + sel.nome + '"', detalhe: 'usa as animacoes deste arquivo', acao: function () { adicionarAnimacao(km, rel); } });
+    } else if (tp === 'som') {
+      itens.push({ icone: 'mais', texto: 'Criar objeto de som', acao: function () { criarObjeto({ nome: nome.replace(/\.[^.]+$/, ''), ic: 'som', comps: [['som', { arquivo: rel, tocarAoIniciar: true }]] }); } });
+      itens.push({ icone: 'som', texto: 'Musica de fundo da cena', acao: function () { cena.musica = rel; mudou(); U.aviso('Musica da cena: ' + nome); } });
+    } else if (tp === 'cena') {
+      itens.push({ icone: 'mundo', texto: rel === arquivo ? 'Cena aberta' : 'Abrir cena', acao: function () { if (rel !== arquivo) { salvarJa(); abrir(rel); } } });
+      itens.push({ icone: 'check', texto: 'Usar como cena inicial', acao: function () { var f = S.flow(); f.cena = rel; S.escreverJson('flow.json', f); U.aviso('Cena inicial: ' + rel); } });
+    } else if (tp === 'prefab') {
+      itens.push({ icone: 'mais', texto: 'Colocar na cena', acao: function () {
+        var o = S.lerJson(rel, null); if (!o) return;
+        o.id = novoId(); var al = eh3d() && V && V.ok ? { x: V.orbita.alvo.x, y: V.orbita.alvo.z } : vista; o.x = Math.round(al.x * 2) / 2; o.y = Math.round(al.y * 2) / 2;
+        cena.objetos.push(o); sel = o; mudou(); ferramentas(); gaveta('insp', true);
+      } });
+    } else if (tp === 'script') {
+      itens.push({ icone: 'codigo', texto: 'Editar codigo', acao: function () { salvarJa(); S.codigo(rel, 1); } });
+      if (sel) itens.push({ icone: 'componente', texto: 'Colocar em "' + sel.nome + '"', detalhe: 'componente Script', acao: function () { sel.componentes.push({ tipo: 'script', arquivo: rel, nome: nomeScript(rel) }); mudou(); gaveta('insp', true); } });
+    } else {
+      itens.push({ icone: 'codigo', texto: 'Abrir no editor de codigo', acao: function () { salvarJa(); S.codigo(rel, 1); } });
+    }
+    itens.push('-');
+    itens.push({ icone: 'copiar', texto: 'Copiar caminho', detalhe: rel, acao: function () { S.copiar(rel); U.aviso('Caminho copiado'); } });
+    itens.push({ icone: 'texto', texto: 'Renomear', acao: function () { renomearAsset(rel); } });
+    itens.push({ icone: 'lixeira', texto: 'Apagar', perigo: true, acao: function () { apagarAsset(rel); } });
+    U.menu(nome, itens);
+  }
+
+  // ---------- Console ----------
+  var logs = [], logNovo = 0;
+  function logar(nivel, msg, obj) {
+    logs.push({ n: nivel, m: String(msg), o: obj || null, t: new Date() });
+    if (logs.length > 300) logs.shift();
+    if (abaDock === 'cons' && dockEstado !== 'min') consoleDesenhar();
+    else if (nivel !== 'log') { logNovo++; var a = document.getElementById('aba-cons'); if (a) a.lastChild.textContent = 'Console (' + logNovo + ')'; }
+  }
+  ['log', 'warn', 'error'].forEach(function (n) {
+    var orig = console[n];
+    console[n] = function () {
+      try { logar(n, Array.prototype.map.call(arguments, function (a) { if (typeof a !== 'object' || a === null) return String(a); try { return JSON.stringify(a); } catch (e) { return String(a); } }).join(' ')); } catch (e) { }
+      return orig.apply(console, arguments);
+    };
+  });
+  window.addEventListener('error', function (e) { logar('error', e.message + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+  function consoleDesenhar() {
+    var c = document.getElementById('cons'); if (!c) return;
+    logNovo = 0; var a = document.getElementById('aba-cons'); if (a) a.lastChild.textContent = 'Console';
+    c.innerHTML = '';
+    c.appendChild(el('div', { classe: 'barraAcoes' }, [
+      el('button', { classe: 'botao', texto: 'Verificar cena', aoclick: verificarCena }),
+      el('button', { classe: 'botao vidro', texto: 'Copiar tudo', aoclick: function () { S.copiar(logs.map(function (l) { return '[' + l.n + '] ' + l.m; }).join('\n')); U.aviso('Console copiado'); } }),
+      el('button', { classe: 'botao vidro', texto: 'Limpar', aoclick: function () { logs = []; consoleDesenhar(); } })
+    ]));
+    if (!logs.length) { c.appendChild(el('div', { classe: 'vazio', texto: 'Sem mensagens. Toque em "Verificar cena" para procurar problemas.' })); return; }
+    logs.slice().reverse().forEach(function (l) {
+      var hh = ('0' + l.t.getHours()).slice(-2) + ':' + ('0' + l.t.getMinutes()).slice(-2) + ':' + ('0' + l.t.getSeconds()).slice(-2);
+      c.appendChild(el('div', { classe: 'console-l' + (l.n === 'error' ? ' erro' : ''), estilo: l.n === 'warn' ? 'color:var(--amarelo)' : l.n === 'ok' ? 'color:var(--verde)' : '', aoclick: l.o ? function () { var o = cena.objetos.filter(function (x) { return x.id === l.o; })[0]; if (o) { selecionar(o); focar(o); gaveta('insp', true); } } : null }, [hh + '  ' + (l.n === 'error' ? '✖ ' : l.n === 'warn' ? '⚠ ' : l.n === 'ok' ? '✔ ' : '') + l.m]));
+    });
+  }
+  /** Procura problemas comuns: arquivos faltando, alvos que nao existem, nomes repetidos. */
+  function verificarCena() {
+    var nomes = {}, n = 0, e3 = eh3d();
+    var avisar = function (nivel, msg, o) { n++; logar(nivel, (o ? o.nome + ': ' : '') + msg, o && o.id); };
+    var existe = function (o, rel, oque) { if (rel && !S.existe(rel)) avisar('error', oque + ' nao encontrado: ' + rel, o); };
+    var temObj = function (nm) { return cena.objetos.some(function (x) { return x.nome === nm || (nm === '@jogador' && x.tag === 'jogador'); }); };
+    logar('log', 'Verificando ' + String(arquivo).split('/').pop() + ' (' + cena.objetos.length + ' objetos)...');
+    existe(null, cena.imagemFundo, 'Imagem de fundo'); existe(null, cena.musica, 'Musica');
+    cena.objetos.forEach(function (o) {
+      nomes[o.nome] = (nomes[o.nome] || 0) + 1;
+      if (nomes[o.nome] === 2) logar('log', 'Varios objetos chamados "' + o.nome + '" (jogo.encontrar acha so o primeiro)', o.id);
+      (o.componentes || []).forEach(function (k) {
+        if (!COMP[k.tipo]) avisar('warn', 'componente desconhecido "' + k.tipo + '"', o);
+        if (k.tipo === 'script') { if (!k.arquivo) avisar('warn', 'script sem arquivo', o); else existe(o, k.arquivo, 'Script'); }
+        if (k.imagem) existe(o, k.imagem, 'Imagem');
+        if (k.tipo === 'som') existe(o, k.arquivo, 'Som');
+        if (k.tipo === 'modelo') { if (!k.arquivo) avisar('warn', 'modelo 3D sem arquivo', o); else existe(o, k.arquivo, 'Modelo'); (k.animacoes || []).forEach(function (a) { existe(o, a, 'Animacao'); }); }
+        if (k.tipo === 'comportamento') {
+          if (!COMPORT[k.preset]) avisar('error', 'comportamento desconhecido "' + k.preset + '"', o);
+          if (k.preset === 'seguir' && k.alvo && !temObj(k.alvo)) avisar('warn', 'alvo "' + k.alvo + '" nao existe na cena', o);
+          if (k.preset === 'gerador' && (!k.objeto || !temObj(k.objeto))) avisar('warn', 'gerador sem objeto modelo valido', o);
+          if (k.preset === 'porta' && k.cena) existe(o, k.cena, 'Cena');
+        }
+        if ((k.tipo === 'fisica' || k.tipo === 'personagem') && !comp(o, 'colisor')) avisar('warn', 'tem ' + k.tipo + ' mas nao tem colisor (vai atravessar o chao)', o);
+        if (k.tipo === 'personagem' && !e3) avisar('warn', 'personagem so funciona em cena 3D', o);
+      });
+    });
+    var cam = cena.camera || {}, c3 = cena.camera3d || {};
+    if (cam.seguir && !temObj(cam.seguir)) avisar('warn', 'a camera segue "' + cam.seguir + '", que nao existe');
+    if (e3 && c3.seguir && !temObj(c3.seguir)) avisar('warn', 'a camera 3D segue "' + c3.seguir + '", que nao existe');
+    var moveis = cena.objetos.filter(function (o) { return comp(o, 'fisica'); }), chao = cena.objetos.some(function (o) { return comp(o, 'terreno') || comp(o, 'tilemap') || (comp(o, 'colisor') && !comp(o, 'fisica')); });
+    if (moveis.length && !chao) avisar('warn', 'tem objetos com fisica mas nenhum chao (colisor parado, tilemap ou terreno)');
+    if (!cena.objetos.some(function (o) { return o.tag === 'jogador'; })) logar('log', 'Dica: nenhum objeto com tag "jogador" (os comportamentos usam essa tag)');
+    logar(n ? 'warn' : 'ok', n ? n + ' problema(s) encontrado(s). Toque numa linha para ir ao objeto.' : 'Tudo certo nesta cena!');
+    abaDock = 'cons'; if (dockEstado === 'min') definirDock('meio'); else mostrarAba();
   }
 
   // ---------- cenas ----------
   function listaCenas() {
     return (S.listar('cenas') || []).filter(function (f) { return !f.pasta && /\.json$/.test(f.nome); }).map(function (f) { return 'cenas/' + f.nome; });
   }
+  function novaCena() {
+    U.pedir('Nome da cena', 'fase' + (listaCenas().length + 1), function (n) {
+      n = String(n).trim().replace(/[^\w-]/g, ''); if (!n) return;
+      var a = 'cenas/' + n + '.json';
+      if (S.existe(a)) { U.aviso('Ja existe'); return; }
+      var c = cenaPadrao(n);
+      if (eh3d()) { c.dimensao = '3d'; c.resolucao = U.copiar(cena.resolucao || { largura: 640, altura: 360 }); c.fundo = cena.fundo; c.camera3d = { distancia: 7, altura: 4, olharAltura: 1 }; c.controles = U.copiar(cena.controles || {}); }
+      S.escreverJson(a, c); salvarJa(); abrir(a);
+    });
+  }
   function menuCenas() {
     var ini = S.flow().cena;
     var itens = listaCenas().map(function (a) {
-      return { icone: a === arquivo ? 'check' : 'cena', texto: a.split('/').pop() + (a === ini ? '  (inicial)' : ''), acao: function () { salvarJa(); abrir(a); } };
+      return { icone: a === arquivo ? 'check' : 'mundo', texto: a.split('/').pop() + (a === ini ? '  (inicial)' : ''), acao: function () { salvarJa(); abrir(a); } };
     });
     itens.push('-');
-    itens.push({ icone: 'mais', texto: 'Nova cena', acao: function () {
-      U.pedir('Nome da cena', 'fase' + (listaCenas().length + 1), function (n) {
-        n = String(n).trim().replace(/[^\w-]/g, ''); if (!n) return;
-        var a = 'cenas/' + n + '.json';
-        if (S.existe(a)) { U.aviso('Ja existe'); return; }
-        S.escreverJson(a, cenaPadrao(n)); salvarJa(); abrir(a);
-      });
-    } });
+    itens.push({ icone: 'mais', texto: 'Nova cena', acao: novaCena });
     itens.push({ icone: 'copiar', texto: 'Duplicar esta cena', acao: function () {
       U.pedir('Nome da copia', cena.nome + '2', function (n) {
         n = String(n).trim().replace(/[^\w-]/g, ''); if (!n) return;
@@ -284,41 +678,90 @@
     itens.push({ icone: 'check', texto: 'Usar como cena inicial', detalhe: 'flow.json "cena"', acao: function () { var f = S.flow(); f.cena = arquivo; S.escreverJson('flow.json', f); U.aviso('Cena inicial: ' + arquivo); } });
     U.menu('Cenas', itens);
   }
+  var CONTROLES = [
+    ['plataforma', 'Plataforma', 'joystick + botao A (pular)'], ['acao', 'Acao / aventura', 'joystick + A, B, C'], ['fps', 'Tiro / primeira pessoa', 'joystick + A, B; arrastar gira a camera'],
+    ['dpad', 'D-pad classico', 'setas em cruz + A, B'], ['corrida', 'Corrida', 'setas esquerda/direita + A, B'], ['toque', 'So toque', 'tocar na tela, sem controles'], ['nenhum', 'Nenhum', 'teclado / script']
+  ];
+  function menuControles() {
+    var ctl = cena.controles = cena.controles || {};
+    U.menu('Controles na tela', CONTROLES.map(function (p) {
+      return { icone: ctl.preset === p[0] ? 'check' : p[0] === 'dpad' || p[0] === 'corrida' ? 'mover' : p[0] === 'toque' ? 'mao' : 'joystick', texto: p[1], detalhe: p[2], acao: function () {
+        var pc = (Flow.PRESETS_CONTROLES || {})[p[0]] || {};
+        cena.controles = { preset: p[0] };
+        ['joystick', 'dpad', 'setas'].forEach(function (k) { if (pc[k]) cena.controles[k] = true; });
+        if (pc.botoes) cena.controles.botoes = pc.botoes.slice();
+        mudou(); U.aviso('Controles: ' + p[1]);
+      } };
+    }));
+  }
+  var CAMERAS = [['terceira', 'Terceira pessoa', 'atras do personagem, arrastar gira'], ['primeira', 'Primeira pessoa', 'nos olhos do personagem'], ['cima', 'De cima (top-down)', 'olhando para baixo'], ['lado', 'De lado (2.5D)', 'estilo plataforma'], ['orbita', 'Orbita', 'gira sozinha em volta'], ['fixa', 'Fixa', 'parada num ponto']];
+  function menuCamera3d() {
+    var c3 = cena.camera3d = cena.camera3d || {};
+    U.menu('Camera do jogo', CAMERAS.map(function (p) {
+      return { icone: (c3.modo || 'terceira') === p[0] ? 'check' : 'camera', texto: p[1], detalhe: p[2], acao: function () {
+        c3.modo = p[0];
+        if (!c3.seguir) { var j = cena.objetos.filter(function (o) { return o.tag === 'jogador'; })[0]; if (j) c3.seguir = j.nome; }
+        if (p[0] === 'primeira' && cena.controles && !cena.controles.preset) cena.controles.preset = 'fps';
+        mudou(); U.aviso('Camera: ' + p[1]);
+      } };
+    }));
+  }
   function menuCena() {
     U.folha('Configuracoes da cena', function (c) {
       var r = cena.resolucao = cena.resolucao || { largura: 360, altura: 640 };
       var cam = cena.camera = cena.camera || {};
       var ctl = cena.controles = cena.controles || {};
       var g = cena.gravidade = cena.gravidade || [0, 980];
-      c.appendChild(C.texto('Nome', cena.nome, function (v) { cena.nome = v; mudou(); }));
-      c.appendChild(C.cor('Fundo', cena.fundo, function (v) { cena.fundo = v; mudou(); desenhar(); }));
-      c.appendChild(C.arquivo('Imagem de fundo', cena.imagemFundo, IMG, 'img', function (v) { if (v) cena.imagemFundo = v; else delete cena.imagemFundo; mudou(); }));
-      c.appendChild(C.arquivo('Musica', cena.musica, SOM, 'sons', function (v) { if (v) cena.musica = v; else delete cena.musica; mudou(); }));
-      c.appendChild(C.xy('Resolucao (L x A)', r.largura, r.altura, function (a, b) { r.largura = a; r.altura = b; mudou(); desenhar(); }));
-      c.appendChild(C.xy('Gravidade (x, y)', g[0], g[1], function (a, b) { cena.gravidade = [a, b]; mudou(); }));
-      c.appendChild(C.escolha('Camera segue', cam.seguir || '', [''].concat(cena.objetos.map(function (o) { return o.nome; })), function (v) { if (v) cam.seguir = v; else delete cam.seguir; mudou(); }));
-      c.appendChild(C.xy('Camera (x, y)', cam.x == null ? r.largura / 2 : cam.x, cam.y == null ? r.altura / 2 : cam.y, function (a, b) { cam.x = a; cam.y = b; mudou(); desenhar(); }));
-      c.appendChild(C.numero('Zoom da camera', cam.zoom == null ? 1 : cam.zoom, function (v) { cam.zoom = v || 1; mudou(); desenhar(); }));
-      c.appendChild(C.bool('Joystick na tela', !!ctl.joystick, function (v) { ctl.joystick = v; mudou(); }));
-      c.appendChild(C.texto('Botoes (ex.: A,B)', (ctl.botoes || []).join(','), function (v) { ctl.botoes = String(v).split(',').map(function (s) { return s.trim(); }).filter(Boolean); mudou(); }));
-      c.appendChild(C.bool('Pixel art (sem suavizar)', !!cena.pixelado, function (v) { cena.pixelado = v; mudou(); desenhar(); }));
-      c.appendChild(C.escolha('Dimensao', cena.dimensao || '2d', ['2d', '3d'], function (v) {
-        cena.dimensao = v;
-        if (v === '3d') { S.prepararTres(); U.aviso('Cena 3D: three.js foi colocado em js/lib e no index.html'); }
-        mudou(); ajustarZoom(); ferramentas(); desenhar();
-      }));
+      var nomes = [''].concat(cena.objetos.map(function (o) { return o.nome; }));
+      c.appendChild(U.secao('Geral', [
+        C.texto('Nome', cena.nome, function (v) { cena.nome = v; mudou(); }),
+        C.escolha('Dimensao', cena.dimensao || '2d', [{ v: '2d', t: '2D' }, { v: '3d', t: '3D' }], function (v) {
+          cena.dimensao = v;
+          if (v === '3d') { S.prepararTres(); U.aviso('Cena 3D: three.js foi colocado em js/lib e no index.html'); }
+          mudou(); ajustarZoom(); ferramentas(); desenhar();
+        }),
+        C.cor('Fundo', cena.fundo, function (v) { cena.fundo = v; mudou(); desenhar(); }),
+        C.arquivo('Imagem de fundo', cena.imagemFundo, IMG, 'img', function (v) { if (v) cena.imagemFundo = v; else delete cena.imagemFundo; mudou(); }),
+        C.arquivo('Musica', cena.musica, SOM, 'sons', function (v) { if (v) cena.musica = v; else delete cena.musica; mudou(); }),
+        C.xy('Resolucao (L x A)', r.largura, r.altura, function (a, b) { r.largura = a; r.altura = b; mudou(); desenhar(); }),
+        C.bool('Pixel art (sem suavizar)', !!cena.pixelado, function (v) { cena.pixelado = v; mudou(); desenhar(); })
+      ], { icone: 'config' }));
+      c.appendChild(U.secao('Controles na tela', [
+        C.escolha('Preset', ctl.preset || '', [{ v: '', t: '(manual)' }].concat(CONTROLES.map(function (p) { return { v: p[0], t: p[1] }; })), function (v) { if (v) ctl.preset = v; else delete ctl.preset; mudou(); }),
+        C.bool('Joystick', !!ctl.joystick, function (v) { ctl.joystick = v; mudou(); }),
+        C.bool('D-pad (setas em cruz)', !!ctl.dpad, function (v) { ctl.dpad = v; mudou(); }),
+        C.texto('Botoes (ex.: A,B)', (ctl.botoes || []).join(','), function (v) { ctl.botoes = String(v).split(',').map(function (s) { return s.trim(); }).filter(Boolean); mudou(); })
+      ], { icone: 'joystick' }));
       if (eh3d()) {
         var c3 = cena.camera3d = cena.camera3d || {};
         var luz = cena.luz = cena.luz || {};
-        c.appendChild(C.escolha('Camera 3D segue', c3.seguir || '', [''].concat(cena.objetos.map(function (o) { return o.nome; })), function (v) { if (v) c3.seguir = v; else delete c3.seguir; mudou(); }));
-        c.appendChild(C.xy('Camera: distancia, altura', c3.distancia == null ? 9 : c3.distancia, c3.altura == null ? 6 : c3.altura, function (a, b) { c3.distancia = a; c3.altura = b; mudou(); }));
-        c.appendChild(C.numero('Gravidade 3D (m/s²)', cena.gravidade3d == null ? 22 : cena.gravidade3d, function (v) { cena.gravidade3d = v; mudou(); }));
-        c.appendChild(C.numero('Neblina (distancia, 0 = sem)', cena.neblina || 0, function (v) { if (v) cena.neblina = v; else delete cena.neblina; mudou(); }));
-        c.appendChild(C.bool('Sombras', luz.sombras !== false, function (v) { luz.sombras = v; mudou(); }));
-        c.appendChild(C.numero('Luz (intensidade)', luz.intensidade == null ? 0.9 : luz.intensidade, function (v) { luz.intensidade = v; mudou(); }));
+        c.appendChild(U.secao('Camera 3D', [
+          C.escolha('Tipo', c3.modo || 'terceira', CAMERAS.map(function (p) { return { v: p[0], t: p[1] }; }), function (v) { c3.modo = v; mudou(); }),
+          C.escolha('Segue', c3.seguir || '', nomes, function (v) { if (v) c3.seguir = v; else delete c3.seguir; mudou(); }),
+          C.xy('Distancia, altura', c3.distancia == null ? 9 : c3.distancia, c3.altura == null ? 6 : c3.altura, function (a, b) { c3.distancia = a; c3.altura = b; mudou(); }),
+          C.numero('Olhar na altura (m)', c3.olharAltura == null ? 0.8 : c3.olharAltura, function (v) { c3.olharAltura = v; mudou(); }),
+          C.numero('Suavidade (0-1)', c3.suave == null ? 0.15 : c3.suave, function (v) { c3.suave = v; mudou(); }),
+          C.bool('Arrastar gira a camera', c3.girarComToque !== false, function (v) { c3.girarComToque = v; mudou(); })
+        ], { icone: 'camera' }));
+        c.appendChild(U.secao('Mundo 3D', [
+          C.numero('Gravidade (m/s²)', cena.gravidade3d == null ? 22 : cena.gravidade3d, function (v) { cena.gravidade3d = v; mudou(); }),
+          C.numero('Neblina (distancia, 0 = sem)', cena.neblina || 0, function (v) { if (v) cena.neblina = v; else delete cena.neblina; mudou(); }),
+          C.bool('Luz padrao (sol + ceu)', luz.padrao !== false, function (v) { if (v) delete luz.padrao; else luz.padrao = false; mudou(); }),
+          C.numero('Luz padrao (intensidade)', luz.intensidade == null ? 0.9 : luz.intensidade, function (v) { luz.intensidade = v; mudou(); }),
+          C.bool('Sombras', luz.sombras !== false, function (v) { luz.sombras = v; mudou(); })
+        ], { icone: 'sol' }));
+      } else {
+        c.appendChild(U.secao('Camera 2D e fisica', [
+          C.escolha('Camera segue', cam.seguir || '', nomes, function (v) { if (v) cam.seguir = v; else delete cam.seguir; mudou(); }),
+          C.xy('Camera (x, y)', cam.x == null ? r.largura / 2 : cam.x, cam.y == null ? r.altura / 2 : cam.y, function (a, b) { cam.x = a; cam.y = b; mudou(); desenhar(); }),
+          C.numero('Zoom da camera', cam.zoom == null ? 1 : cam.zoom, function (v) { cam.zoom = v || 1; mudou(); desenhar(); }),
+          C.xy('Gravidade (x, y)', g[0], g[1], function (a, b) { cena.gravidade = [a, b]; mudou(); })
+        ], { icone: 'camera' }));
       }
-      c.appendChild(C.numero('Passo da grade', passoGrade, function (v) { passoGrade = Math.max(1, v || 16); desenhar(); }));
-      c.appendChild(C.bool('Mostrar colisores', verColisores, function (v) { verColisores = v; desenhar(); }));
+      c.appendChild(U.secao('Editor', [
+        C.numero('Passo da grade', passoGrade, function (v) { passoGrade = Math.max(1, v || 16); desenhar(); }),
+        C.bool('Mostrar colisores', verColisores, function (v) { verColisores = v; desenhar(); })
+      ], { icone: 'grade', fechada: true }));
     });
   }
 
@@ -333,29 +776,45 @@
   }
   function menuNovoObjeto() {
     U.folha('Novo objeto', function (c, fechar) {
-      var g = el('div', { classe: 'grade' });
-      (eh3d() ? PRESETS3D : PRESETS).forEach(function (p) {
-        g.appendChild(el('div', { classe: 'peca', aoclick: function () { fechar(); criarObjeto(p); } }, [el('span', { html: icone(p.ic) }), el('span', { texto: p.nome })]));
+      var grupos = {}, ordem = [];
+      (eh3d() ? PRESETS3D : PRESETS).forEach(function (p) { if (!grupos[p.g]) { grupos[p.g] = []; ordem.push(p.g); } grupos[p.g].push(p); });
+      ordem.forEach(function (nomeG) {
+        c.appendChild(el('div', { classe: 'mini', estilo: 'padding:10px 8px 4px;text-transform:uppercase;letter-spacing:.08em;font-size:10px', texto: nomeG }));
+        var g = el('div', { classe: 'grade' });
+        grupos[nomeG].forEach(function (p) {
+          g.appendChild(el('div', { classe: 'peca', aoclick: function () { fechar(); criarObjeto(p); } }, [el('span', { html: icone(p.ic) }), el('span', { texto: p.nome })]));
+        });
+        c.appendChild(g);
       });
-      c.appendChild(g);
     });
   }
   function criarObjeto(p) {
     if (p.importar) { U._aoImportar = function (rel) { if (rel) usarModelo(rel); }; S.importar('modelos'); return; }
     if (p.assets) { menuAssets(); return; }
+    if (p.terreno && !p.estilo) {
+      U.menu('Estilo do terreno', Object.keys(ESTILOS).map(function (k) {
+        return { icone: 'montanha', texto: ESTILOS[k], acao: function () { var q = U.copiar(p); q.estilo = k; q.comps = [['terreno', { estilo: k, semente: Math.floor(Math.random() * 999) + 1 }]]; criarObjeto(q); } };
+      }));
+      return;
+    }
+    var jog = cena.objetos.filter(function (x) { return x.tag === 'jogador'; })[0];
     var o = { id: novoId(), nome: p.nome.split(' ')[0], x: Math.round(vista.x), y: Math.round(vista.y), rotacao: 0, escalaX: 1, escalaY: 1, camada: 1, componentes: [] };
     if (p.tag) o.tag = p.tag;
     if (eh3d()) { var al = V && V.ok ? V.orbita.alvo : { x: 0, z: 0 }; o.x = Math.round(al.x * 2) / 2; o.y = Math.round(al.z * 2) / 2; o.z = p.z == null ? 0.5 : p.z; if (comp({ componentes: [] }, 'x') === null && p.comps.some(function (k) { return k[0] === 'texto'; })) { var r3 = cena.resolucao || { largura: 640, altura: 360 }; o.x = r3.largura / 2; o.y = 40; o.z = 0; } }
     var nomes = {}; cena.objetos.forEach(function (x) { nomes[x.nome] = 1; });
     if (nomes[o.nome]) { var n = 2; while (nomes[o.nome + n]) n++; o.nome += n; }
     p.comps.forEach(function (k) {
-      if (k[0] === 'script') { var arq = criarScript(o.nome.toLowerCase()); o.componentes.push({ tipo: 'script', arquivo: arq, nome: o.nome.toLowerCase() }); return; }
-      o.componentes.push(novoComp(k[0], k[1]));
+      if (k[0] === 'script') { var nm = o.nome.toLowerCase().replace(/[^\w]/g, '') || 'script'; var arq = criarScript(nm, MODELOS_SCRIPT[k[1]] ? k[1] : 'vazio'); o.componentes.push({ tipo: 'script', arquivo: arq, nome: nm }); return; }
+      var nc = novoComp(k[0], k[1]);
+      if (nc.alvo === '@jogador') nc.alvo = jog ? jog.nome : 'Jogador';
+      o.componentes.push(nc);
     });
     if (comp(o, 'tilemap')) { o.x = 0; o.y = 0; o.camada = 0; }
+    if (comp(o, 'terreno')) { o.x = 0; o.y = 0; o.z = 0; o.camada = 0; }
     cena.objetos.push(o);
     if (p.camera && eh3d()) { cena.camera3d = cena.camera3d || {}; if (!cena.camera3d.seguir) cena.camera3d.seguir = o.nome; }
-    sel = o; mudou(); ferramentas(); gaveta('gInsp', true);
+    sel = o; mudou(); ferramentas(); gaveta('insp', true);
+    logar('log', 'Criado: ' + o.nome, o.id);
     if (V && V.ok && eh3d()) { V.sincronizar(); V.selecionar(o); }
   }
   /** Modelos 3D do projeto (modelos/*.glb...). */
@@ -388,15 +847,27 @@
   function criarComModelo(nome, rel, comps, z, jogavel, tag) {
     if (!eh3d()) { cena.dimensao = '3d'; S.prepararTres(); U.aviso('A cena virou 3D (three.js colocado no projeto)'); }
     var p = { nome: nome, ic: 'cena', z: z, comps: comps.map(function (k) { return k; }), camera: jogavel, tag: tag };
-    if (jogavel) p.comps.push(['script', 'novo']);
+    if (jogavel) p.comps.push(['script', 'jogador3d']);
     criarObjeto(p);
   }
 
-  function criarScript(nome) {
+  function criarScript(nome, modelo) {
     nome = String(nome).replace(/[^\w]/g, '') || 'script';
     var arq = 'scripts/' + nome + '.js';
-    if (!S.existe(arq)) S.escrever(arq, "// Script \"" + nome + "\" (componente Script na cena)\nFlow.script('" + nome + "', {\n  iniciar: function (obj, jogo) {\n  },\n\n  atualizar: function (obj, jogo, dt) {\n    // ex.: obj.vx = Flow.entrada.eixoX * 200;\n  },\n\n  aoColidir: function (obj, outro, jogo) {\n  }\n});\n");
+    if (!S.existe(arq)) S.escrever(arq, (MODELOS_SCRIPT[modelo] || MODELOS_SCRIPT.vazio)[2](nome));
     return arq;
+  }
+  /** Pergunta o modelo e o nome; ok(arquivo, nome). */
+  function escolherModeloScript(ok) {
+    U.menu('Modelo do script', Object.keys(MODELOS_SCRIPT).map(function (k) {
+      return { icone: 'codigo', texto: MODELOS_SCRIPT[k][0], detalhe: MODELOS_SCRIPT[k][1], acao: function () {
+        U.pedir('Nome do script', k === 'vazio' ? (sel ? sel.nome.toLowerCase() : 'script') : k, function (n) {
+          n = String(n).replace(/[^\w]/g, ''); if (!n) return;
+          if (S.existe('scripts/' + n + '.js')) { U.aviso('Ja existe: usando o arquivo existente'); }
+          ok(criarScript(n, k), n);
+        });
+      } };
+    }));
   }
 
   // ---------- hierarquia ----------
@@ -412,10 +883,15 @@
     cena.objetos.forEach(function (o) {
       var tipos = (o.componentes || []).map(function (k) { return k.tipo; }).join(', ');
       c.appendChild(el('div', { classe: 'lista-it' + (o === sel ? ' sel' : ''), estilo: o.ativo === false ? 'opacity:.45' : '', aoclick: function () { selecionar(o); focar(o); } }, [
-        el('span', { html: icone(comp(o, 'tilemap') ? 'tilemap' : comp(o, 'texto') ? 'texto' : comp(o, 'script') ? 'codigo' : 'sprite') }),
+        el('span', { html: icone(iconeObj(o)) }),
         el('div', { classe: 'nm' }, [o.nome, ' ', el('small', { texto: (o.tag ? '#' + o.tag + ' · ' : '') + tipos })])
       ]));
     });
+  }
+  function iconeObj(o) {
+    var ordem = [['terreno', 'montanha'], ['luz', 'luz'], ['personagem', 'jogo'], ['boneco', 'usuario'], ['modelo', 'cena'], ['malha', 'cena'], ['tilemap', 'tilemap'], ['texto', 'texto'], ['som', 'som'], ['particulas', 'estrela'], ['animacao', 'filme'], ['sprite', 'sprite'], ['comportamento', 'raio'], ['script', 'codigo'], ['colisor', 'tela']];
+    for (var i = 0; i < ordem.length; i++) if (comp(o, ordem[i][0])) return ordem[i][1];
+    return 'alvo';
   }
   function mover(d) { var l = cena.objetos, i = l.indexOf(sel), j = i + d; if (j < 0 || j >= l.length) return; l.splice(j, 0, l.splice(i, 1)[0]); mudou(); }
   function duplicar() { var c = U.copiar(sel); c.id = novoId(); c.nome = sel.nome + '2'; c.x += passoGrade; c.y += passoGrade; cena.objetos.splice(cena.objetos.indexOf(sel) + 1, 0, c); sel = c; mudou(); }
@@ -449,15 +925,34 @@
     (o.componentes || []).forEach(function (k, i) {
       var d = COMP[k.tipo] || { nome: k.tipo, ic: 'componente', campos: [] };
       var campos = d.campos.map(function (f) { return campo(k, f); });
+      var titulo = d.nome;
+      if (k.tipo === 'comportamento') {
+        var cp = COMPORT[k.preset] || [k.preset, []];
+        titulo = cp[0];
+        campos = [C.escolha('Comportamento', k.preset, Object.keys(COMPORT).map(function (n) { return { v: n, t: COMPORT[n][0] }; }), function (v) {
+          var nk = { tipo: 'comportamento', preset: v }; o.componentes[i] = nk; mudou();
+        })].concat(cp[1].map(function (f) { return campo(k, f); }));
+      }
+      if (k.tipo === 'terreno') {
+        campos.unshift(el('div', { classe: 'acoes' }, [
+          el('button', { classe: 'botao', texto: 'Gerar de novo', aoclick: function () { delete k.alturas; k.semente = Math.floor(Math.random() * 999) + 1; mudou(); } }),
+          el('button', { classe: 'botao vidro', texto: 'Esculpir', aoclick: function () { ferramenta = 'terrElevar'; ferramentas(); U.aviso('Arraste no terreno. Dois dedos movem a vista.'); } }),
+          el('button', { classe: 'botao vidro', texto: 'Aplainar tudo', aoclick: function () { k.alturas = (k.alturas || []).map(function () { return 0; }); mudou(); } })
+        ]));
+        campos.unshift(el('div', { classe: 'mini', texto: 'Mudar estilo, semente, detalhe ou altura gera um terreno novo. Esculpir: ferramentas na barra da esquerda.' }));
+      }
+      if (k.tipo === 'animacao') {
+        campos.push(el('div', { classe: 'acoes' }, [el('button', { classe: 'botao', texto: 'Editar animacoes', aoclick: function () { editarAnimacao2d(o, k); } })]));
+      }
       if (k.tipo === 'script') {
         campos.push(el('div', { classe: 'acoes' }, [
           el('button', { classe: 'botao vidro', texto: 'Editar script', aoclick: function () { if (!k.arquivo) { k.arquivo = criarScript(o.nome.toLowerCase()); k.nome = o.nome.toLowerCase().replace(/[^\w]/g, ''); mudou(); } salvarJa(); S.codigo(k.arquivo, 1); } }),
-          el('button', { classe: 'botao vidro', texto: 'Novo script', aoclick: function () { U.pedir('Nome do script', o.nome.toLowerCase(), function (n) { n = String(n).replace(/[^\w]/g, ''); if (!n) return; k.arquivo = criarScript(n); k.nome = n; mudou(); S.codigo(k.arquivo, 1); }); } })
+          el('button', { classe: 'botao vidro', texto: 'Novo script', aoclick: function () { escolherModeloScript(function (arq, n) { k.arquivo = arq; k.nome = n; mudou(); S.codigo(k.arquivo, 1); }); } })
         ]));
       }
       if (k.tipo === 'tilemap') {
         campos.push(el('div', { classe: 'acoes' }, [
-          el('button', { classe: 'botao vidro', texto: 'Pintar tiles', aoclick: function () { ferramenta = 'tile'; ferramentas(); gaveta('gInsp', false); } }),
+          el('button', { classe: 'botao vidro', texto: 'Pintar tiles', aoclick: function () { ferramenta = 'tile'; ferramentas(); if (S.orientacao() === 'retrato') definirDock('min'); } }),
           el('button', { classe: 'botao vidro', texto: 'Limpar', aoclick: function () { k.dados = k.dados.map(function () { return 0; }); mudou(); desenhar(); } })
         ]));
       }
@@ -465,14 +960,22 @@
         U.bt('cima', function () { if (i > 0) { o.componentes.splice(i - 1, 0, o.componentes.splice(i, 1)[0]); mudou(); } }, 'Subir', 'peq'),
         U.bt('lixeira', function () { o.componentes.splice(i, 1); mudou(); ferramentas(); }, 'Remover componente', 'peq')
       ]);
-      c.appendChild(U.secao(d.nome, campos, { icone: d.ic, cor: d.cor, extra: extra }));
+      c.appendChild(U.secao(titulo, campos, { icone: d.ic, cor: d.cor, extra: extra }));
     });
     if (eh3d() && (comp(o, 'modelo') || comp(o, 'boneco'))) c.appendChild(secaoAnimacoes(o));
     c.appendChild(el('button', { classe: 'botao', estilo: 'margin:8px 6px;width:calc(100% - 12px)', texto: '+ Adicionar componente', aoclick: function () {
       U.menu('Componente', Object.keys(COMP).map(function (t) {
         return { icone: COMP[t].ic, texto: COMP[t].nome, acao: function () {
-          if (t === 'script') { var n = o.nome.toLowerCase().replace(/[^\w]/g, '') || 'script'; o.componentes.push({ tipo: 'script', arquivo: criarScript(n), nome: n }); }
-          else o.componentes.push(novoComp(t));
+          if (t === 'script') { escolherModeloScript(function (arq, n) { o.componentes.push({ tipo: 'script', arquivo: arq, nome: n }); mudou(); }); return; }
+          if (t === 'comportamento') {
+            U.menu('Comportamento', Object.keys(COMPORT).map(function (n) { return { icone: 'raio', texto: COMPORT[n][0], acao: function () {
+              var nc = { tipo: 'comportamento', preset: n };
+              if (n === 'seguir') { var j = cena.objetos.filter(function (x) { return x.tag === 'jogador' && x !== o; })[0]; if (j) nc.alvo = j.nome; }
+              o.componentes.push(nc); mudou();
+            } }; }));
+            return;
+          }
+          o.componentes.push(novoComp(t));
           mudou(); ferramentas();
         } };
       }));
@@ -498,8 +1001,127 @@
         el('button', { classe: 'botao vidro', texto: 'Usar "' + (an.nome || '') + '" como inicial', aoclick: function () { k.animacao = an.nome; mudou(); } }),
         el('button', { classe: 'botao vidro', texto: V.esqueletos ? 'Esconder esqueleto' : 'Mostrar esqueleto', aoclick: function () { V.mostrarEsqueletos(!V.esqueletos); insp(); } })
       ]));
+      if (comp(o, 'modelo')) {
+        var km = comp(o, 'modelo');
+        corpo.push(el('div', { classe: 'acoes' }, [
+          el('button', { classe: 'botao vidro', texto: 'Importar animacao (FBX/GLB)', aoclick: function () { U._aoImportar = function (rel) { if (rel) adicionarAnimacao(km, rel); }; S.importar('animacoes'); } }),
+          el('button', { classe: 'botao vidro', texto: 'Animacoes do projeto', aoclick: function () {
+            U.escolherArquivo('Animacao (arquivo)', 'fbx,glb,gltf', 'animacoes', function (rel) { if (rel) adicionarAnimacao(km, rel); });
+          } })
+        ]));
+        (km.animacoes || []).forEach(function (a, ia) {
+          corpo.push(el('div', { classe: 'lista-it' }, [el('span', { html: icone('filme') }), el('div', { classe: 'nm', texto: a.split('/').pop() }), U.bt('lixeira', function () { km.animacoes.splice(ia, 1); if (!km.animacoes.length) delete km.animacoes; mudou(); }, 'Tirar', 'peq')]));
+        });
+      }
     }
     return U.secao('Animacoes e esqueleto', corpo, { icone: 'play', cor: 'var(--rosa)' });
+  }
+
+  function adicionarAnimacao(km, rel) {
+    if (rel === km.arquivo) { U.aviso('As animacoes deste arquivo ja sao usadas'); return; }
+    km.animacoes = km.animacoes || [];
+    if (km.animacoes.indexOf(rel) < 0) km.animacoes.push(rel);
+    mudou(); U.aviso('Animacao adicionada: ' + rel.split('/').pop());
+    logar('log', 'Animacao ' + rel + ' adicionada (o nome do clipe e o nome do arquivo)');
+  }
+
+  /** Editor de animacao 2D: folha de sprites, quadros por animacao, fps, loop e previa. */
+  function editarAnimacao2d(o, k) {
+    k.anims = k.anims || {};
+    var nomes = Object.keys(k.anims);
+    var atual = k.inicial && k.anims[k.inicial] ? k.inicial : nomes[0];
+    U.folha('Animacoes de ' + o.nome, function (c) {
+      var im = new Image(), pronto = false;
+      var prev = el('canvas', { width: 96, height: 96, estilo: 'width:96px;height:96px;border-radius:14px;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;image-rendering:pixelated;flex:none' });
+      var folhaCv = el('canvas', { estilo: 'width:100%;border-radius:12px;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;image-rendering:pixelated;touch-action:manipulation' });
+      var lista = el('div', { estilo: 'display:flex;gap:6px;flex-wrap:wrap;padding:4px 0' });
+      var props = el('div');
+      var dica = el('div', { classe: 'mini', texto: 'Toque nos quadros da folha para colocar/tirar da animacao escolhida (a ordem e a ordem dos toques).' });
+      c.appendChild(el('div', { estilo: 'display:flex;gap:12px;align-items:center;padding:0 6px 8px' }, [prev, el('div', { estilo: 'flex:1;min-width:0' }, [lista])]));
+      c.appendChild(props);
+      c.appendChild(el('div', { classe: 'acoes' }, [
+        el('button', { classe: 'botao vidro', texto: k.imagem ? 'Trocar folha' : 'Escolher folha de sprites', aoclick: function () { U.escolherArquivo('Folha de sprites', IMG, 'img', function (rel) { k.imagem = rel || undefined; mudou(); carregar(); }); } }),
+        el('button', { classe: 'botao vidro', texto: 'Fatiar automatico', aoclick: function () {
+          if (!pronto) { U.aviso('Escolha a folha primeiro'); return; }
+          var t = Math.min(im.width, im.height); var lado = [16, 24, 32, 48, 64, 96, 128].filter(function (x) { return im.width % x === 0 && im.height % x === 0; });
+          var l = lado.length ? lado[Math.min(lado.length - 1, 2)] : t;
+          k.largura = l; k.altura = l; k.colunas = Math.max(1, Math.round(im.width / l)); k.linhas = Math.max(1, Math.round(im.height / l)); mudou(); redesenhar(); propriedades();
+        } }),
+        el('button', { classe: 'botao vidro', texto: 'Editar imagem', aoclick: function () { if (k.imagem) { salvarJa(); S.editor('imagem', k.imagem); } else U.aviso('Sem imagem'); } })
+      ]));
+      c.appendChild(dica);
+      c.appendChild(el('div', { estilo: 'padding:0 6px 10px' }, [folhaCv]));
+      function carregar() { pronto = false; if (!k.imagem) { redesenhar(); return; } im = new Image(); im.onload = function () { pronto = true; if (!k.colunas) k.colunas = Math.max(1, Math.round(im.width / (k.largura || 32))); if (!k.linhas) k.linhas = Math.max(1, Math.round(im.height / (k.altura || 32))); redesenhar(); }; im.onerror = function () { redesenhar(); }; im.src = S.url(k.imagem) + '?t=' + Date.now(); }
+      function qw() { return pronto ? im.width / (k.colunas || 1) : (k.largura || 32); }
+      function qh() { return pronto ? im.height / (k.linhas || 1) : (k.altura || 32); }
+      function redesenhar() {
+        var cols = k.colunas || 1, lins = k.linhas || 1;
+        var W = pronto ? im.width : cols * (k.largura || 32), H = pronto ? im.height : lins * (k.altura || 32);
+        var esc = Math.max(1, Math.floor(600 / Math.max(W, 1)));
+        folhaCv.width = W * esc; folhaCv.height = H * esc;
+        var g = folhaCv.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.clearRect(0, 0, folhaCv.width, folhaCv.height);
+        if (pronto) g.drawImage(im, 0, 0, W * esc, H * esc);
+        var an = k.anims[atual] || { quadros: [] };
+        for (var q = 0; q < cols * lins; q++) {
+          var x = (q % cols) * qw() * esc, y = Math.floor(q / cols) * qh() * esc, ix = an.quadros.indexOf(q);
+          g.strokeStyle = ix >= 0 ? '#fff' : 'rgba(255,255,255,.25)'; g.lineWidth = ix >= 0 ? 3 : 1;
+          g.strokeRect(x + 1, y + 1, qw() * esc - 2, qh() * esc - 2);
+          g.fillStyle = ix >= 0 ? '#fff' : 'rgba(255,255,255,.4)'; g.font = Math.max(10, 11 * esc / 2) + 'px sans-serif';
+          g.fillText(ix >= 0 ? '#' + (ix + 1) : String(q), x + 4, y + 13 * Math.max(1, esc / 2));
+        }
+      }
+      folhaCv.addEventListener('click', function (e) {
+        var an = k.anims[atual]; if (!an) return;
+        var r = folhaCv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * folhaCv.width, py = (e.clientY - r.top) / r.height * folhaCv.height;
+        var esc = folhaCv.width / (pronto ? im.width : (k.colunas || 1) * (k.largura || 32));
+        var col = Math.floor(px / (qw() * esc)), lin = Math.floor(py / (qh() * esc)), q = lin * (k.colunas || 1) + col;
+        var ix = an.quadros.indexOf(q);
+        if (ix >= 0) an.quadros.splice(ix, 1); else an.quadros.push(q);
+        mudou(); redesenhar();
+      });
+      function botoesAnims() {
+        lista.innerHTML = '';
+        Object.keys(k.anims).forEach(function (n) {
+          lista.appendChild(el('button', { classe: 'botao' + (n === atual ? '' : ' vidro'), estilo: 'padding:7px 12px;font-size:12px', texto: n + (n === k.inicial ? ' ★' : ''), aoclick: function () { atual = n; botoesAnims(); propriedades(); redesenhar(); } }));
+        });
+        lista.appendChild(el('button', { classe: 'botao vidro', estilo: 'padding:7px 12px;font-size:12px', texto: '+ nova', aoclick: function () {
+          U.pedir('Nome da animacao', ['parado', 'andar', 'correr', 'pular', 'atacar', 'morrer'].filter(function (x) { return !k.anims[x]; })[0] || 'anim', function (n) {
+            n = String(n).trim(); if (!n || k.anims[n]) return;
+            k.anims[n] = { quadros: [], fps: 8, loop: true }; atual = n; mudou(); botoesAnims(); propriedades(); redesenhar();
+          });
+        } }));
+      }
+      function propriedades() {
+        props.innerHTML = '';
+        var an = k.anims[atual];
+        if (!an) { props.appendChild(el('div', { classe: 'vazio', texto: 'Crie uma animacao (+ nova).' })); return; }
+        props.appendChild(C.xy('Colunas x linhas da folha', k.colunas || 1, k.linhas || 1, function (a, b) { k.colunas = Math.max(1, a | 0); k.linhas = Math.max(1, b | 0); mudou(); redesenhar(); }));
+        props.appendChild(C.numero('Quadros por segundo', an.fps || 8, function (v) { an.fps = v || 8; mudou(); }));
+        props.appendChild(C.bool('Repetir (loop)', an.loop !== false, function (v) { an.loop = v; mudou(); }));
+        props.appendChild(C.texto('Quadros (ordem)', an.quadros.join(','), function (v) { an.quadros = String(v).split(/[,\s]+/).filter(function (x) { return x !== ''; }).map(Number).filter(function (x) { return !isNaN(x); }); mudou(); redesenhar(); }));
+        props.appendChild(el('div', { classe: 'acoes' }, [
+          el('button', { classe: 'botao vidro', texto: 'Usar como inicial', aoclick: function () { k.inicial = atual; mudou(); botoesAnims(); } }),
+          el('button', { classe: 'botao vidro', texto: 'Todos os quadros', aoclick: function () { an.quadros = []; for (var q = 0; q < (k.colunas || 1) * (k.linhas || 1); q++) an.quadros.push(q); mudou(); redesenhar(); propriedades(); } }),
+          el('button', { classe: 'botao vidro', texto: 'Renomear', aoclick: function () { U.pedir('Novo nome', atual, function (n) { n = String(n).trim(); if (!n || k.anims[n]) return; k.anims[n] = an; delete k.anims[atual]; if (k.inicial === atual) k.inicial = n; atual = n; mudou(); botoesAnims(); } ); } }),
+          el('button', { classe: 'botao vidro perigo', texto: 'Apagar', aoclick: function () { delete k.anims[atual]; atual = Object.keys(k.anims)[0]; mudou(); botoesAnims(); propriedades(); redesenhar(); } })
+        ]));
+      }
+      var t0 = Date.now();
+      (function laco() {
+        if (!document.body.contains(prev)) return;
+        var g = prev.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 96, 96);
+        var an = k.anims[atual];
+        if (an && an.quadros.length && pronto) {
+          var n = Math.floor((Date.now() - t0) / 1000 * (an.fps || 8));
+          var q = an.loop === false ? an.quadros[Math.min(n, an.quadros.length - 1)] : an.quadros[n % an.quadros.length];
+          var cols = k.colunas || 1, w = qw(), h = qh(), s2 = Math.min(96 / w, 96 / h);
+          g.drawImage(im, (q % cols) * w, Math.floor(q / cols) * h, w, h, (96 - w * s2) / 2, (96 - h * s2) / 2, w * s2, h * s2);
+        }
+        requestAnimationFrame(laco);
+      })();
+      botoesAnims(); propriedades(); carregar();
+    });
   }
 
   function campo(k, f) {
@@ -509,6 +1131,7 @@
       if (v === '' || v == null) delete k[chave]; else k[chave] = v;
       if (k.tipo === 'tilemap' && (chave === 'largura' || chave === 'altura')) redimensionarTilemap(k, velhoL, velhoA);
       if (k.tipo === 'script' && chave === 'arquivo' && v && !k.nome) k.nome = v.replace(/^.*\//, '').replace(/\.js$/, '');
+      if (k.tipo === 'terreno' && /^(estilo|semente|alturaMax|resolucao)$/.test(chave)) delete k.alturas;
       mudou(); desenhar();
     };
     switch (tipo) {
@@ -517,7 +1140,9 @@
       case 'area': return C.area(rot, k[chave], set);
       case 'cor': return C.cor(rot, k[chave], set);
       case 'bool': return C.bool(rot, !!k[chave] || (chave === 'ativo' && k[chave] !== false), set);
-      case 'esc': return C.escolha(rot, k[chave] || f[3][0], f[3], set);
+      case 'esc': return C.escolha(rot, k[chave] || (typeof f[3][0] === 'object' ? f[3][0].v : f[3][0]), f[3], set);
+      case 'obj': return C.escolha(rot, k[chave] || '', [''].concat(cena.objetos.map(function (x) { return x.nome; })).concat(k[chave] && !cena.objetos.some(function (x) { return x.nome === k[chave]; }) ? [k[chave]] : []), set);
+      case 'cena': return C.escolha(rot, k[chave] || '', [{ v: '', t: '(nenhuma)' }].concat(listaCenas().map(function (a) { return { v: a, t: a.split('/').pop() }; })), set);
       case 'json': return C.json(rot, k[chave], set);
       case 'arquivo': return C.arquivo(rot, k[chave], f[3], f[4], set);
       case 'anim': {
@@ -547,7 +1172,7 @@
   function ajustarZoom() {
     if (eh3d()) { vista.zoom = Math.min(cv.clientWidth, cv.clientHeight - 140) / 24; passoGrade = 1; return; }
     var r = cena.resolucao || { largura: 360, altura: 640 };
-    vista.zoom = Math.min(cv.clientWidth / r.largura, (cv.clientHeight - 140) / r.altura) * 0.92;
+    vista.zoom = Math.min((cv.clientWidth - 56) / r.largura, (cv.clientHeight - 16) / r.altura) * 0.94;
   }
   function telaParaMundo(sx, sy) { return { x: (sx - cv.clientWidth / 2) / vista.zoom + vista.x, y: (sy - cv.clientHeight / 2) / vista.zoom + vista.y }; }
   function mundoParaTela(x, y) { return { x: (x - vista.x) * vista.zoom + cv.clientWidth / 2, y: (y - vista.y) * vista.zoom + cv.clientHeight / 2 }; }
@@ -575,12 +1200,13 @@
       cena: function () { return cena; }, sel: function () { return sel; }, grade: function () { return grade; },
       aoTocar: function (id) {
         var o = id ? cena.objetos.filter(function (x) { return x.id === id; })[0] : null;
-        if (o && o === sel) gaveta('gInsp', true);
         selecionar(o || null);
+        if (o) gaveta('insp', true);
       },
       aoMover: function (o, fim) { if (fim) mudou(); else infoVista(); },
       aoCarregar: function (o) { if (o === sel) insp(); },
-      erro: function (m) { U.aviso(m); }
+      erro: function (m) { U.aviso(m); logar('error', m); },
+      aoEsculpir: function (o) { mudou(true); }
     });
     V.encaixe(encaixe);
   }
@@ -819,7 +1445,7 @@
     if (Object.keys(toques).length === 0) gesto = null;
     if (g.tipo === 'vista' && !g.moveu) { sel = null; hier(); insp(); ferramentas(); desenhar(); }
     if ((g.tipo === 'mover' && g.moveu) || g.tipo === 'girar' || g.tipo === 'escalar' || (g.tipo === 'tile' && g.pintou)) mudou();
-    if (g.tipo === 'mover' && !g.moveu && sel) { gaveta('gInsp', true); }
+    if (g.tipo === 'mover' && !g.moveu && sel) { gaveta('insp', true); }
   }
   cv.addEventListener('pointerup', soltar);
   cv.addEventListener('pointercancel', soltar);
@@ -830,15 +1456,23 @@
   // ---------- ganchos ----------
   Editor.voltar = function () { if (Editor._voltarBase()) return true; salvarJa(); return false; };
   Editor.salvarJa = function () { salvarJa(); };
+  Editor._voltarExtra = function () {
+    if (modo === 'codigo') { definirModo('design'); return true; }
+    if (dockEstado === 'max') { definirDock('meio'); return true; }
+    if (/^terr|tile/i.test(ferramenta)) { ferramenta = 'mover'; ferramentas(); return true; }
+    return false;
+  };
   Editor.aoVoltarAoEditor = function () { var n = S.ler(arquivo); if (n != null && n !== texto) aplicarTexto(n, true); desenhar(); };
   Editor._estado = function () { return { cena: cena, sel: sel, arquivo: arquivo, vista: vista }; };
-  Editor._api = { vista: function () { return V; }, criarObjeto: criarObjeto, PRESETS: PRESETS, selecionar: selecionar, mundoParaTela: mundoParaTela, definirFerramenta: function (f) { ferramenta = f; ferramentas(); } };
+  Editor._api = { vista: function () { return V; }, criarObjeto: criarObjeto, PRESETS: PRESETS, selecionar: selecionar, mundoParaTela: mundoParaTela, definirFerramenta: function (f) { ferramenta = f; ferramentas(); },
+    PRESETS3D: PRESETS3D, dock: definirDock, aba: gaveta, verificar: verificarCena, projeto: function (p) { projPasta = p || ''; gaveta('proj', true); }, acoesAsset: acoesAsset, logs: function () { return logs; }, anim2d: editarAnimacao2d, comp: comp };
 
   ec = new EditorCodigo(document.getElementById('codigoArea'), {
     linguagem: 'json', espera: 600,
     aoMudar: function (t) { if (t === texto) return; if (aplicarTexto(t, false)) { salvarJa(); hist.marcar(); desenhar(); } else { texto = t; salvarJa(); } }
   });
-  base();
+  montarDock();
+  simbolos();
   abrir(arquivoInicial());
   redimensionar();
   ajustarZoom();

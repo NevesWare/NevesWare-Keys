@@ -1,6 +1,7 @@
 package com.flowlabs.studio;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -82,6 +83,22 @@ public class ImagemActivity extends Activity {
 
         LinearLayout topo = Ui.barraTopo(this, f.getName(), w + " × " + h + " px · " + Arq.tamanho(f.length()), true);
         raiz.addView(topo, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        final String pastaProj = getIntent().getStringExtra("pasta");
+        if (pastaProj != null) {
+            TextView ed = Ui.botao(this, "Editar (pixel art)", new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent i = new Intent(ImagemActivity.this, VisualActivity.class);
+                    i.putExtra("pasta", pastaProj);
+                    i.putExtra("editor", "imagem");
+                    i.putExtra("arquivo", Arq.relativo(new File(pastaProj), f));
+                    startActivity(i);
+                    finish();
+                }
+            });
+            FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            el.bottomMargin = Ui.dp(this, 28);
+            raiz.addView(ed, el);
+        }
         if (bm == null) {
             TextView t = Ui.texto(this, "Nao foi possivel abrir a imagem", 14, Ui.TEXTO_2);
             raiz.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));

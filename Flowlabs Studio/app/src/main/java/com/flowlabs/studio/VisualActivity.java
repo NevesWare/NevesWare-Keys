@@ -40,6 +40,9 @@ public class VisualActivity extends Activity {
         p = Projeto.abrirQualquer(pasta);
         if (p == null) { finish(); return; }
         editor = getIntent().getStringExtra("editor");
+        String or = Ui.prefs(this).getString("orientacaoEditor", "auto");
+        if (or.equals("retrato")) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+        else if (or.equals("paisagem")) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         if (editor == null) editor = p.flow && p.ehJogo() ? "cena" : "designer";
         FrameLayout raiz = Ui.janela(this);
         web = FlowWeb.criar(this, new Ponte(), "Studio", new FlowWeb.Console() {
@@ -209,7 +212,8 @@ public class VisualActivity extends Activity {
                     Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                     i.setType("*/*");
                     // modelos 3D (glb, gltf, obj, fbx) nao tem tipo padrao: aceita qualquer arquivo
-                    if (!destinoMidia.startsWith("modelos")) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "audio/*"});
+                    if (destinoMidia.startsWith("img") || destinoMidia.startsWith("texturas")) i.setType("image/*");
+                    else if (destinoMidia.startsWith("sons")) i.setType("audio/*");
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     try { startActivityForResult(Intent.createChooser(i, "Escolha"), PEDIR_MIDIA); } catch (Throwable t) { }
                 }
@@ -252,6 +256,56 @@ public class VisualActivity extends Activity {
         }
 
         @JavascriptInterface
+        /** Gira a tela: retrato -> paisagem -> retrato. Devolve "paisagem" ou "retrato". */
+        public String girarTela() {
+            final boolean deitar = getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            h.post(new Runnable() {
+                public void run() {
+                    setRequestedOrientation(deitar ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                }
+            });
+            return deitar ? "paisagem" : "retrato";
+        }
+
+        @JavascriptInterface
+        public boolean renomear(String de, String para) {
+            File a = arq(de), b = arq(para);
+            if (a == null || b == null || !a.exists() || b.exists() || "flow.json".equals(de)) return false;
+            File pai = b.getParentFile();
+            if (pai != null) pai.mkdirs();
+            return a.renameTo(b);
+        }
+
+        @JavascriptInterface
+        public boolean criarPasta(String rel) {
+            File d = arq(rel);
+            return d != null && (d.isDirectory() || d.mkdirs());
+        }
+
+        /** Grava bytes (imagem PNG do editor de pixel art) vindos em base64. */
+        @JavascriptInterface
+        public boolean escreverBase64(String rel, String b64) {
+            File f = arq(rel);
+            if (f == null || b64 == null) return false;
+            try {
+                int v = b64.indexOf(',');
+                if (b64.startsWith("data:") && v > 0) b64 = b64.substring(v + 1);
+                byte[] dados = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                File pai = f.getParentFile();
+                if (pai != null) pai.mkdirs();
+                Arq.escrever(f, dados);
+                return true;
+            } catch (Throwable t) { return false; }
+        }
+
+        @JavascriptInterface
+        public String lerBase64(String rel) {
+            File f = arq(rel);
+            if (f == null || !f.isFile()) return null;
+            try { return android.util.Base64.encodeToString(Arq.ler(f), android.util.Base64.NO_WRAP); } catch (Throwable t) { return null; }
+        }
+
+        @JavascriptInterface
         public void sair() {
             h.post(new Runnable() {
                 public void run() { finish(); }
@@ -269,10 +323,10 @@ public class VisualActivity extends Activity {
             String tipo = getContentResolver().getType(u);
             if (Arq.extensao(nome).length() == 0) {
                 if (tipo != null && tipo.startsWith("image/")) nome += "." + tipo.substring(6).replace("jpeg", "jpg");
-                else if (destinoMidia.startsWith("modelos")) nome += tipo != null && tipo.contains("gltf+json") ? ".gltf" : ".glb";
+                else if (ehPastaModelo()) nome += tipo != null && tipo.contains("gltf+json") ? ".gltf" : ".glb";
                 else nome += ".mp3";
             }
-            if (destinoMidia.startsWith("modelos") && !Arq.ehModelo(nome) && !Arq.ehImagem(nome) && !nome.toLowerCase().endsWith(".mtl") && !nome.toLowerCase().endsWith(".bin")) {
+            if (ehPastaModelo() && !Arq.ehModelo(nome) && !Arq.ehImagem(nome) && !nome.toLowerCase().endsWith(".mtl") && !nome.toLowerCase().endsWith(".bin")) {
                 Ui.aviso(this, "Formato de modelo nao suportado: " + nome + " (use .glb, .gltf, .obj ou .fbx)");
                 return;
             }
@@ -286,6 +340,15 @@ public class VisualActivity extends Activity {
         } catch (Throwable t) {
             Ui.aviso(this, "Erro: " + t.getMessage());
         }
+    }
+
+    boolean ehPastaModelo() { return destinoMidia.startsWith("modelos") || destinoMidia.startsWith("animacoes"); }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        // a pagina continua aberta (sem recarregar); so avisa o editor do novo tamanho
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('resize'))", null);
     }
 
     @Override

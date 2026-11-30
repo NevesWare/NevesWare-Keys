@@ -75,14 +75,26 @@
       vivos[o.id] = 1;
       var chave = JSON.stringify(o.componentes || []);
       var atual = self.objs[o.id];
-      if (atual && atual.chave === chave) return;
+      if (atual && atual.chave === chave) { atual.def = o; return; }
       if (atual) self.remover(o.id);
       var comps = {};
       (o.componentes || []).forEach(function (k) { if (!comps[k.tipo]) comps[k.tipo] = k; });
       var item = { chave: chave, def: o };
-      if (comps.malha || comps.modelo || comps.boneco) {
+      if (comps.malha || comps.modelo || comps.boneco || comps.terreno || comps.luz) {
         item.r = Flow.d3.construir(comps, self.op.base, function (msg) { if (self.op.erro) self.op.erro(msg); });
         item.obj = item.r.obj;
+        if (comps.luz && !comps.malha && !comps.modelo && !comps.boneco && !comps.terreno) {
+          // marcador da luz (para ver e tocar): bolinha da cor da luz + raios
+          var cor = new T.Color(comps.luz.cor || '#ffffff');
+          var mk = new T.Mesh(new T.SphereGeometry(0.22, 12, 8), new T.MeshBasicMaterial({ color: cor }));
+          var aro = new T.Mesh(new T.IcosahedronGeometry(0.42, 0), new T.MeshBasicMaterial({ color: cor, wireframe: true }));
+          mk.add(aro);
+          if (comps.luz.luz === 'spot' || comps.luz.luz === 'direcional') {
+            var pts = [new T.Vector3(0, 0, 0), new T.Vector3(comps.luz.luz === 'direcional' ? -0.6 : 0, -2, comps.luz.luz === 'direcional' ? -0.4 : 0)];
+            mk.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: cor })));
+          }
+          item.obj.add(mk);
+        }
         item.r.aoPronto(function () {
           if (self.objs[o.id] !== item) return;
           self.esqueleto(item);
@@ -212,6 +224,8 @@
     var agora = Date.now(), dt = Math.min(0.1, (agora - this.ultimo) / 1000), self = this;
     this.ultimo = agora;
     this.posicionar();
+    if (this._pinc) this.esculpir(dt);
+    if (this.anel) this.anel.visible = !!this.pincel;
     if (this.animar) Object.keys(this.objs).forEach(function (id) { var a = self.animador(id); if (a) a.atualizar(dt); });
     var o = this.orbita, c = this.cam;
     var cp = Math.cos(o.pitch);
@@ -230,15 +244,22 @@
       try { cv.setPointerCapture(e.pointerId); } catch (x) { }
       toques[e.pointerId] = p(e);
       var ids = Object.keys(toques);
+      if (ids.length === 1 && self.pincel) {
+        var hit = self.acharTerreno(toques[e.pointerId]);
+        if (hit) { self._pinc = hit; g = { tipo: 'esculpir' }; return; }
+      }
+      if (ids.length === 2 && self._pinc) { self._pinc = null; }
       if (ids.length === 2) {
         var a = toques[ids[0]], b = toques[ids[1]];
         g = { tipo: 'pinca', d: Math.hypot(a.x - b.x, a.y - b.y), dist: self.orbita.dist, meio: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, alvo: self.orbita.alvo.clone() };
       } else g = { tipo: 'girar', ini: p(e), yaw: self.orbita.yaw, pitch: self.orbita.pitch, moveu: false };
     });
     cv.addEventListener('pointermove', function (e) {
+      if (self.pincel && !g) { var h0 = self.acharTerreno(p(e)); if (h0) self.mostrarAnel(h0.ponto); }
       if (!toques[e.pointerId] || !g || self.arrastando) return;
       toques[e.pointerId] = p(e);
       var ids = Object.keys(toques);
+      if (g.tipo === 'esculpir') { var h1 = self.acharTerreno(toques[e.pointerId]); if (h1 && self._pinc) { self._pinc.ponto = h1.ponto; self.mostrarAnel(h1.ponto); } return; }
       if (g.tipo === 'pinca' && ids.length >= 2) {
         var a = toques[ids[0]], b = toques[ids[1]];
         var d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -262,11 +283,67 @@
       if (!g) return;
       var gg = g;
       if (!Object.keys(toques).length) g = null;
+      if (gg.tipo === 'esculpir') { var pc = self._pinc; self._pinc = null; if (pc && pc.mudou && self.op.aoEsculpir) self.op.aoEsculpir(pc.def); return; }
       if (gg.tipo === 'girar' && !gg.moveu && !self.arrastando && q && e.type === 'pointerup') self.tocar(q);
     }
     cv.addEventListener('pointerup', soltar);
     cv.addEventListener('pointercancel', soltar);
     cv.addEventListener('wheel', function (e) { self.orbita.dist = Math.max(1, Math.min(400, self.orbita.dist * (e.deltaY > 0 ? 1.12 : 0.89))); e.preventDefault(); }, { passive: false });
+  };
+
+  /** Raio do dedo no terreno do objeto selecionado (pincel.id). */
+  Vista3D.prototype.acharTerreno = function (q) {
+    var T = G.THREE, it = this.objs[this.pincel && this.pincel.id];
+    if (!it || !it.r || !it.r.terreno) return null;
+    var m = new T.Vector2(q.x / this.cv.clientWidth * 2 - 1, -(q.y / this.cv.clientHeight) * 2 + 1);
+    var ray = new T.Raycaster(); ray.setFromCamera(m, this.cam);
+    var h = ray.intersectObject(it.r.terreno, false)[0];
+    if (!h) return null;
+    var def = it.def, tr = null;
+    (def.componentes || []).forEach(function (k) { if (k.tipo === 'terreno' && !tr) tr = k; });
+    if (!tr) return null;
+    var alvo = Flow.d3.alturaTerreno(def, tr, h.point.x, h.point.z);
+    return { ponto: h.point.clone(), item: it, def: def, tr: tr, alvoH: (alvo == null ? 0 : alvo) - (def.z || 0) };
+  };
+  Vista3D.prototype.mostrarAnel = function (pt) {
+    var T = G.THREE;
+    if (!this.anel) {
+      this.anel = new T.Mesh(new T.RingGeometry(0.92, 1, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false, side: T.DoubleSide }));
+      this.anel.rotation.x = -Math.PI / 2; this.anel.renderOrder = 999;
+      this.s.add(this.anel);
+    }
+    var r = (this.pincel && this.pincel.raio) || 4;
+    this.anel.scale.set(r, r, r);
+    this.anel.position.set(pt.x, pt.y + 0.05, pt.z);
+    this.anel.visible = true;
+  };
+  /** Aplica o pincel (elevar, abaixar, suavizar, achatar) nas alturas do terreno. */
+  Vista3D.prototype.esculpir = function (dt) {
+    var pc = this._pinc, pn = this.pincel;
+    if (!pc || !pn) return;
+    var tr = pc.tr, def = pc.def, res = Number(tr.resolucao) || 48, S2 = Number(tr.tamanho) || 60, L = res + 1, a = tr.alturas;
+    if (!a || a.length !== L * L) return;
+    var u = (pc.ponto.x - (def.x || 0) + S2 / 2) / S2 * res, v = (pc.ponto.z - (def.y || 0) + S2 / 2) / S2 * res;
+    var rg = pn.raio / S2 * res, f = (pn.forca || 1) * dt * 4, max = (Number(tr.alturaMax) || 8) * 2;
+    var x0 = Math.max(0, Math.floor(u - rg)), x1 = Math.min(res, Math.ceil(u + rg)), y0 = Math.max(0, Math.floor(v - rg)), y1 = Math.min(res, Math.ceil(v + rg));
+    var copia = pn.modo === 'suavizar' ? a.slice() : null;
+    for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+      var d = Math.sqrt((x - u) * (x - u) + (y - v) * (y - v)) / Math.max(0.5, rg);
+      if (d >= 1) continue;
+      var w = (1 - d * d) * (1 - d * d), i = y * L + x, h = a[i] || 0;
+      if (pn.modo === 'elevar') h += w * f;
+      else if (pn.modo === 'abaixar') h -= w * f;
+      else if (pn.modo === 'achatar') h += (pc.alvoH - h) * Math.min(1, w * f * 1.5);
+      else if (pn.modo === 'suavizar') {
+        var sm = 0, n = 0;
+        for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) { var xx = x + ox, yy = y + oy; if (xx < 0 || yy < 0 || xx > res || yy > res) continue; sm += copia[yy * L + xx]; n++; }
+        h += (sm / n - h) * Math.min(1, w * f * 2);
+      }
+      a[i] = Math.round(Math.max(0, Math.min(max, h)) * 100) / 100;
+    }
+    Flow.d3.atualizarMalhaTerreno(pc.item.r.terreno, tr);
+    pc.item.chave = JSON.stringify(def.componentes || []); // nao reconstruir a malha a cada quadro
+    pc.mudou = true;
   };
 
   Vista3D.prototype.tocar = function (q) {

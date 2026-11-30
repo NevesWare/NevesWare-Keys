@@ -117,10 +117,22 @@ public class BuildActivity extends Activity {
         }).start();
     }
 
+    boolean visivel = true;
+
+    @Override
+    protected void onResume() { super.onResume(); visivel = true; }
+
+    @Override
+    protected void onPause() { visivel = false; super.onPause(); }
+
     void terminou(String erro, long ms) {
         rodando = false;
         progresso.setVisibility(View.GONE);
         botoes.removeAllViews();
+        if (!visivel && erro != null && Notificacoes.ligado(this, "notifErro"))
+            Notificacoes.mostrar(this, 2, "Erro ao compilar", erro, new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        if (!visivel && erro == null && Notificacoes.ligado(this, "notifApk"))
+            Notificacoes.mostrar(this, 1, "APK pronto", (apk != null ? apk.getName() : "app") + " · toque para instalar", new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         if (erro != null) {
             estado.setText("Falhou");
             estado.setTextColor(Ui.VERMELHO);
