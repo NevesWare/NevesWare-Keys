@@ -13,6 +13,11 @@ public class Store {
 
     private Store(Context c) {
         sp = c.getApplicationContext().getSharedPreferences("flow_store", Context.MODE_PRIVATE);
+        if (sp.getInt("style_v", 0) < 2) {
+            // novo visual padrão: olhos estilo Jarvis + boca digital
+            sp.edit().putInt("eye_style", 6).putInt("mouth_style", 3).putInt("robot_color", 0xFF8FE3FF)
+                    .putInt("style_v", 2).apply();
+        }
     }
 
     public static synchronized Store get(Context c) {
@@ -34,9 +39,9 @@ public class Store {
 
     // ---------- robô: aparência ----------
     public String robotName() { String n = str("robot_name", "Flow"); return n.trim().length() == 0 ? "Flow" : n.trim(); }
-    public int eyeStyle() { return num("eye_style", 0); }
-    public int mouthStyle() { return num("mouth_style", 0); }
-    public int robotColor() { return num("robot_color", 0xFF5CE1FF); }
+    public int eyeStyle() { return num("eye_style", 6); }
+    public int mouthStyle() { return num("mouth_style", 3); }
+    public int robotColor() { return num("robot_color", 0xFF8FE3FF); }
     public boolean moodColors() { return flag("mood_colors", true); }
     public int glow() { return num("glow", 80); }
     public int robotSize() { return num("robot_size", 150); }

@@ -19,6 +19,16 @@ public final class Text {
         return t.replaceAll("\\s+", " ").trim();
     }
 
+    /** Como norm(), mas mantém símbolos de conta (+ - * / ^ % , . parênteses). */
+    public static String normMath(String s) {
+        if (s == null) return "";
+        String t = Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        t = t.replaceAll("\\p{Mn}+", "").replace("×", "*").replace("÷", "/");
+        t = t.replaceAll("[^a-z0-9 +\\-*/^%.,()]", " ");
+        t = t.replaceAll("(\\d)\\s*([+\\-*/^])\\s*(\\d)", "$1 $2 $3");
+        return t.replaceAll("\\s+", " ").replaceAll("[.,]$", "").trim();
+    }
+
     /** Similaridade 0..1 (Levenshtein). */
     public static float similarity(String a, String b) {
         if (a == null || b == null || a.length() == 0 || b.length() == 0) return 0f;

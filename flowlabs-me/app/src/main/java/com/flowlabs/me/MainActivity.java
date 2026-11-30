@@ -7,20 +7,20 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.FileOutputStream;
@@ -28,7 +28,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tela principal com as abas Início, Visual, Cérebro e Conta. */
+/** Tela principal: Início, Visual, Cérebro e Conta. Tudo cabe numa tela só, sem rolar. */
 public class MainActivity extends Activity {
 
     public static final int REQ_PHOTO = 41;
@@ -43,7 +43,6 @@ public class MainActivity extends Activity {
     private final List<Page> stack = new ArrayList<Page>();
     private final Handler handler = new Handler();
 
-    /** Uma subpágina empilhada (com botão voltar). */
     public interface Builder { View build(); }
 
     private static class Page {
@@ -61,19 +60,17 @@ public class MainActivity extends Activity {
             return;
         }
         Ui.setupWindow(this);
-        FrameLayout root = new FrameLayout(this);
+        LinearLayout root = Ui.column(this);
         content = new FrameLayout(this);
-        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(content, Ui.fill(1f));
 
+        View line = new View(this);
+        line.setBackgroundColor(0x1FFFFFFF);
+        root.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, 1))));
         nav = Ui.row(this);
-        nav.setBackground(Ui.glass(this, 32));
-        nav.getBackground().setTint(0xE61A1A1D);
-        nav.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
-        nav.setElevation(Ui.dp(this, 8));
-        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        int m = Ui.dp(this, 16);
-        np.setMargins(m, 0, m, Ui.dp(this, 14));
-        root.addView(nav, np);
+        nav.setBackgroundColor(Ui.NAV_BG);
+        nav.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         buildNav();
         show();
@@ -87,7 +84,7 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
-        if (stack.isEmpty() && tab == 0) show();
+        if (content != null && stack.isEmpty()) show();
     }
 
     @Override
@@ -108,22 +105,28 @@ public class MainActivity extends Activity {
         nav.removeAllViews();
         for (int i = 0; i < 4; i++) {
             final int idx = i;
+            boolean sel = i == tab;
             LinearLayout item = Ui.column(this);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 6));
-            if (i == tab) {
-                item.setBackground(Ui.glass(this, 24));
+            item.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            FrameLayout pill = new FrameLayout(this);
+            if (sel) {
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(Ui.WHITE);
+                g.setCornerRadius(Ui.dp(this, 100));
+                pill.setBackground(g);
             }
             ImageView iv = new ImageView(this);
-            iv.setImageDrawable(new Icon(TAB_ICONS[i], i == tab ? Ui.WHITE : Ui.MUTED, Ui.dp(this, 24)));
-            item.addView(iv, Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24)));
-            TextView t = Ui.text(this, TAB_NAMES[i], 12, i == tab ? Ui.WHITE : Ui.MUTED, i == tab);
-            t.setPadding(0, Ui.dp(this, 3), 0, 0);
+            iv.setImageDrawable(new Icon(TAB_ICONS[i], sel ? 0xFF0E0E10 : Ui.MUTED, Ui.dp(this, 22)));
+            pill.addView(iv, new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
+            item.addView(pill, Ui.lp(Ui.dp(this, 58), Ui.dp(this, 32)));
+            TextView t = Ui.text(this, TAB_NAMES[i], 11, sel ? Ui.WHITE : Ui.MUTED, sel);
+            t.setPadding(0, Ui.dp(this, 4), 0, 0);
             item.addView(t);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { setTab(idx); }
             });
-            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+            nav.addView(item, Ui.weight(1f));
         }
     }
 
@@ -144,89 +147,92 @@ public class MainActivity extends Activity {
         show();
     }
 
-    /** Reconstrói a tela atual mantendo a rolagem. */
     public void refresh() {
-        int y = 0;
-        if (content.getChildCount() > 0 && content.getChildAt(0) instanceof ScrollView) y = content.getChildAt(0).getScrollY();
         show();
-        final int sy = y;
-        if (content.getChildCount() > 0) {
-            final View v = content.getChildAt(0);
-            v.post(new Runnable() { @Override public void run() { v.scrollTo(0, sy); } });
-        }
     }
 
     private void show() {
         content.removeAllViews();
         nav.setVisibility(stack.isEmpty() ? View.VISIBLE : View.GONE);
         LinearLayout col = Ui.column(this);
-        int p = Ui.dp(this, 20);
-        col.setPadding(p, Ui.dp(this, 44), p, Ui.dp(this, stack.isEmpty() ? 120 : 40));
+        int p = Ui.dp(this, 18);
+        col.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 12));
+        View body;
         if (!stack.isEmpty()) {
             Page pg = stack.get(stack.size() - 1);
             col.addView(header(pg.title, pg.sub));
-            col.addView(pg.builder.build());
+            body = pg.builder.build();
         } else if (tab == 0) {
-            home(col);
+            body = home();
         } else if (tab == 1) {
-            col.addView(header("Visual", "Olhos, boca, cores e acessórios"));
-            col.addView(RobotPages.visual(this));
+            col.addView(header("Visual", null));
+            body = RobotPages.visual(this);
         } else if (tab == 2) {
-            col.addView(header("Cérebro", "Personalidade, memória e IA"));
-            col.addView(BrainPages.brain(this));
+            col.addView(header("Cérebro", null));
+            body = BrainPages.brain(this);
         } else {
-            col.addView(header("Conta", "Seu perfil e configurações"));
-            col.addView(AccountPages.account(this));
+            col.addView(header("Conta", null));
+            body = AccountPages.account(this);
         }
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.addView(col);
-        content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        if (body.getParent() != null) ((android.view.ViewGroup) body.getParent()).removeView(body);
+        LinearLayout.LayoutParams bl = Ui.fill(1f);
+        bl.topMargin = Ui.dp(this, 8);
+        col.addView(body, bl);
+        content.addView(col, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private View header(String title, String sub) {
         LinearLayout r = Ui.row(this);
-        r.setPadding(0, 0, 0, Ui.dp(this, 8));
         if (!stack.isEmpty()) {
-            View back = Ui.iconButton(this, "back", 52, new View.OnClickListener() {
+            r.addView(Ui.iconButton(this, "back", 44, new View.OnClickListener() {
                 @Override public void onClick(View v) { pop(); }
-            });
-            r.addView(back);
+            }));
         }
         LinearLayout col = Ui.column(this);
-        col.setPadding(stack.isEmpty() ? Ui.dp(this, 4) : Ui.dp(this, 16), 0, 0, 0);
-        TextView t = Ui.text(this, title, stack.isEmpty() ? 30 : 24, Ui.WHITE, true);
-        col.addView(t);
-        if (sub != null) col.addView(Ui.subtitle(this, sub));
-        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        col.setPadding(stack.isEmpty() ? Ui.dp(this, 2) : Ui.dp(this, 14), 0, 0, 0);
+        col.addView(Ui.text(this, title, stack.isEmpty() ? 26 : 21, Ui.WHITE, true));
+        if (sub != null) {
+            TextView st = Ui.subtitle(this, sub);
+            st.setSingleLine(true);
+            st.setEllipsize(TextUtils.TruncateAt.END);
+            st.setPadding(0, Ui.dp(this, 3), 0, 0);
+            col.addView(st);
+        }
+        r.addView(col, Ui.weight(1f));
         return r;
     }
 
     // ---------------- aba Início ----------------
 
-    private void home(LinearLayout col) {
+    private View home() {
         final Accounts acc = Accounts.get(this);
         final Store store = Store.get(this);
+        LinearLayout col = Ui.column(this);
+
         LinearLayout head = Ui.row(this);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
-        head.addView(logo, Ui.lp(Ui.dp(this, 48), Ui.dp(this, 48)));
+        head.addView(logo, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40)));
         LinearLayout hc = Ui.column(this);
-        hc.setPadding(Ui.dp(this, 14), 0, 0, 0);
-        hc.addView(Ui.text(this, "FlowLabs Me", 24, Ui.WHITE, true));
-        hc.addView(Ui.subtitle(this, "Olá, " + acc.current()));
-        head.addView(hc, new LinearLayout.LayoutParams(0, -2, 1f));
+        hc.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        hc.addView(Ui.text(this, "FlowLabs Me", 20, Ui.WHITE, true));
+        TextView hi = Ui.subtitle(this, "Olá, " + acc.current());
+        hi.setPadding(0, Ui.dp(this, 3), 0, 0);
+        hc.addView(hi);
+        head.addView(hc, Ui.weight(1f));
         Avatar av = new Avatar(this);
         av.load(acc.photo(), acc.current());
         av.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { setTab(3); }
         });
-        head.addView(av, Ui.lp(Ui.dp(this, 50), Ui.dp(this, 50)));
+        head.addView(av, Ui.lp(Ui.dp(this, 42), Ui.dp(this, 42)));
         col.addView(head);
 
-        // cartão do robô
+        // robô
+        boolean on = RobotService.instance != null;
         LinearLayout hero = Ui.card(this);
         hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 16));
         final FaceView face = new FaceView(this);
         face.applyConfig(store);
         face.autoSleep = false;
@@ -234,88 +240,111 @@ public class MainActivity extends Activity {
         face.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { face.boop(); }
         });
-        hero.addView(face, new LinearLayout.LayoutParams(-1, Ui.dp(this, 210)));
-        boolean on = RobotService.instance != null;
-        TextView name = Ui.text(this, store.robotName(), 22, Ui.WHITE, true);
+        hero.addView(face, Ui.fill(1f));
+        TextView name = Ui.text(this, store.robotName(), 20, Ui.WHITE, true);
         name.setGravity(Gravity.CENTER);
         hero.addView(name);
-        TextView status = Ui.text(this, (on ? "● Ativo na sua tela" : "○ Desligado") + "  ·  Humor: " + MoodEngine.get(this).describe(), 14,
+        TextView status = Ui.text(this, (on ? "● Ativo na tela" : "○ Desligado") + "  ·  " + MoodEngine.get(this).describe(), 13,
                 on ? Ui.OK : Ui.MUTED, false);
         status.setGravity(Gravity.CENTER);
-        status.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 16));
+        status.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 12));
         hero.addView(status);
-        hero.addView(Ui.primary(this, on ? "Desligar robô" : "Ligar robô", new View.OnClickListener() {
+        hero.addView(Ui.primary(this, on ? "Desligar" : "Ligar " + store.robotName(), new View.OnClickListener() {
             @Override public void onClick(View v) { toggleRobot(); }
-        }), Ui.matchWrap(this, 0));
-        col.addView(hero, Ui.matchWrap(this, 22));
+        }), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams hl = Ui.fill(1f);
+        hl.topMargin = Ui.dp(this, 14);
+        col.addView(hero, hl);
 
         // números
         Brain brain = Brain.get(this);
         long days = Math.max(1, (System.currentTimeMillis() - brain.born()) / 86400000L + 1);
-        LinearLayout grid1 = Ui.row(this);
-        grid1.addView(stat(String.valueOf(brain.learnedCount()), "coisas aprendidas"), new LinearLayout.LayoutParams(0, -2, 1f));
-        View g1 = new View(this);
-        grid1.addView(g1, Ui.lp(Ui.dp(this, 12), 1));
-        grid1.addView(stat(String.valueOf(days), days == 1 ? "dia juntos" : "dias juntos"), new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(grid1, Ui.matchWrap(this, 12));
-        LinearLayout grid2 = Ui.row(this);
-        grid2.addView(stat(String.valueOf(brain.stat("heard")), "frases ouvidas"), new LinearLayout.LayoutParams(0, -2, 1f));
-        View g2 = new View(this);
-        grid2.addView(g2, Ui.lp(Ui.dp(this, 12), 1));
-        grid2.addView(stat(String.valueOf(brain.stat("pranks")), "pegadinhas"), new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(grid2, Ui.matchWrap(this, 12));
+        LinearLayout stats = Ui.row(this);
+        stats.setBackground(Ui.glass(this, 20));
+        stats.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        stats.addView(stat(String.valueOf(brain.learnedCount()), "aprendeu"), Ui.weight(1f));
+        stats.addView(stat(String.valueOf(days), days == 1 ? "dia" : "dias"), Ui.weight(1f));
+        stats.addView(stat(String.valueOf(brain.stat("heard")), "ouviu"), Ui.weight(1f));
+        stats.addView(stat(String.valueOf(brain.stat("pranks")), "pegadinhas"), Ui.weight(1f));
+        col.addView(stats, Ui.matchWrap(this, 10));
 
-        // conversar por texto
-        col.addView(Ui.section(this, "Fale com ele"));
-        LinearLayout chat = Ui.card(this);
-        final TextView answer = Ui.text(this, on ? "Escreva aqui ou toque no robô na tela para falar." :
-                "Escreva aqui para testar. Ligue o robô para ele responder falando.", 14, Ui.MUTED, false);
+        // conversar
         LinearLayout cr = Ui.row(this);
-        final EditText msg = Ui.input(this, "Ex.: abre o WhatsApp", false);
+        final EditText msg = Ui.input(this, "Fale com " + store.robotName() + "…", false);
         msg.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        cr.addView(msg, new LinearLayout.LayoutParams(0, -2, 1f));
+        cr.addView(msg, Ui.weight(1f));
+        final TextView answer = Ui.text(this, "", 13, Ui.MUTED, false);
+        answer.setMaxLines(2);
+        answer.setEllipsize(TextUtils.TruncateAt.END);
         final View.OnClickListener send = new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String s = msg.getText().toString().trim();
                 if (s.length() == 0) return;
                 msg.setText("");
+                answer.setVisibility(View.VISIBLE);
                 if (RobotService.instance != null) {
                     RobotService.instance.handleTyped(s);
-                    answer.setText("Você: " + s + "\n(" + store.robotName() + " está respondendo na tela)");
-                } else {
-                    Router.Reply r = new Router(MainActivity.this).handle(s);
-                    String sp = r.ai != null ? "Ligue o robô para eu usar o cérebro online." :
-                            (r.prank != null ? "Ligue o robô que eu faço a pegadinha!" : r.speech);
-                    if (r.action != null && r.ai == null) {
-                        try { r.action.run(); } catch (Exception ignored) {}
-                    }
-                    answer.setText("Você: " + s + "\n" + store.robotName() + ": " + (sp.length() == 0 ? "Feito!" : sp));
-                    face.flash(r.mood, 1.5f);
+                    answer.setText(store.robotName() + " está respondendo na tela.");
+                    return;
                 }
+                final Router.Reply r = new Router(MainActivity.this).handle(s);
+                face.flash(r.mood, 1.5f);
+                if (r.work != null) {
+                    answer.setText("Pensando…");
+                    new Thread(new Runnable() {
+                        @Override public void run() {
+                            final String out = r.work.run();
+                            handler.post(new Runnable() { @Override public void run() { answer.setText(out); } });
+                        }
+                    }).start();
+                    return;
+                }
+                String sp = r.ai != null ? "Ligue o robô para eu usar o cérebro online." :
+                        (r.prank != null ? "Ligue o robô que eu faço a pegadinha!" : r.speech);
+                if (r.action != null && r.ai == null) {
+                    try { r.action.run(); } catch (Exception ignored) {}
+                }
+                answer.setText(sp.length() == 0 ? "Feito!" : sp);
             }
         };
         msg.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int id, android.view.KeyEvent e) { send.onClick(v); return true; }
         });
-        LinearLayout.LayoutParams sbp = Ui.lp(Ui.dp(this, 56), Ui.dp(this, 56));
+        LinearLayout.LayoutParams sbp = Ui.lp(Ui.dp(this, 50), Ui.dp(this, 50));
         sbp.leftMargin = Ui.dp(this, 10);
-        cr.addView(Ui.iconButton(this, "send", 56, send), sbp);
-        chat.addView(cr);
-        answer.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), 0, 0);
-        chat.addView(answer);
-        col.addView(chat);
+        cr.addView(Ui.iconButton(this, "send", 50, send), sbp);
+        col.addView(cr, Ui.matchWrap(this, 10));
+        answer.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), 0, 0);
+        answer.setVisibility(View.GONE);
+        col.addView(answer);
 
-        col.addView(Ui.section(this, "Permissões"));
-        col.addView(permissionsCard());
+        // permissões pendentes
+        int missing = missingPermissions();
+        if (missing > 0) {
+            LinearLayout pr = Ui.listRow(this, "shield", 0xFFFFE08A, missing == 1 ? "Falta 1 permissão" : "Faltam " + missing + " permissões",
+                    "Toque para liberar e ele funcionar 100%", new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            push("Permissões", "Libere para ele funcionar 100%", new Builder() {
+                                @Override public View build() { return permissionsCard(); }
+                            });
+                        }
+                    });
+            pr.setBackground(Ui.ripple(Ui.glass(this, 20)));
+            pr.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+            col.addView(pr, Ui.matchWrap(this, 10));
+        }
+        return col;
     }
 
     private View stat(String value, String label) {
-        LinearLayout c = Ui.card(this);
-        c.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
-        c.addView(Ui.text(this, value, 26, Ui.WHITE, true));
-        c.addView(Ui.text(this, label, 13, Ui.MUTED, false));
+        LinearLayout c = Ui.column(this);
+        c.setGravity(Gravity.CENTER);
+        c.addView(Ui.text(this, value, 20, Ui.WHITE, true));
+        TextView l = Ui.text(this, label, 11, Ui.MUTED, false);
+        l.setPadding(0, Ui.dp(this, 3), 0, 0);
+        c.addView(l);
         return c;
     }
 
@@ -335,35 +364,57 @@ public class MainActivity extends Activity {
         return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean batteryOk() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private int missingPermissions() {
+        int n = 0;
+        if (!Settings.canDrawOverlays(this)) n++;
+        if (!granted(Manifest.permission.RECORD_AUDIO)) n++;
+        if (!granted(Manifest.permission.CAMERA)) n++;
+        if (!granted(Manifest.permission.READ_CONTACTS)) n++;
+        if (!accessibilityOn()) n++;
+        if (!Settings.System.canWrite(this)) n++;
+        if (!batteryOk()) n++;
+        return n;
+    }
+
     public View permissionsCard() {
         LinearLayout card = Ui.card(this);
-        card.setPadding(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4));
-        boolean overlay = Settings.canDrawOverlays(this);
-        boolean mic = granted(Manifest.permission.RECORD_AUDIO);
-        boolean cam = granted(Manifest.permission.CAMERA);
-        boolean accOn = accessibilityOn();
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        boolean bat = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
-
-        card.addView(permRow("apps", "Aparecer sobre outros apps", "Para ele ficar na sua tela", overlay, new Runnable() {
+        card.setPadding(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 2));
+        card.addView(permRow("apps", "Aparecer sobre outros apps", "Para ele ficar na sua tela", Settings.canDrawOverlays(this), new Runnable() {
             @Override public void run() {
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             }
         }));
         card.addView(Ui.divider(this));
-        card.addView(permRow("mic", "Microfone", "Para te ouvir", mic, new Runnable() {
+        card.addView(permRow("mic", "Microfone", "Para te ouvir", granted(Manifest.permission.RECORD_AUDIO), new Runnable() {
             @Override public void run() { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMS); }
         }));
         card.addView(Ui.divider(this));
-        card.addView(permRow("camera", "Câmera", "Para enxergar e tirar fotos", cam, new Runnable() {
+        card.addView(permRow("camera", "Câmera", "Para enxergar e tirar fotos", granted(Manifest.permission.CAMERA), new Runnable() {
             @Override public void run() { requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERMS); }
         }));
         card.addView(Ui.divider(this));
-        card.addView(permRow("robot", "Acessibilidade", "Para ver a tela e tocar nos apps", accOn, new Runnable() {
+        card.addView(permRow("user", "Contatos e ligações", "Para ligar e mandar mensagem", granted(Manifest.permission.READ_CONTACTS), new Runnable() {
+            @Override public void run() {
+                requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, REQ_PERMS);
+            }
+        }));
+        card.addView(Ui.divider(this));
+        card.addView(permRow("robot", "Acessibilidade", "Para ver a tela e tocar nos apps", accessibilityOn(), new Runnable() {
             @Override public void run() { openAccessibility(); }
         }));
         card.addView(Ui.divider(this));
-        card.addView(permRow("power", "Rodar sempre em segundo plano", "Para o Android não fechar ele", bat, new Runnable() {
+        card.addView(permRow("gear", "Alterar configurações", "Para brilho e rotação", Settings.System.canWrite(this), new Runnable() {
+            @Override public void run() {
+                startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName())));
+            }
+        }));
+        card.addView(Ui.divider(this));
+        card.addView(permRow("power", "Rodar sempre", "Para o Android não fechar ele", batteryOk(), new Runnable() {
             @Override public void run() {
                 try {
                     startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
@@ -373,19 +424,21 @@ public class MainActivity extends Activity {
             }
         }));
         card.addView(Ui.divider(this));
-        card.addView(permRow("bell", "Notificações", "Para lembretes e avisos", true, new Runnable() {
+        card.addView(permRow("bell", "Notificações", "Lembretes e avisos", true, new Runnable() {
             @Override public void run() {
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
             }
         }));
-        return card;
+        LinearLayout wrap = Ui.column(this);
+        wrap.addView(card);
+        return wrap;
     }
 
     private void openAccessibility() {
         Ui.dialog(this).setTitle("Ativar acessibilidade")
-                .setMessage("Na próxima tela, abra \"FlowLabs Me\" e ative.\n\nSe aparecer bloqueado (Android 13+): vá em Configurações › Apps › "
-                        + "FlowLabs Me › menu ⋮ › \"Permitir configurações restritas\" e tente de novo.\n\n"
-                        + "O robô só age quando você pede, e nunca dentro dos apps bloqueados (como bancos).")
+                .setMessage("Na próxima tela, abra \"FlowLabs Me\" e ative.\n\nSe aparecer bloqueado (Android 13+): Configurações › Apps › "
+                        + "FlowLabs Me › menu ⋮ › \"Permitir configurações restritas\".\n\n"
+                        + "Ele só age quando você pede e nunca dentro dos apps bloqueados (como bancos).")
                 .setPositiveButton("Abrir", new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int w) {
                         startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -399,8 +452,8 @@ public class MainActivity extends Activity {
         });
         if (ok) {
             ImageView chk = new ImageView(this);
-            chk.setImageDrawable(new Icon("check", Ui.OK, Ui.dp(this, 22)));
-            r.addView(chk, Ui.lp(Ui.dp(this, 22), Ui.dp(this, 22)));
+            chk.setImageDrawable(new Icon("check", Ui.OK, Ui.dp(this, 20)));
+            r.addView(chk, Ui.lp(Ui.dp(this, 20), Ui.dp(this, 20)));
         }
         return r;
     }
@@ -418,7 +471,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, REQ_PERMS);
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
+                    Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, REQ_PERMS);
             return;
         }
         RobotService.start(this);
@@ -476,9 +530,5 @@ public class MainActivity extends Activity {
 
     public static void notifyRobot() {
         if (RobotService.instance != null) RobotService.instance.refreshLook();
-    }
-
-    public ViewGroup.LayoutParams full() {
-        return new LinearLayout.LayoutParams(-1, -2);
     }
 }

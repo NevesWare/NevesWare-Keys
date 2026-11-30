@@ -66,10 +66,15 @@ public class Hands extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e == null || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (e == null) return;
         CharSequence p = e.getPackageName();
         if (p == null) return;
         String pkg = p.toString();
+        if (e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            rememberNotification(pkg, e);
+            return;
+        }
+        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         if (pkg.equals(currentPkg) || pkg.equals(getPackageName()) || pkg.equals("com.android.systemui")) return;
         // só conta como "trocou de app" se for um app de verdade (com ícone)
         PackageManager pm = getPackageManager();
@@ -85,6 +90,28 @@ public class Hands extends AccessibilityService {
         }
         Brain.get(this).countOpen(pkg);
         if (appListener != null) appListener.onAppChanged(pkg, currentLabel);
+    }
+
+    /** Últimas notificações (app: texto), para "lê minhas notificações". */
+    public static final java.util.LinkedList<String> notifications = new java.util.LinkedList<String>();
+
+    private void rememberNotification(String pkg, AccessibilityEvent e) {
+        if (pkg.equals(getPackageName()) || "android".equals(pkg)) return;
+        StringBuilder sb = new StringBuilder();
+        for (CharSequence cs : e.getText()) if (cs != null) sb.append(cs).append(' ');
+        String text = sb.toString().trim();
+        if (text.length() == 0) return;
+        String label;
+        try {
+            label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ex) {
+            label = pkg;
+        }
+        if (isBlocked(Store.get(this), pkg, label)) return;
+        synchronized (notifications) {
+            notifications.addFirst(label + ": " + (text.length() > 160 ? text.substring(0, 160) : text));
+            while (notifications.size() > 15) notifications.removeLast();
+        }
     }
 
     private boolean isLauncher(String pkg) {

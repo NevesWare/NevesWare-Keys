@@ -422,6 +422,18 @@ public class RobotService extends Service implements Voice.Listener, Pranks.Host
             askAi(reply.ai, reply.vision);
             return;
         }
+        if (reply.work != null) {
+            face.setMood(FaceView.Mood.THINKING);
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String out;
+                    try { out = reply.work.run(); } catch (Exception e) { out = "Deu erro aqui, tenta de novo."; }
+                    final String text = out;
+                    main.post(new Runnable() { @Override public void run() { say(text, FaceView.Mood.HAPPY); } });
+                }
+            }).start();
+            return;
+        }
         if (reply.action != null) {
             Runnable safe = new Runnable() {
                 @Override

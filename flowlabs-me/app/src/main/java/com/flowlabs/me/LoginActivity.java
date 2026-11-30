@@ -12,7 +12,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -37,29 +36,27 @@ public class LoginActivity extends Activity {
     }
 
     private void build() {
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
         LinearLayout col = Ui.column(this);
         int p = Ui.dp(this, 24);
-        col.setPadding(p, Ui.dp(this, 56), p, Ui.dp(this, 28));
+        col.setPadding(p, Ui.dp(this, 24), p, Ui.dp(this, 16));
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
-        LinearLayout.LayoutParams lp = Ui.lp(Ui.dp(this, 84), Ui.dp(this, 84));
+        LinearLayout.LayoutParams lp = Ui.lp(Ui.dp(this, 60), Ui.dp(this, 60));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(logo, lp);
 
         String title = mode == LOGIN ? "Entrar" : mode == REGISTER ? "Criar conta" : "Esqueci a senha";
         String sub = mode == LOGIN ? "Bem-vindo ao FlowLabs Me" : mode == REGISTER ? "Crie seu perfil de criador" : "Vamos te ajudar";
         TextView t = Ui.title(this, title);
-        t.setPadding(0, Ui.dp(this, 30), 0, 0);
+        t.setPadding(0, Ui.dp(this, 16), 0, 0);
         col.addView(t);
         TextView st = Ui.subtitle(this, sub);
-        st.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 22));
+        st.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 14));
         col.addView(st);
 
         LinearLayout card = Ui.card(this);
-        card.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 22));
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), Ui.dp(this, 18));
         if (mode == LOGIN) buildLogin(card);
         else if (mode == REGISTER) buildRegister(card);
         else buildForgot(card);
@@ -67,20 +64,20 @@ public class LoginActivity extends Activity {
 
         error = Ui.text(this, "", 14, Ui.DANGER, false);
         error.setGravity(Gravity.CENTER);
-        error.setPadding(0, Ui.dp(this, 12), 0, 0);
+        error.setPadding(0, Ui.dp(this, 8), 0, 0);
         col.addView(error);
 
         if (mode == LOGIN) {
             LinearLayout links = Ui.row(this);
             links.setGravity(Gravity.CENTER);
-            links.setPadding(0, Ui.dp(this, 14), 0, 0);
-            TextView create = Ui.text(this, "Criar conta", 16, Ui.WHITE, true);
+            links.setPadding(0, Ui.dp(this, 4), 0, 0);
+            TextView create = Ui.text(this, "Criar conta", 15, Ui.WHITE, true);
             create.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
             create.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { mode = REGISTER; build(); }
             });
             TextView dot = Ui.text(this, "·", 16, Ui.FAINT, false);
-            TextView forgot = Ui.text(this, "Esqueci a senha", 16, Ui.WHITE, true);
+            TextView forgot = Ui.text(this, "Esqueci a senha", 15, Ui.WHITE, true);
             forgot.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
             forgot.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { mode = FORGOT; build(); }
@@ -91,7 +88,7 @@ public class LoginActivity extends Activity {
             col.addView(links);
 
             LinearLayout or = Ui.row(this);
-            or.setPadding(0, Ui.dp(this, 18), 0, Ui.dp(this, 14));
+            or.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 10));
             View l1 = new View(this); l1.setBackgroundColor(0x22FFFFFF);
             View l2 = new View(this); l2.setBackgroundColor(0x22FFFFFF);
             TextView ou = Ui.text(this, "  ou  ", 13, Ui.FAINT, false);
@@ -103,7 +100,7 @@ public class LoginActivity extends Activity {
             LinearLayout google = Ui.row(this);
             google.setGravity(Gravity.CENTER);
             google.setBackground(Ui.ripple(Ui.glass(this, 100)));
-            google.setMinimumHeight(Ui.dp(this, 52));
+            google.setMinimumHeight(Ui.dp(this, 48));
             ImageView gi = new ImageView(this);
             gi.setImageDrawable(new Icon("google", Ui.WHITE, Ui.dp(this, 20)));
             google.addView(gi, Ui.lp(Ui.dp(this, 20), Ui.dp(this, 20)));
@@ -127,7 +124,7 @@ public class LoginActivity extends Activity {
 
         LinearLayout social = Ui.row(this);
         social.setGravity(Gravity.CENTER);
-        social.setPadding(0, Ui.dp(this, 26), 0, Ui.dp(this, 14));
+        social.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 10));
         LinearLayout discord = Ui.pill(this, "discord", "Discord · em breve", new View.OnClickListener() {
             @Override public void onClick(View v) { Ui.toast(LoginActivity.this, "Nosso Discord abre em breve!"); }
         });
@@ -138,11 +135,9 @@ public class LoginActivity extends Activity {
         View gap = new View(this);
         social.addView(gap, Ui.lp(Ui.dp(this, 10), 1));
         social.addView(site);
-        col.addView(social);
+        if (mode != REGISTER) col.addView(social);
         col.addView(Ui.footer(this));
-
-        sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(sv);
+        setContentView(col);
     }
 
     private LinearLayout passwordRow(final EditText pass) {
@@ -174,7 +169,7 @@ public class LoginActivity extends Activity {
         card.addView(passwordRow(pass));
 
         LinearLayout keep = Ui.row(this);
-        keep.setPadding(Ui.dp(this, 4), Ui.dp(this, 16), 0, Ui.dp(this, 16));
+        keep.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), 0, Ui.dp(this, 12));
         keep.addView(Ui.text(this, "Manter conectado", 16, Ui.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
         final Switch keepSw = Ui.styledSwitch(this, true);
         keep.addView(keepSw);
@@ -197,24 +192,21 @@ public class LoginActivity extends Activity {
     }
 
     private void buildRegister(LinearLayout card) {
-        card.addView(Ui.fieldLabel(this, "Nick"));
-        final EditText nick = Ui.input(this, "Como o robô vai te chamar", false);
-        card.addView(nick);
-        card.addView(Ui.fieldLabel(this, "E-mail (opcional)"));
-        final EditText email = Ui.input(this, "voce@email.com", false);
+        final EditText nick = Ui.input(this, "Nick (como o robô vai te chamar)", false);
+        card.addView(nick, Ui.matchWrap(this, 12));
+        final EditText email = Ui.input(this, "E-mail (opcional)", false);
         email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        card.addView(email);
-        card.addView(Ui.fieldLabel(this, "Senha"));
-        final EditText pass = Ui.input(this, "Mínimo 6 caracteres", true);
-        card.addView(passwordRow(pass));
-        card.addView(Ui.fieldLabel(this, "Confirmar senha"));
-        final EditText pass2 = Ui.input(this, "Repita a senha", true);
-        card.addView(pass2);
+        card.addView(email, Ui.matchWrap(this, 10));
+        final EditText pass = Ui.input(this, "Senha (mínimo 6)", true);
+        LinearLayout pr = passwordRow(pass);
+        card.addView(pr, Ui.matchWrap(this, 10));
+        final EditText pass2 = Ui.input(this, "Confirmar senha", true);
+        card.addView(pass2, Ui.matchWrap(this, 10));
 
         final Switch terms = Ui.styledSwitch(this, false);
         LinearLayout tr = Ui.row(this);
-        tr.setPadding(Ui.dp(this, 4), Ui.dp(this, 16), 0, Ui.dp(this, 16));
-        TextView tt = Ui.text(this, "Li e aceito os Termos de uso e a Política de privacidade", 14, Ui.MUTED, false);
+        tr.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        TextView tt = Ui.text(this, "Aceito os Termos e a Privacidade", 13, Ui.MUTED, false);
         tt.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { AccountPages.showTerms(LoginActivity.this); }
         });
@@ -241,7 +233,7 @@ public class LoginActivity extends Activity {
 
         TextView back = Ui.text(this, "Já tenho conta", 15, Ui.WHITE, true);
         back.setGravity(Gravity.CENTER);
-        back.setPadding(0, Ui.dp(this, 16), 0, 0);
+        back.setPadding(0, Ui.dp(this, 12), 0, 0);
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { mode = LOGIN; build(); }
         });

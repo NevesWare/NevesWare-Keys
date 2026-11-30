@@ -30,7 +30,7 @@ public class LockActivity extends Activity {
         LinearLayout col = Ui.column(this);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = Ui.dp(this, 24);
-        col.setPadding(p, Ui.dp(this, 90), p, p);
+        col.setPadding(p, Ui.dp(this, 40), p, p);
 
         ImageView lock = new ImageView(this);
         lock.setImageDrawable(new Icon("lock", Ui.WHITE, Ui.dp(this, 40)));

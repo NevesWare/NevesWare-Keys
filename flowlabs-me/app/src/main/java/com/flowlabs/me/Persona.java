@@ -189,8 +189,18 @@ public class Persona {
 
     public String who() {
         if (formal()) return f("Sou {robo}, a inteligência artificial pessoal do senhor {nome}, criada pela FlowLabs Studio.");
-        return f(Text.pick("Eu sou o {robo}, um robô que mora no seu celular. Você é meu criador, {nome}, e eu sou todo seu.",
-                "Sou o {robo}! Sua IA particular, feita pela FlowLabs. E você é meu criador."));
+        return f(Text.pick("Eu sou o {robo}, a IA que mora no seu celular. Você é meu criador, {nome}, e eu tô aqui pra te ajudar em tudo e aprender com você.",
+                "Sou o {robo}! Sua IA particular, feita pela FlowLabs. Você me criou, eu cuido do seu celular e fico mais esperto a cada dia."));
+    }
+
+    /** O que ele é e o que faz. */
+    public String mission() {
+        if (formal()) return f("Sou {robo}, a inteligência pessoal do senhor {nome}. Minha função: executar o que o senhor pedir no celular, "
+                + "abrir apps, ligar, mandar mensagens, navegar, controlar música e configurações, lembrar compromissos, responder perguntas "
+                + "e aprender continuamente com o senhor.");
+        return f("Eu sou o {robo}, sua IA pessoal. Minha missão é te ajudar em tudo no celular: abro apps, ligo, mando mensagem no zap, "
+                + "te levo no mapa, toco música, mexo no brilho, Bluetooth, lanterna e volume, faço contas, vejo o tempo, respondo perguntas, "
+                + "ponho alarme e lembrete, leio suas notificações e a tela. E vou aprendendo tudo com você. Ah, e às vezes eu apronto, né.");
     }
 
     public String creatorReply() {

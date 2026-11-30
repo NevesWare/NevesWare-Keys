@@ -26,90 +26,88 @@ public final class AccountPages {
         LinearLayout col = Ui.column(a);
 
         LinearLayout prof = Ui.card(a);
-        LinearLayout pr = Ui.row(a);
+        prof.setOrientation(LinearLayout.HORIZONTAL);
+        prof.setGravity(Gravity.CENTER_VERTICAL);
+        prof.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
         Avatar av = new Avatar(a);
         av.load(acc.photo(), acc.current());
         av.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { a.pickPhoto(); }
         });
-        pr.addView(av, Ui.lp(Ui.dp(a, 72), Ui.dp(a, 72)));
+        prof.addView(av, Ui.lp(Ui.dp(a, 62), Ui.dp(a, 62)));
         LinearLayout pc = Ui.column(a);
-        pc.setPadding(Ui.dp(a, 16), 0, 0, 0);
-        pc.addView(Ui.text(a, acc.current(), 22, Ui.WHITE, true));
+        pc.setPadding(Ui.dp(a, 14), 0, 0, 0);
+        pc.addView(Ui.text(a, acc.current(), 20, Ui.WHITE, true));
         String email = acc.email();
-        pc.addView(Ui.text(a, email.length() > 0 ? email : "Sem e-mail", 14, Ui.MUTED, false));
-        pc.addView(Ui.text(a, "Criador desde " + new SimpleDateFormat("MMMM 'de' yyyy", new Locale("pt", "BR")).format(new Date(acc.createdAt())), 13, Ui.FAINT, false));
-        pr.addView(pc, new LinearLayout.LayoutParams(0, -2, 1f));
-        prof.addView(pr);
-        TextView change = Ui.ghost(a, "Trocar foto", new View.OnClickListener() {
+        TextView em = Ui.text(a, email.length() > 0 ? email : "Sem e-mail", 13, Ui.MUTED, false);
+        em.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 2));
+        pc.addView(em);
+        pc.addView(Ui.text(a, "Criador desde " + new SimpleDateFormat("MMM yyyy", new Locale("pt", "BR")).format(new Date(acc.createdAt())), 12, Ui.FAINT, false));
+        prof.addView(pc, Ui.weight(1f));
+        prof.addView(Ui.iconButton(a, "photo", 40, new View.OnClickListener() {
             @Override public void onClick(View v) { a.pickPhoto(); }
-        });
-        prof.addView(change, Ui.matchWrap(a, 16));
+        }));
         col.addView(prof);
 
-        col.addView(Ui.section(a, "Conta"));
-        LinearLayout c1 = list(a);
-        c1.addView(Ui.listRow(a, "user", Ui.WHITE, "Editar perfil", "Nick e e-mail", nav(a, "Editar perfil", null, new MainActivity.Builder() {
-            @Override public View build() { return editProfile(a); }
-        })));
-        c1.addView(Ui.divider(a));
-        c1.addView(Ui.listRow(a, "key", Ui.WHITE, "Alterar senha", null, nav(a, "Alterar senha", null, new MainActivity.Builder() {
-            @Override public View build() { return changePassword(a); }
-        })));
-        c1.addView(Ui.divider(a));
-        c1.addView(Ui.listRow(a, "google", Ui.WHITE, "Conectar Google", "Em breve", new View.OnClickListener() {
-            @Override public void onClick(View v) { Ui.toast(a, "Login com Google chega em breve!"); }
-        }));
-        col.addView(c1);
+        Object[][] tiles = {
+                {"user", "Perfil", new MainActivity.Builder() { @Override public View build() { return editProfile(a); } }},
+                {"key", "Senha", new MainActivity.Builder() { @Override public View build() { return changePassword(a); } }},
+                {"shield", "Segurança", new MainActivity.Builder() { @Override public View build() { return security(a); } }},
+                {"bell", "Notificações", new MainActivity.Builder() { @Override public View build() { return notifications(a); } }},
+                {"eye", "Privacidade", new MainActivity.Builder() { @Override public View build() { return privacy(a); } }},
+                {"check", "Permissões", new MainActivity.Builder() { @Override public View build() { return a.permissionsCard(); } }},
+                {"palette", "Aparência", new MainActivity.Builder() { @Override public View build() { return appearance(a); } }},
+                {"info", "Sobre", new MainActivity.Builder() { @Override public View build() { return about(a); } }},
+                {"google", "Google", null},
+        };
+        LinearLayout grid = Ui.column(a);
+        for (int rowI = 0; rowI < 3; rowI++) {
+            LinearLayout row = Ui.row(a);
+            for (int c = 0; c < 3; c++) {
+                final Object[] t = tiles[rowI * 3 + c];
+                final String label = (String) t[1];
+                final MainActivity.Builder b = (MainActivity.Builder) t[2];
+                LinearLayout tile = Ui.tile(a, (String) t[0], label, Ui.WHITE, new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (b == null) Ui.toast(a, "Login com Google chega em breve!");
+                        else a.push(label, null, b);
+                    }
+                });
+                LinearLayout.LayoutParams lp = Ui.weight(1f);
+                if (c > 0) lp.leftMargin = Ui.dp(a, 10);
+                row.addView(tile, lp);
+            }
+            LinearLayout.LayoutParams rl = Ui.matchWrap(a, 10);
+            grid.addView(row, rl);
+        }
+        col.addView(grid, Ui.matchWrap(a, 2));
 
-        col.addView(Ui.section(a, "Configurações"));
-        LinearLayout c2 = list(a);
-        c2.addView(Ui.listRow(a, "shield", Ui.WHITE, "Segurança", "PIN, digital e sessão", nav(a, "Segurança", "Proteja seu app", new MainActivity.Builder() {
-            @Override public View build() { return security(a); }
-        })));
-        c2.addView(Ui.divider(a));
-        c2.addView(Ui.listRow(a, "bell", Ui.WHITE, "Notificações", "Lembretes e avisos", nav(a, "Notificações", null, new MainActivity.Builder() {
-            @Override public View build() { return notifications(a); }
-        })));
-        c2.addView(Ui.divider(a));
-        c2.addView(Ui.listRow(a, "eye", Ui.WHITE, "Privacidade", "O que o robô vê e ouve", nav(a, "Privacidade", null, new MainActivity.Builder() {
-            @Override public View build() { return privacy(a); }
-        })));
-        c2.addView(Ui.divider(a));
-        c2.addView(Ui.listRow(a, "check", Ui.WHITE, "Permissões", "Tela, microfone, câmera, acessibilidade", nav(a, "Permissões", null, new MainActivity.Builder() {
-            @Override public View build() { return a.permissionsCard(); }
-        })));
-        c2.addView(Ui.divider(a));
-        c2.addView(Ui.listRow(a, "palette", Ui.WHITE, "Aparência do app", "Tema escuro ou AMOLED", nav(a, "Aparência do app", null, new MainActivity.Builder() {
-            @Override public View build() { return appearance(a); }
-        })));
-        col.addView(c2);
-
-        col.addView(Ui.section(a, "FlowLabs"));
-        LinearLayout c3 = list(a);
-        c3.addView(Ui.listRow(a, "discord", Ui.WHITE, "Comunidade no Discord", "Em breve", new View.OnClickListener() {
+        LinearLayout social = Ui.row(a);
+        social.setGravity(Gravity.CENTER);
+        social.addView(Ui.pill(a, "discord", "Discord · em breve", new View.OnClickListener() {
             @Override public void onClick(View v) { Ui.toast(a, "Nosso Discord abre em breve!"); }
         }));
-        c3.addView(Ui.divider(a));
-        c3.addView(Ui.listRow(a, "globe", Ui.WHITE, "Site da FlowLabs", "Em breve", new View.OnClickListener() {
+        View g1 = new View(a);
+        social.addView(g1, Ui.lp(Ui.dp(a, 8), 1));
+        social.addView(Ui.pill(a, "globe", "Site · em breve", new View.OnClickListener() {
             @Override public void onClick(View v) { Ui.toast(a, "O site chega em breve!"); }
         }));
-        c3.addView(Ui.divider(a));
-        c3.addView(Ui.listRow(a, "info", Ui.WHITE, "Sobre", "Versão 2.0", nav(a, "Sobre", null, new MainActivity.Builder() {
-            @Override public View build() { return about(a); }
-        })));
-        col.addView(c3);
+        col.addView(social, Ui.matchWrap(a, 14));
 
-        LinearLayout c4 = list(a);
-        c4.addView(Ui.listRow(a, "logout", Ui.WHITE, "Sair da conta", null, new View.OnClickListener() {
+        View spacer = new View(a);
+        col.addView(spacer, Ui.fill(1f));
+
+        LinearLayout danger = Ui.row(a);
+        danger.addView(Ui.ghost(a, "Sair", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Ui.confirm(a, "Sair da conta?", "O robô será desligado até você entrar de novo.", "Sair", new Runnable() {
                     @Override public void run() { logout(a); }
                 });
             }
-        }));
-        c4.addView(Ui.divider(a));
-        c4.addView(Ui.listRow(a, "trash", Ui.DANGER, "Excluir conta", "Apaga a conta deste celular", new View.OnClickListener() {
+        }), Ui.weight(1f));
+        View g2 = new View(a);
+        danger.addView(g2, Ui.lp(Ui.dp(a, 10), 1));
+        TextView del = Ui.ghost(a, "Excluir conta", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Ui.prompt(a, "Confirme com sua senha", "Senha", "", true, 0, new Ui.OnText() {
                     @Override public void text(String pass) {
@@ -119,10 +117,12 @@ public final class AccountPages {
                     }
                 });
             }
-        }));
-        col.addView(c4, Ui.matchWrap(a, 22));
+        });
+        del.setTextColor(Ui.DANGER);
+        danger.addView(del, Ui.weight(1f));
+        col.addView(danger);
         TextView foot = Ui.footer(a);
-        foot.setPadding(0, Ui.dp(a, 24), 0, 0);
+        foot.setPadding(0, Ui.dp(a, 10), 0, 0);
         col.addView(foot);
         return col;
     }
@@ -240,9 +240,8 @@ public final class AccountPages {
             @Override public void onClick(View v) { logout(a); }
         }));
         col.addView(c2, Ui.matchWrap(a, 16));
-        TextView info = Ui.text(a, "Proteções ativas:\n• Senhas guardadas com criptografia PBKDF2 (nunca em texto)\n"
-                + "• Bloqueio de 30 s depois de " + Accounts.MAX_FAILS + " senhas erradas\n• Backup do app desligado (seus dados não saem do celular)\n"
-                + "• O robô nunca age dentro de apps de banco e pagamento", 13, Ui.MUTED, false);
+        TextView info = Ui.text(a, "Senhas com criptografia PBKDF2 · bloqueio de 30 s após " + Accounts.MAX_FAILS
+                + " erros · sem backup na nuvem · nunca age em apps de banco", 12, Ui.MUTED, false);
         info.setLineSpacing(0, 1.25f);
         info.setPadding(Ui.dp(a, 4), Ui.dp(a, 16), 0, 0);
         col.addView(info);
@@ -285,20 +284,24 @@ public final class AccountPages {
         }));
         col.addView(c);
 
-        col.addView(Ui.section(a, "Próximos lembretes"));
-        List<String[]> rems = ReminderReceiver.list(a);
+        TextView nx = Ui.section(a, "Próximos lembretes");
+        col.addView(nx);
+        final List<String[]> rems = ReminderReceiver.list(a);
         if (rems.isEmpty()) {
             col.addView(BrainPages.empty(a, "Nenhum lembrete. Fale: \"me lembra de ligar pra mãe às 18:30\"."));
         } else {
             LinearLayout rc = list(a);
-            SimpleDateFormat f = new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT);
-            for (final String[] r : rems) {
-                LinearLayout row = Ui.listRow(a, "bell", Ui.WHITE, Text.cap(r[1]), f.format(new Date(Long.parseLong(r[2]))), null);
-                row.addView(Ui.iconButton(a, "trash", 40, new View.OnClickListener() {
-                    @Override public void onClick(View v) { ReminderReceiver.cancel(a, Integer.parseInt(r[0])); a.refresh(); }
-                }));
-                rc.addView(row);
-            }
+            final SimpleDateFormat f = new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT);
+            rc.addView(Ui.pager(a, rems.size(), 3, new Ui.ItemBuilder() {
+                @Override public View item(int i) {
+                    final String[] r = rems.get(i);
+                    LinearLayout row = Ui.listRow(a, "bell", Ui.WHITE, Text.cap(r[1]), f.format(new Date(Long.parseLong(r[2]))), null);
+                    row.addView(Ui.iconButton(a, "trash", 36, new View.OnClickListener() {
+                        @Override public void onClick(View v) { ReminderReceiver.cancel(a, Integer.parseInt(r[0])); a.refresh(); }
+                    }));
+                    return row;
+                }
+            }));
             col.addView(rc);
         }
         LinearLayout sys = list(a);
@@ -329,7 +332,6 @@ public final class AccountPages {
         }));
         col.addView(c);
 
-        col.addView(Ui.section(a, "Apps proibidos"));
         LinearLayout bc = list(a);
         bc.addView(Ui.listRow(a, "lock", Ui.WHITE, "Apps em que ele nunca mexe", s.blockedApps(), new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -338,11 +340,10 @@ public final class AccountPages {
                 });
             }
         }));
-        col.addView(bc);
+        col.addView(bc, Ui.matchWrap(a, 10));
 
-        TextView info = Ui.text(a, "Onde ficam seus dados: conta, memória, conversas e configurações ficam só neste celular. "
-                + "Nada é enviado para a internet, a não ser que você ligue o Cérebro online: aí o que você pede, a tela ou a foto "
-                + "e um resumo da memória vão para a Anthropic para gerar a resposta.", 13, Ui.MUTED, false);
+        TextView info = Ui.text(a, "Seus dados ficam só neste celular. Só com o Cérebro online ligado o pedido, a tela ou a foto "
+                + "e um resumo da memória vão para a Anthropic.", 12, Ui.MUTED, false);
         info.setLineSpacing(0, 1.25f);
         info.setPadding(Ui.dp(a, 4), Ui.dp(a, 16), 0, Ui.dp(a, 12));
         col.addView(info);
@@ -371,7 +372,7 @@ public final class AccountPages {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView logo = new ImageView(a);
         logo.setImageResource(R.drawable.logo);
-        col.addView(logo, Ui.lp(Ui.dp(a, 96), Ui.dp(a, 96)));
+        col.addView(logo, Ui.lp(Ui.dp(a, 80), Ui.dp(a, 80)));
         TextView n = Ui.text(a, "FlowLabs Me", 24, Ui.WHITE, true);
         n.setPadding(0, Ui.dp(a, 16), 0, 0);
         col.addView(n);

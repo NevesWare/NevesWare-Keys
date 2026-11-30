@@ -43,9 +43,13 @@ public class Router {
         public int vision = 0;
         public String prank;
         public String kind = "conversa";
+        /** Trabalho demorado (internet etc.): roda fora da tela principal e devolve o que falar. */
+        public Work work;
 
         Reply(String s, FaceView.Mood m) { speech = s; mood = m; }
     }
+
+    public interface Work { String run(); }
 
     private final Context ctx;
     private final Store store;
@@ -66,12 +70,12 @@ public class Router {
 
     public Persona persona() { return persona; }
 
-    private Hands hands() { return Hands.instance; }
+    Hands hands() { return Hands.instance; }
 
-    private static Reply r(String s) { return new Reply(s, FaceView.Mood.HAPPY); }
-    private static Reply r(String s, FaceView.Mood m) { return new Reply(s, m); }
+    static Reply r(String s) { return new Reply(s, FaceView.Mood.HAPPY); }
+    static Reply r(String s, FaceView.Mood m) { return new Reply(s, m); }
 
-    private Reply withAction(Reply rep, Runnable a) { rep.action = a; return rep; }
+    Reply withAction(Reply rep, Runnable a) { rep.action = a; return rep; }
 
     private static boolean has(String t, String regex) { return Text.has(t, regex); }
 
@@ -121,6 +125,9 @@ public class Router {
         Reply conv = conversation(t);
         if (conv != null) return conv;
 
+        Reply sk = Skills.handle(this, ctx, t, clean);
+        if (sk != null) return sk;
+
         Reply dev = device(t, clean);
         if (dev != null) return dev;
 
@@ -140,6 +147,21 @@ public class Router {
         if (t.length() >= 3) {
             final App app = findApp(t);
             if (app != null) return withAction(r(persona.opening(app.label)), launch(app));
+        }
+        // pergunta de conhecimento: procura na Wikipédia
+        final String topic = Skills.knowledgeTopic(t);
+        if (topic != null) {
+            final String question = t;
+            Reply rep = r("", FaceView.Mood.THINKING);
+            rep.work = new Work() {
+                @Override public String run() {
+                    String w = Knowledge.wiki(topic);
+                    if (w != null) return w;
+                    pendingTeach = question;
+                    return persona.dontKnow();
+                }
+            };
+            return rep;
         }
         pendingTeach = t;
         return r(persona.dontKnow(), FaceView.Mood.THINKING);
@@ -266,10 +288,8 @@ public class Router {
             return r(persona.who());
         if (has(t, "\\b(quem (te )?(criou|fez|programou|inventou)|quem e (o )?seu (criador|dono|pai)|de quem voce e)\\b"))
             return r(persona.creatorReply(), FaceView.Mood.LOVE);
-        if (has(t, "\\b(o que voce (sabe|consegue) fazer|o que voce faz|comandos|me ajuda|ajuda)\\b"))
-            return r("Eu abro apps e pastas, tiro foto, mexo na lanterna e no volume, ponho alarme, timer e lembrete, "
-                    + "pesquiso, clico, escrevo e rolo a tela. Aprendo o que você me ensina, conto piada e faço pegadinha."
-                    + (store.aiOn() ? " E com meu cérebro online eu enxergo a tela e a câmera e converso sobre qualquer coisa." : ""));
+        if (has(t, "\\b(o que voce (sabe|consegue) fazer|o que voce faz|comandos|me ajuda|ajuda|qual (e )?a sua (funcao|missao))\\b"))
+            return r(persona.mission() + (store.aiOn() ? " E com meu cérebro online eu enxergo a tela e a câmera e converso sobre qualquer coisa." : ""));
         if (has(t, "\\b(tudo bem|como voce esta|como vai|ta bem|como (voce )?ta)\\b")) {
             String d = mood.describe();
             if (mood.isGrumpy()) return r("Tô meio irritado, pra ser sincero. Mas tô aqui.", FaceView.Mood.ANGRY);
@@ -506,7 +526,7 @@ public class Router {
         return bs >= 0.6f ? best : null;
     }
 
-    private Runnable launch(final App app) {
+    Runnable launch(final App app) {
         return new Runnable() {
             @Override
             public void run() {
@@ -519,7 +539,7 @@ public class Router {
         };
     }
 
-    private Runnable start(final Intent i) {
+    Runnable start(final Intent i) {
         return new Runnable() {
             @Override
             public void run() {
@@ -766,7 +786,7 @@ public class Router {
         });
     }
 
-    private Reply global(final int action, String speech) {
+    Reply global(final int action, String speech) {
         final Hands h = hands();
         if (h == null) return needAcc();
         return withAction(r(speech, FaceView.Mood.HAPPY), new Runnable() {
@@ -856,7 +876,10 @@ public class Router {
                 .append("- click_index usa o número [n] da lista da tela. Prefira click_index quando a tela estiver listada.\n")
                 .append("- Nunca aja em apps de banco, pagamentos ou senhas, e nunca envie mensagens ou compre nada sem o criador ter pedido claramente.\n")
                 .append("- prank (pegadinha) com target: apagao, glitch, fuga, tontura, susto ou imitar. Só quando combinar com o momento ou o criador pedir.\n")
-                .append("- set_reminder usa target 'minutos|texto'.\n");
+                .append("- set_reminder usa target 'minutos|texto'.\n")
+                .append("- Você já sabe estes atalhos diretos (o app executa sozinho quando o criador fala): ");
+        for (String[] c : Skills.CATALOG) sb.append(c[0]).append(" (").append(c[1]).append("); ");
+        sb.append("\n- Se o pedido for um desses atalhos, você também pode responder com open_app/click etc. para executar.\n");
         return sb.toString();
     }
 }

@@ -19,7 +19,7 @@ public class FaceView extends View {
 
     public enum Mood { NEUTRAL, HAPPY, LISTENING, THINKING, SAD, SURPRISED, SLEEPING, ANGRY, LOVE, SMUG, BORED }
 
-    public static final String[] EYE_NAMES = {"Clássico", "Redondo", "Visor", "Anime", "Pixel", "Contorno"};
+    public static final String[] EYE_NAMES = {"Clássico", "Redondo", "Visor", "Anime", "Pixel", "Contorno", "Jarvis"};
     public static final String[] MOUTH_NAMES = {"Linha", "Sorrisão", "Gatinho", "Digital", "Onda", "Sem boca"};
     public static final String[] HEAD_NAMES = {"Nada", "Cartola", "Boné", "Coroa", "Fone", "Chifres", "Auréola", "Chapéu de festa"};
     public static final String[] FACE_NAMES = {"Nada", "Óculos", "Óculos escuros", "Monóculo", "Bigode", "Bochechas"};
@@ -434,6 +434,7 @@ public class FaceView extends View {
             if (eyeStyle == 1) { ew = Math.max(ew, ehFull) * 0.95f; ehFull = ew; }
             if (eyeStyle == 2) { ew *= 1.55f; ehFull *= 0.38f; }
             if (eyeStyle == 3) { ew *= 1.05f; ehFull *= 1.15f; }
+            if (eyeStyle == 6) { ew = Math.max(ew, ehFull) * 0.95f; ehFull = ew; }
             float eh = Math.max(ehFull * open, r * 0.045f);
 
             c.save();
@@ -508,6 +509,27 @@ public class FaceView extends View {
                     }
                 }
                 paintShape(c, path, r, g, true, 0);
+                break;
+            }
+            case 6: { // jarvis (anel de HUD girando)
+                float d = ew;
+                c.save();
+                c.scale(1f, Math.max(0.06f, eh / Math.max(1f, d)));
+                path.reset();
+                path.addCircle(0, 0, d * 0.46f, Path.Direction.CW);
+                paintShape(c, path, r, g, false, r * 0.03f);
+                rect.set(-d * 0.33f, -d * 0.33f, d * 0.33f, d * 0.33f);
+                stroke.setColor(color(0.9f));
+                stroke.setStrokeWidth(r * 0.028f);
+                float spin = time * 70f;
+                for (int i = 0; i < 3; i++) c.drawArc(rect, spin + i * 120f, 70f, false, stroke);
+                glow.setColor(color(0.25f * g));
+                glow.setStrokeWidth(r * 0.06f);
+                for (int i = 0; i < 3; i++) c.drawArc(rect, spin + i * 120f, 70f, false, glow);
+                path.reset();
+                path.addCircle(0, 0, d * 0.17f, Path.Direction.CW);
+                paintShape(c, path, r, g, true, 0);
+                c.restore();
                 break;
             }
             case 5: { // contorno

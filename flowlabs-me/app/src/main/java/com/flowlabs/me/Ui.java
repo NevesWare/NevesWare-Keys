@@ -42,9 +42,21 @@ public final class Ui {
     public static final int GLASS_EDGE = 0x1CFFFFFF;
     public static final int DANGER = 0xFFFF6B6B;
     public static final int OK = 0xFF7CF5B5;
+    /** Fundo sólido da barra de navegação (não se mistura com o fundo). */
+    public static final int NAV_BG = 0xFF19191C;
+
+    /** Escala para tudo caber numa tela só (telas baixas encolhem um pouco). */
+    public static float k = 1f;
+
+    public static void init(Context c) {
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        float hdp = dm.heightPixels / dm.density;
+        float wdp = dm.widthPixels / dm.density;
+        k = Math.max(0.66f, Math.min(1f, Math.min(hdp / 860f, wdp / 400f)));
+    }
 
     public static int dp(Context c, float v) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
+        return Math.round(v * k * c.getResources().getDisplayMetrics().density);
     }
 
     /** Fundo escuro com brilho suave no canto, como no FlowLabs Studio. */
@@ -59,10 +71,13 @@ public final class Ui {
     }
 
     public static void setupWindow(Activity a) {
+        init(a);
+        try { a.requestWindowFeature(Window.FEATURE_NO_TITLE); } catch (Exception ignored) {}
+        if (a.getActionBar() != null) a.getActionBar().hide();
         Window w = a.getWindow();
         w.getDecorView().setBackground(background(a));
         w.setStatusBarColor(Color.TRANSPARENT);
-        w.setNavigationBarColor(Store.get(a).amoled() ? 0xFF000000 : 0xFF0C0C0D);
+        w.setNavigationBarColor(NAV_BG);
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
     }
 
@@ -80,7 +95,8 @@ public final class Ui {
     public static TextView text(Context c, String s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
-        t.setTextSize(sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp * k);
+        t.setIncludeFontPadding(false);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
@@ -100,7 +116,7 @@ public final class Ui {
     public static TextView section(Context c, String s) {
         TextView t = text(c, s.toUpperCase(), 12, FAINT, true);
         t.setLetterSpacing(0.16f);
-        t.setPadding(dp(c, 6), dp(c, 24), 0, dp(c, 10));
+        t.setPadding(dp(c, 6), dp(c, 16), 0, dp(c, 8));
         return t;
     }
 
@@ -140,12 +156,13 @@ public final class Ui {
         e.setHint(hint);
         e.setTextColor(WHITE);
         e.setHintTextColor(FAINT);
-        e.setTextSize(16);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16 * k);
         e.setSingleLine(true);
         e.setBackground(glass(c, 22));
         int p = dp(c, 18);
         e.setPadding(p, 0, p, 0);
-        e.setMinHeight(dp(c, 56));
+        e.setMinHeight(dp(c, 50));
+        e.setMinimumHeight(dp(c, 50));
         if (password) {
             e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             e.setTransformationMethod(PasswordTransformationMethod.getInstance());
@@ -157,7 +174,7 @@ public final class Ui {
 
     public static TextView fieldLabel(Context c, String s) {
         TextView t = text(c, s, 14, MUTED, false);
-        t.setPadding(dp(c, 6), dp(c, 14), 0, dp(c, 8));
+        t.setPadding(dp(c, 6), dp(c, 10), 0, dp(c, 6));
         return t;
     }
 
@@ -168,7 +185,8 @@ public final class Ui {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFFFFF, 0xFFD6D6DA});
         g.setCornerRadius(dp(c, 100));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), g, null));
-        b.setMinHeight(dp(c, 56));
+        b.setMinHeight(dp(c, 52));
+        b.setMinimumHeight(dp(c, 52));
         b.setOnClickListener(l);
         b.setElevation(dp(c, 2));
         return b;
@@ -225,7 +243,7 @@ public final class Ui {
             g = glass(c, 100);
         }
         t.setBackground(ripple(g));
-        t.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
         t.setOnClickListener(l);
         return t;
     }
@@ -233,7 +251,7 @@ public final class Ui {
     /** Linha de lista: ícone, título, subtítulo e seta. */
     public static LinearLayout listRow(Context c, String icon, int iconColor, String title, String sub, View.OnClickListener l) {
         LinearLayout r = row(c);
-        r.setPadding(dp(c, 4), dp(c, 12), dp(c, 4), dp(c, 12));
+        r.setPadding(dp(c, 4), dp(c, 9), dp(c, 4), dp(c, 9));
         if (l != null) {
             r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18FFFFFF), null, new GradientDrawable()));
             r.setOnClickListener(l);
@@ -247,9 +265,14 @@ public final class Ui {
             r.addView(iv, ip);
         }
         LinearLayout col = column(c);
-        col.addView(text(c, title, 16, iconColor == DANGER ? DANGER : WHITE, false));
+        TextView tt = text(c, title, 15, iconColor == DANGER ? DANGER : WHITE, false);
+        tt.setMaxLines(2);
+        tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(tt);
         if (sub != null && sub.length() > 0) {
-            TextView st = text(c, sub, 13, MUTED, false);
+            TextView st = text(c, sub, 12, MUTED, false);
+            st.setMaxLines(1);
+            st.setEllipsize(android.text.TextUtils.TruncateAt.END);
             st.setPadding(0, dp(c, 2), 0, 0);
             col.addView(st);
         }
@@ -284,11 +307,13 @@ public final class Ui {
 
     public static LinearLayout switchRow(Context c, String title, String sub, boolean checked, final OnToggle t) {
         LinearLayout r = row(c);
-        r.setPadding(dp(c, 4), dp(c, 10), 0, dp(c, 10));
+        r.setPadding(dp(c, 4), dp(c, 6), 0, dp(c, 6));
         LinearLayout col = column(c);
-        col.addView(text(c, title, 16, WHITE, false));
+        col.addView(text(c, title, 15, WHITE, false));
         if (sub != null) {
-            TextView st = text(c, sub, 13, MUTED, false);
+            TextView st = text(c, sub, 12, MUTED, false);
+            st.setMaxLines(2);
+            st.setEllipsize(android.text.TextUtils.TruncateAt.END);
             st.setPadding(0, dp(c, 2), dp(c, 8), 0);
             col.addView(st);
         }
@@ -310,10 +335,10 @@ public final class Ui {
 
     public static LinearLayout seekRow(Context c, String title, int value, int max, final String suffix, final OnValue cb) {
         LinearLayout col = column(c);
-        col.setPadding(dp(c, 4), dp(c, 8), dp(c, 4), dp(c, 4));
+        col.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), 0);
         LinearLayout head = row(c);
-        head.addView(text(c, title, 15, WHITE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        final TextView val = text(c, value + suffix, 14, MUTED, false);
+        head.addView(text(c, title, 14, WHITE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView val = text(c, value + suffix, 13, MUTED, false);
         head.addView(val);
         col.addView(head);
         SeekBar sb = new SeekBar(c);
@@ -331,8 +356,99 @@ public final class Ui {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
-        col.addView(sb, matchWrap(c, 4));
+        col.addView(sb, matchWrap(c, 0));
         return col;
+    }
+
+    /** Abas em pílula (ex.: Olhos | Boca | Cor). */
+    public static LinearLayout segmented(Context c, String[] names, int sel, final OnValue cb) {
+        LinearLayout r = row(c);
+        r.setBackground(glass(c, 100));
+        int p = dp(c, 4);
+        r.setPadding(p, p, p, p);
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView t = text(c, names[i], 13, i == sel ? 0xFF0E0E10 : MUTED, true);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(0, dp(c, 9), 0, dp(c, 9));
+            if (i == sel) {
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(WHITE);
+                g.setCornerRadius(dp(c, 100));
+                t.setBackground(g);
+            }
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cb.value(idx); }
+            });
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        return r;
+    }
+
+    public interface ItemBuilder { View item(int index); }
+
+    /** Lista em páginas (sem rolar a tela): mostra "perPage" itens e setas ‹ › */
+    public static LinearLayout pager(final Context c, final int count, final int perPage, final ItemBuilder b) {
+        final LinearLayout box = column(c);
+        final LinearLayout items = column(c);
+        box.addView(items);
+        final LinearLayout nav = row(c);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(0, dp(c, 8), 0, 0);
+        final int pages = Math.max(1, (count + perPage - 1) / perPage);
+        final int[] page = {0};
+        final TextView label = text(c, "", 13, MUTED, false);
+        label.setPadding(dp(c, 16), 0, dp(c, 16), 0);
+        final Runnable[] render = new Runnable[1];
+        render[0] = new Runnable() {
+            @Override public void run() {
+                items.removeAllViews();
+                int from = page[0] * perPage;
+                for (int i = from; i < Math.min(count, from + perPage); i++) {
+                    if (i > from) items.addView(divider(c));
+                    items.addView(b.item(i));
+                }
+                label.setText((page[0] + 1) + " de " + pages);
+            }
+        };
+        nav.addView(iconButton(c, "back", 40, new View.OnClickListener() {
+            @Override public void onClick(View v) { if (page[0] > 0) { page[0]--; render[0].run(); } }
+        }));
+        nav.addView(label);
+        nav.addView(iconButton(c, "chevron", 40, new View.OnClickListener() {
+            @Override public void onClick(View v) { if (page[0] < pages - 1) { page[0]++; render[0].run(); } }
+        }));
+        if (pages > 1) box.addView(nav);
+        render[0].run();
+        return box;
+    }
+
+    /** Bloco quadrado com ícone e nome (grade de atalhos). */
+    public static LinearLayout tile(Context c, String icon, String label, int color, View.OnClickListener l) {
+        LinearLayout t = column(c);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(ripple(glass(c, 20)));
+        t.setPadding(dp(c, 6), dp(c, 12), dp(c, 6), dp(c, 12));
+        ImageView iv = new ImageView(c);
+        iv.setImageDrawable(new Icon(icon, color, dp(c, 24)));
+        t.addView(iv, lp(dp(c, 24), dp(c, 24)));
+        TextView tv = text(c, label, 12, color == DANGER ? DANGER : WHITE, false);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setPadding(0, dp(c, 6), 0, 0);
+        t.addView(tv);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    public static LinearLayout.LayoutParams weight(float w) {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+    }
+
+    public static LinearLayout.LayoutParams fill(float w) {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, w);
     }
 
     public static void toast(Context c, String s) {
