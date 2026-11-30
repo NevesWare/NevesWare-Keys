@@ -52,6 +52,7 @@ public class SupportPage extends Page {
 
         root.addView(UI.section(host, "Conversas"));
         final LinearLayout list = UI.vbox(host);
+        list.addView(com.flowlabs.hub.ui.Fx.skeleton(host, 3, 64, 1));
         root.addView(list);
 
         final String uid = Hub.user().id;
@@ -63,6 +64,7 @@ public class SupportPage extends Page {
                 List<Ticket> ts = (List<Ticket>) r[1];
                 stSub.setText(cfg.supportOnline ? "● online agora · responde em tempo real" : "● offline · responderemos assim que possível");
                 stSub.setTextColor(cfg.supportOnline ? Theme.success : Theme.textFaint);
+                list.removeAllViews();
                 if (ts.isEmpty()) {
                     list.addView(UI.empty(host, "chat", "Nenhuma conversa", "Toque em \"Nova conversa\" para falar com a equipe."));
                     return;

@@ -62,7 +62,7 @@ public class StorePage extends Page {
 
         list = UI.vbox(host);
         root.addView(list);
-        list.addView(UI.caption(host, "Carregando…"));
+        list.addView(com.flowlabs.hub.admin.ui.Fx.skeleton(host, 6, 140, 2));
 
         final String uid = Hub.user().id;
         Async.run(new Async.Job<Object[]>() {

@@ -672,7 +672,16 @@ public final class UI {
 
     // ------------------------------------------------------------ utilidades
 
-    public static void toast(Context c, String msg) { Toast.makeText(c, msg, Toast.LENGTH_SHORT).show(); }
+    /** Aviso rápido: dentro de uma tela vira o aviso flutuante de vidro; fora, Toast normal. */
+    public static void toast(Context c, String msg) {
+        if (c instanceof Activity && !((Activity) c).isFinishing()) {
+            String m = msg.toLowerCase(Locale.ROOT);
+            boolean bad = m.contains("não") || m.contains("inválid") || m.contains("erro") || m.contains("precisa") || m.contains("só ");
+            Fx.snack((Activity) c, msg, !bad);
+            return;
+        }
+        Toast.makeText(c, msg, Toast.LENGTH_SHORT).show();
+    }
 
     public static void copy(Context c, String label, String text) {
         ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);

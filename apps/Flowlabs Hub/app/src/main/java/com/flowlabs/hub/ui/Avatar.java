@@ -21,6 +21,10 @@ public class Avatar extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int ringColor = 0;
+
+    /** Anel colorido em volta (ex.: cor do cargo). 0 = anel discreto padrão. */
+    public Avatar ring(int color) { ringColor = color; invalidate(); return this; }
 
     public Avatar(Context c) {
         super(c);
@@ -58,8 +62,8 @@ public class Avatar extends View {
             tp.setTextSize(r * 0.8f);
             c.drawText(initials, w / 2f, h / 2f - (tp.descent() + tp.ascent()) / 2f, tp);
         }
-        ring.setStrokeWidth(Math.max(2f, r * 0.06f));
-        ring.setColor(Theme.stroke);
+        ring.setStrokeWidth(ringColor != 0 ? Math.max(3f, r * 0.09f) : Math.max(2f, r * 0.06f));
+        ring.setColor(ringColor != 0 ? ringColor : Theme.stroke);
         c.drawCircle(w / 2f, h / 2f, r - ring.getStrokeWidth() / 2f, ring);
     }
 }

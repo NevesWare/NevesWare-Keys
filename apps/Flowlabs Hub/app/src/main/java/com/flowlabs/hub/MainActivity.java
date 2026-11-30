@@ -43,9 +43,11 @@ public class MainActivity extends BaseActivity {
     private Avatar avatar;
     private final List<View> navItems = new ArrayList<View>();
     private boolean wide;
+    private int dir; // 1 = abrindo página, -1 = voltando, 0 = troca de aba
+    private final java.util.Map<String, Integer> badges = new java.util.HashMap<String, Integer>();
 
     private final Runnable heartbeat = new Runnable() {
-        @Override public void run() { checkStatus(); Async.later(this, 30000); }
+        @Override public void run() { checkStatus(); Async.later(this, 10000); }
     };
 
     @Override protected void onCreate(Bundle b) {
@@ -247,7 +249,20 @@ public class MainActivity extends BaseActivity {
         int p = UI.dp(this, rail ? 11 : 8);
         it.setPadding(rail && labels ? UI.dp(this, 14) : UI.dp(this, 2), p, UI.dp(this, 2), p);
         Icon ic = UI.icon(this, t.icon, Theme.textDim, rail ? 23 : 24);
-        it.addView(ic);
+        FrameLayout icBox = new FrameLayout(this);
+        int is = UI.dp(this, rail ? 23 : 24);
+        icBox.addView(ic, new FrameLayout.LayoutParams(is, is, Gravity.CENTER));
+        TextView badge = UI.text(this, "", 9.5f, 0xFF0C0C0D, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setMinWidth(UI.dp(this, 16));
+        badge.setPadding(UI.dp(this, 4), 0, UI.dp(this, 4), 0);
+        badge.setBackground(UI.solid(this, Theme.success, 99));
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(UI.WRAP, UI.dp(this, 16), Gravity.TOP | Gravity.END);
+        icBox.addView(badge, bl);
+        badge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams ibl = UI.lp(is + UI.dp(this, 16), is + UI.dp(this, 4));
+        icBox.setLayoutParams(ibl);
+        it.addView(icBox);
         TextView lb = UI.text(this, t.label, rail && labels ? 15f : 12f, Theme.textDim, false);
         lb.setSingleLine(true);
         if (rail && labels) lb.setPadding(UI.dp(this, 14), 0, 0, 0);
@@ -258,7 +273,7 @@ public class MainActivity extends BaseActivity {
             @Override public void onClick(View v) { UI.press(v); selectTab(idx); }
         });
         if (rail) it.setLayoutParams(UI.margins(UI.lp(UI.MATCH, UI.WRAP), this, 0, 0, 0, 4));
-        it.setTag(new Object[]{ic, lb});
+        it.setTag(new Object[]{ic, lb, badge, t.id});
         navItems.add(it);
         return it;
     }
@@ -272,6 +287,10 @@ public class MainActivity extends BaseActivity {
             ((Icon) parts[0]).setColor(sel && !Theme.mono ? Theme.accent : col);
             ((TextView) parts[1]).setTextColor(col);
             it.setBackground(sel ? UI.solid(this, Theme.dark ? 0x1FFFFFFF : 0x14000000, 28) : null);
+            TextView badge = (TextView) parts[2];
+            Integer n = badges.get((String) parts[3]);
+            badge.setVisibility(n != null && n > 0 ? View.VISIBLE : View.GONE);
+            if (n != null && n > 0) badge.setText(n > 9 ? "9+" : String.valueOf(n));
         }
     }
 
@@ -284,6 +303,7 @@ public class MainActivity extends BaseActivity {
         current = idx;
         stack.clear();
         stack.add(newRoot(idx));
+        dir = 0;
         render(true);
     }
 
@@ -294,12 +314,14 @@ public class MainActivity extends BaseActivity {
     public void push(Page p) {
         p.attach(this);
         stack.add(p);
+        dir = 1;
         render(true);
     }
 
     public void pop() {
         if (stack.size() <= 1) return;
         stack.remove(stack.size() - 1);
+        dir = -1;
         render(true);
     }
 
@@ -332,7 +354,16 @@ public class MainActivity extends BaseActivity {
         backBtn.setVisibility(stack.size() > 1 ? View.VISIBLE : View.GONE);
         logoView.setVisibility(stack.size() > 1 || wide ? View.GONE : View.VISIBLE);
         paintNav();
-        if (animate) UI.animateIn(shown, 0);
+        if (animate) {
+            long d = Theme.dur(300);
+            if (dir != 0 && d > 0) {
+                shown.setAlpha(0f);
+                shown.setTranslationX(dir * UI.dp(this, 48));
+                shown.animate().alpha(1f).translationX(0).setDuration(d)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+            } else UI.animateIn(shown, 0);
+        }
+        dir = 0;
     }
 
     private String greeting() {
@@ -369,6 +400,7 @@ public class MainActivity extends BaseActivity {
         User u = Hub.user();
         if (u == null || avatar == null) return;
         avatar.set(u.nick, u.avatarPath);
+        avatar.ring("user".equals(u.role) ? 0 : UI.roleColor(u.role));
         badgeHolder.removeAllViews();
         if (Flavor.ADMIN) badgeHolder.addView(UI.pill(this, UI.roleLabel(u.role), UI.roleColor(u.role)));
         else {
@@ -405,11 +437,19 @@ public class MainActivity extends BaseActivity {
         if (Hub.user() == null) return;
         final String id = Hub.user().id;
         Async.run(new Async.Job<Object[]>() {
-            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().getConfig(), Hub.api().getUser(id)}; }
+            @Override public Object[] run() throws Exception {
+                return new Object[]{Hub.api().getConfig(), Hub.api().getUser(id), Hub.api().tickets(Flavor.ADMIN ? null : id)};
+            }
             @Override public void err(Exception e) {}
             @Override public void ok(Object[] r) {
             com.flowlabs.hub.core.Models.AppConfig cfg = (com.flowlabs.hub.core.Models.AppConfig) r[0];
             User u = (User) r[1];
+            int unread = 0;
+            @SuppressWarnings("unchecked") java.util.List<com.flowlabs.hub.core.Models.Ticket> ts = (java.util.List<com.flowlabs.hub.core.Models.Ticket>) r[2];
+            for (com.flowlabs.hub.core.Models.Ticket t : ts)
+                if (!com.flowlabs.hub.core.Models.Ticket.CLOSED.equals(t.status) && com.flowlabs.hub.pages.SupportPage.unread(t, Flavor.ADMIN) > 0) unread++;
+            badges.put("support", unread);
+            paintNav();
             Hub.user(u);
             refreshHeader();
             boolean blocked = u.banned

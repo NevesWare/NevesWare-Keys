@@ -39,7 +39,7 @@ public class SettingsPage extends Page {
         LinearLayout prof = UI.card(host);
         prof.setBackground(UI.ripple(host, UI.glass(host, 30, true), 30));
         LinearLayout pr = UI.hbox(host);
-        Avatar av = new Avatar(host).set(u.nick, u.avatarPath);
+        Avatar av = new Avatar(host).set(u.nick, u.avatarPath).ring("user".equals(u.role) ? 0 : UI.roleColor(u.role));
         av.setLayoutParams(UI.lp(UI.dp(host, 56), UI.dp(host, 56)));
         pr.addView(av);
         LinearLayout pt = UI.vbox(host);

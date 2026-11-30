@@ -156,8 +156,10 @@ public class CodesPage extends Page {
                 Async.run(new Async.Job<Boolean>() {
                     @Override public Boolean run() throws Exception { Hub.api().saveCode(c); return true; }
                     @Override public void ok(Boolean v) {
-                        if (isNew) UI.copy(host, "Código", c.code);
-                        UI.toast(host, isNew ? "Código criado e copiado!" : "Código salvo");
+                        if (isNew) {
+                            UI.copy(host, "Código", c.code);
+                            com.flowlabs.hub.admin.ui.Fx.success(host, "Código criado!", c.code + " já foi copiado. É só divulgar.");
+                        } else UI.toast(host, "Código salvo");
                         host.reload();
                     }
                     @Override public void err(Exception e) { UI.alert(host, "Não foi possível salvar", Async.msg(e)); }

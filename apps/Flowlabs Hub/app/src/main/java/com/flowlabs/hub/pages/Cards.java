@@ -145,7 +145,7 @@ public final class Cards {
                 com.flowlabs.hub.core.Async.run(new com.flowlabs.hub.core.Async.Job<String>() {
                     @Override public String run() throws Exception { return com.flowlabs.hub.core.Hub.api().redeemCode(uid, v[0]); }
                     @Override public void ok(String msg) {
-                        UI.alert(host, "Código resgatado!", msg);
+                        com.flowlabs.hub.ui.Fx.success(host, "Código resgatado!", msg);
                         host.refreshUser(after);
                     }
                     @Override public void err(Exception e) { UI.alert(host, "Não deu certo", com.flowlabs.hub.core.Async.msg(e)); }
@@ -160,7 +160,7 @@ public final class Cards {
         com.flowlabs.hub.core.Async.run(new com.flowlabs.hub.core.Async.Job<Long>() {
             @Override public Long run() throws Exception { return com.flowlabs.hub.core.Hub.api().claimDaily(uid); }
             @Override public void ok(Long amount) {
-                UI.toast(host, "+" + UI.coins(amount) + " Flow Coins!");
+                com.flowlabs.hub.ui.Fx.success(host, "Recompensa diária", "+" + UI.coins(amount) + " Flow Coins na sua carteira. Volte amanhã!");
                 host.refreshUser(after);
             }
             @Override public void err(Exception e) { UI.alert(host, "Recompensa diária", com.flowlabs.hub.core.Async.msg(e)); }
@@ -171,11 +171,11 @@ public final class Cards {
     public static LinearLayout tile(Context c, String icon, String title, String sub, final View.OnClickListener click) {
         LinearLayout t = UI.vbox(c);
         t.setBackground(UI.ripple(c, UI.glass(c, 30, false), 30));
-        int p = UI.dp(c, 18);
+        int p = UI.dp(c, 16);
         t.setPadding(p, p, p, p);
         t.addView(UI.icon(c, icon, Theme.highlight(), 30));
         TextView tt = UI.ellipsize(UI.text(c, title, 17, Theme.text, true), 1);
-        tt.setPadding(0, UI.dp(c, 16), 0, UI.dp(c, 2));
+        tt.setPadding(0, UI.dp(c, 12), 0, UI.dp(c, 2));
         t.addView(tt);
         t.addView(UI.ellipsize(UI.text(c, sub, 13.5f, Theme.textDim, false), 1));
         t.setClickable(true);

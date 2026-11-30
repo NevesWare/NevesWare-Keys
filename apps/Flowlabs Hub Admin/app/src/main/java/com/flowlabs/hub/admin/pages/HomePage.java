@@ -24,6 +24,8 @@ public class HomePage extends Page {
     @Override public View build() {
         LinearLayout root = UI.vbox(host);
         root.addView(balanceCard());
+        final LinearLayout carouselBox = UI.vbox(host);
+        root.addView(carouselBox);
 
         root.addView(UI.section(host, "Acesso rápido"));
         final TextView[] dailySub = new TextView[1];
@@ -46,18 +48,30 @@ public class HomePage extends Page {
         for (int i = 0; i < tiles.size(); i++) UI.animateIn(tiles.get(i), i + 1);
 
         // avisos: quantos couberem
-        final int fit = Math.max(1, Math.min(3, (host.contentHeightDp() - (host.wide() ? 330 : 470)) / 56));
+        final int fitNoCarousel = Math.min(3, (host.contentHeightDp() - (host.wide() ? 330 : 470)) / 56);
         final TextView sec = UI.section(host, "Avisos");
         final LinearLayout box = UI.card(host);
         box.setPadding(UI.dp(host, 14), UI.dp(host, 8), UI.dp(host, 14), UI.dp(host, 8));
         root.addView(sec);
         root.addView(box);
         Async.run(new Async.Job<Object[]>() {
-            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().notices(), Hub.api().getConfig()}; }
+            @Override public Object[] run() throws Exception { return new Object[]{Hub.api().notices(), Hub.api().getConfig(), Hub.api().listItems(false)}; }
             @SuppressWarnings("unchecked")
             @Override public void ok(Object[] r) {
                 List<Notice> ns = (List<Notice>) r[0];
                 AppConfig cfg = (AppConfig) r[1];
+                List<com.flowlabs.hub.admin.core.Models.StoreItem> feat = new ArrayList<com.flowlabs.hub.admin.core.Models.StoreItem>();
+                for (com.flowlabs.hub.admin.core.Models.StoreItem it : (List<com.flowlabs.hub.admin.core.Models.StoreItem>) r[2])
+                    if (it.featured || !it.badge.isEmpty()) feat.add(it);
+                int fit = fitNoCarousel;
+                if (!feat.isEmpty() && (fitNoCarousel >= 2 || host.wide())) {
+                    Carousel cs = new Carousel(host, feat);
+                    cs.setLayoutParams(UI.margins(UI.lp(UI.MATCH, UI.WRAP), host, 0, 0, 0, 4));
+                    carouselBox.addView(cs);
+                    UI.animateIn(cs, 1);
+                    fit = fitNoCarousel - 2;
+                }
+                if (fit <= 0) { sec.setVisibility(View.GONE); box.setVisibility(View.GONE); }
                 if (cfg.dailyReward <= 0) dailySub[0].setText("Indisponível no momento");
                 else dailySub[0].setText(dailyText(cfg.dailyReward));
                 if (ns.isEmpty()) { box.addView(UI.caption(host, "Nenhum aviso por enquanto.")); return; }
@@ -98,6 +112,7 @@ public class HomePage extends Page {
         bal.setPadding(0, UI.dp(host, 6), 0, 0);
         bal.addView(UI.icon(host, "coin", Theme.warn, 28));
         TextView v = UI.text(host, UI.coins(u.balance), 36, Theme.text, true);
+        com.flowlabs.hub.admin.ui.Fx.countUp(v, u.balance);
         v.setPadding(UI.dp(host, 10), 0, UI.dp(host, 8), 0);
         bal.addView(v);
         bal.addView(UI.text(host, "Flow Coins", 14, Theme.textDim, false));

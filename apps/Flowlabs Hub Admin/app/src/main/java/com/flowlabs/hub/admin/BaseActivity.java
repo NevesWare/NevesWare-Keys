@@ -26,7 +26,7 @@ public abstract class BaseActivity extends Activity {
         Theme.load();
         applyOrientation();
         Async.setDefaultError(new Async.Err() {
-            @Override public void err(Exception e) { UI.toast(BaseActivity.this, Async.msg(e)); }
+            @Override public void err(Exception e) { com.flowlabs.hub.admin.ui.Fx.snack(BaseActivity.this, Async.msg(e), false); }
         });
         root = new FrameLayout(this);
         setContentView(root);

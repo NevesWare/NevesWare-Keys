@@ -39,6 +39,20 @@ Dois projetos Android em **Java 7** (compila no **AIDE**), **sem nenhuma depend�
 - **Loja editável pelo admin**: tipo, nome, textos, script, link, preço, **preço promocional (riscado)**, **selo** (NOVO, PROMO…),
   destaque e visibilidade.
 
+## Novidades visuais (v1.3)
+
+- **Aviso flutuante de vidro** no topo, no lugar do toast, com ícone de ok ou alerta.
+- **Animação de sucesso** com check desenhando e confete na compra, no resgate de código, na diária, ao criar código e ao publicar item.
+- **Esqueleto animado** enquanto a loja, a biblioteca, o suporte e os detalhes carregam.
+- **Saldo contando** até o valor no Início.
+- **Carrossel de destaques** no Início: troca sozinho a cada 4 s e aceita deslizar, com pontinhos.
+- **Transição deslizante** ao abrir ou voltar de uma página.
+- **Bolinha verde de não lidas** na aba Suporte/Tickets da hotbar (atualiza a cada 10 s).
+- **Anel colorido no avatar** conforme o cargo (VIP dourado, staff azul, admin vermelho).
+
+> Se o AIDE mostrar "Invalid package declaration" em `R.java`/`BuildConfig.java`, apague a pasta `app/build`
+> do projeto. Ela é gerada sozinha e pode vir de uma versão antiga.
+
 ## Conta de teste
 
 | Nick | E-mail | Cargo |

@@ -29,7 +29,7 @@ public class ItemDetailPage extends Page {
 
     @Override public View build() {
         final LinearLayout root = UI.vbox(host);
-        root.addView(UI.caption(host, "Carregando…"));
+        root.addView(com.flowlabs.hub.admin.ui.Fx.skeleton(host, 3, 120, 1));
         final String uid = Hub.user().id;
         Async.run(new Async.Job<Object[]>() {
             @Override public Object[] run() throws Exception {
@@ -196,7 +196,7 @@ public class ItemDetailPage extends Page {
         Async.run(new Async.Job<Boolean>() {
             @Override public Boolean run() throws Exception { Hub.api().purchase(uid, it.id); return true; }
             @Override public void ok(Boolean v) {
-                UI.toast(host, "Compra concluída!");
+                com.flowlabs.hub.admin.ui.Fx.success(host, "Compra concluída!", "\"" + it.name + "\" já está na sua Biblioteca.");
                 host.refreshUser(host.reloader());
             }
             @Override public void err(Exception e) { UI.alert(host, "Não foi possível comprar", Async.msg(e)); }

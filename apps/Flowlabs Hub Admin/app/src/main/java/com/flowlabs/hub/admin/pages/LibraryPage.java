@@ -18,6 +18,7 @@ public class LibraryPage extends Page {
 
     @Override public View build() {
         final LinearLayout root = UI.vbox(host);
+        root.addView(com.flowlabs.hub.admin.ui.Fx.skeleton(host, 4, 140, 2));
         final String uid = Hub.user().id;
         Async.run(new Async.Job<List<StoreItem>>() {
             @Override public List<StoreItem> run() throws Exception {
@@ -28,6 +29,7 @@ public class LibraryPage extends Page {
             }
 
             @Override public void ok(List<StoreItem> items) {
+                root.removeAllViews();
                 if (items.isEmpty()) {
                     root.addView(UI.empty(host, "library", "Sua biblioteca está vazia", "Os itens que você comprar aparecem aqui."));
                     root.addView(UI.button(host, "Explorar a loja", "store", 0, new View.OnClickListener() {

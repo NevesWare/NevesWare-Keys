@@ -155,8 +155,9 @@ public class ItemEditorPage extends Page {
         Async.run(new Async.Job<Boolean>() {
             @Override public Boolean run() throws Exception { Hub.api().saveItem(it); return true; }
             @Override public void ok(Boolean v) {
-                UI.toast(host, itemId == null ? "Item publicado!" : "Alterações salvas");
                 host.pop();
+                if (itemId == null) com.flowlabs.hub.admin.ui.Fx.success(host, "Item publicado!", "\"" + it.name + "\" já está na loja.");
+                else UI.toast(host, "Alterações salvas");
             }
             @Override public void err(Exception e) { UI.alert(host, "Não foi possível salvar", Async.msg(e)); }
         });
