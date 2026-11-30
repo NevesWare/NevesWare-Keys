@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrçaPix — Orçamentos e Recibos com Pix</title>
+<meta name="description" content="Crie orçamentos, recibos e ordens de serviço profissionais em PDF, com QR Code Pix para o cliente pagar na hora. Grátis, sem cadastro.">
+<meta property="og:title" content="OrçaPix — Orçamento profissional com Pix em 1 minuto">
+<meta property="og:description" content="Gere orçamentos e recibos em PDF com QR Code Pix. Envie pelo WhatsApp. Grátis.">
+<meta name="theme-color" content="#0f9d58">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230f9d58'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>R$</text></svg>">
+<script src="qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6f8; --card:#fff; --ink:#16202a; --muted:#5f6b78; --line:#e2e7ec;
+  --brand:#0f9d58; --brand-ink:#fff; --brand-soft:#e7f6ee; --warn:#b45309; --danger:#c0392b;
+  --accent:#0f9d58;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1418; --card:#182027; --ink:#e7edf2; --muted:#9aa7b3; --line:#2a3540; --brand-soft:#123326; }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+a{color:var(--brand)}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px}
+.logo span.b{background:var(--brand);color:#fff;border-radius:8px;padding:2px 8px;font-size:15px}
+.badge{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-weight:700}
+.badge.free{background:#fff4e5;color:var(--warn)}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:10px;font-weight:600;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--brand)}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.wa{background:#25d366;color:#05351a;border-color:#25d366}
+.btn.sm{padding:5px 9px;font-size:13px}
+.btn.ghost{background:transparent}
+.hero{max-width:1200px;margin:0 auto;padding:22px 16px 4px}
+.hero h1{margin:0 0 6px;font-size:clamp(22px,3.4vw,32px);line-height:1.2}
+.hero p{margin:0;color:var(--muted)}
+.wrap{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .full{grid-column:1/-1}
+@media (max-width:520px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:-1px}
+textarea{min-height:64px;resize:vertical}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tab{padding:8px 12px;border-radius:99px;border:1px solid var(--line);cursor:pointer;font-weight:600;font-size:14px;background:var(--card);color:var(--ink)}
+.tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.items .row{display:grid;grid-template-columns:1fr 64px 100px 30px;gap:6px;margin-bottom:6px}
+.items .row input{padding:8px}
+.x{border:none;background:transparent;color:var(--danger);font-size:18px;cursor:pointer}
+.totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.sticky{position:sticky;top:70px}
+@media (max-width:900px){.sticky{position:static}}
+.lock{font-size:11px;background:#fff4e5;color:var(--warn);border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:700}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+.preview-scroll{overflow:auto;border-radius:12px;border:1px solid var(--line);background:#cfd6dc;padding:12px}
+
+/* ===== Documento (sempre claro, é o que vira PDF) ===== */
+.doc{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff;color:#1b2430;width:100%;max-width:794px;margin:0 auto;padding:36px 40px;font-size:13px;min-height:600px;box-shadow:0 2px 14px rgba(0,0,0,.12);position:relative}
+.doc .dh{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid var(--accent);padding-bottom:14px;margin-bottom:16px}
+.doc .dh img{max-height:64px;max-width:160px;object-fit:contain;display:block;margin-bottom:6px}
+.doc .emp{font-weight:800;font-size:17px}
+.doc .small{color:#5c6773;font-size:12px;white-space:pre-line}
+.doc .dt{text-align:right}
+.doc .dt .ttl{font-size:22px;font-weight:800;color:var(--accent);letter-spacing:.5px}
+.doc .box{background:#f5f7f9;border-radius:8px;padding:10px 12px;margin-bottom:14px}
+.doc table{width:100%;border-collapse:collapse;margin-bottom:10px}
+.doc th{background:var(--accent);color:#fff;text-align:left;padding:7px 8px;font-size:12px}
+.doc td{padding:7px 8px;border-bottom:1px solid #e6eaee;vertical-align:top}
+.doc .r{text-align:right;white-space:nowrap}
+.doc .tot{margin-left:auto;width:260px}
+.doc .tot div{display:flex;justify-content:space-between;padding:4px 0}
+.doc .tot .g{font-size:17px;font-weight:800;border-top:2px solid var(--accent);padding-top:7px;margin-top:4px;color:var(--accent)}
+.doc .pix{display:flex;gap:14px;align-items:center;border:2px dashed var(--accent);border-radius:10px;padding:12px;margin-top:16px;break-inside:avoid}
+.doc .pix .qrbox{width:150px;height:150px;flex:0 0 150px;background:#fff}
+.doc .pix .qrbox svg{width:150px;height:150px;display:block}
+.doc .pix code{font-size:9.5px;word-break:break-all;display:block;color:#444;margin-top:4px}
+.doc .sign{margin-top:46px;display:flex;justify-content:space-around;gap:20px;break-inside:avoid}
+.doc .sign div{border-top:1px solid #333;padding-top:4px;width:40%;text-align:center;font-size:12px}
+.doc .wm{margin-top:22px;text-align:center;font-size:11px;color:#8a96a3;border-top:1px solid #eee;padding-top:8px}
+.doc .wm b{color:#0f9d58}
+
+/* Modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal.on{display:flex}
+.modal .in{background:var(--card);color:var(--ink);border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px}
+.plans{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+@media (max-width:520px){.plans{grid-template-columns:1fr}}
+.plan{border:2px solid var(--line);border-radius:12px;padding:12px;text-align:center;cursor:pointer}
+.plan.on{border-color:var(--brand);background:var(--brand-soft)}
+.plan .p{font-size:22px;font-weight:800}
+.plan .tag{font-size:11px;color:var(--brand);font-weight:700}
+.feat{margin:8px 0 0;padding-left:18px}
+.feat li{margin:3px 0}
+.payqr{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.payqr .q{background:#fff;padding:8px;border-radius:8px}
+.payqr .q svg{width:150px;height:150px;display:block}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.hist{max-height:240px;overflow:auto}
+.hist .h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ad{border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--muted);font-size:13px}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 16px 40px}
+
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff}
+  body *{visibility:hidden}
+  #doc,#doc *{visibility:visible}
+  #doc{position:absolute;left:0;top:0;width:100%;max-width:none;box-shadow:none;padding:0;min-height:0}
+  .preview-scroll{border:none;padding:0;background:#fff}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="logo"><span class="b">R$</span> OrçaPix <span id="planBadge" class="badge free">Grátis</span></div>
+  <div class="actions">
+    <button class="btn ghost" onclick="openModal('histModal')">📁 Histórico</button>
+    <button class="btn primary" onclick="openModal('premModal')">⭐ Premium</button>
+  </div>
+</header>
+
+<section class="hero">
+  <h1>Orçamento profissional com <span style="color:var(--brand)">QR Code Pix</span> em 1 minuto</h1>
+  <p>Preencha, baixe o PDF e mande no WhatsApp. O cliente aprova e já paga pelo Pix. Sem cadastro, seus dados ficam só no seu aparelho.</p>
+</section>
+
+<main class="wrap">
+  <!-- ======= FORMULÁRIO ======= -->
+  <div>
+    <div class="tabs" id="tipoTabs">
+      <button class="tab on" data-t="ORÇAMENTO">📝 Orçamento</button>
+      <button class="tab" data-t="RECIBO">🧾 Recibo</button>
+      <button class="tab" data-t="ORDEM DE SERVIÇO">🔧 Ordem de Serviço</button>
+      <button class="tab" data-t="PEDIDO">📦 Pedido</button>
+    </div>
+
+    <div class="card">
+      <h2>🏢 Seus dados <small class="hint" style="margin:0">salvos automaticamente</small></h2>
+      <div class="grid">
+        <div class="full"><label>Nome da empresa / profissional</label><input id="eNome" placeholder="Ex.: João Eletricista"></div>
+        <div><label>CPF / CNPJ</label><input id="eDoc" placeholder="00.000.000/0001-00"></div>
+        <div><label>WhatsApp / Telefone</label><input id="eTel" placeholder="(11) 99999-9999"></div>
+        <div class="full"><label>Endereço / e-mail / Instagram</label><input id="eEnd" placeholder="Rua, cidade · @seuinsta"></div>
+        <div><label>Logo <span class="lock" data-lock>PREMIUM</span></label><input id="eLogo" type="file" accept="image/*"></div>
+        <div><label>Cor do documento <span class="lock" data-lock>PREMIUM</span></label><input id="eCor" type="color" value="#0f9d58" style="height:40px;padding:3px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>👤 Cliente</h2>
+      <div class="grid">
+        <div class="full"><label>Nome do cliente</label><input id="cNome" placeholder="Maria Souza"></div>
+        <div><label>CPF / CNPJ (opcional)</label><input id="cDoc"></div>
+        <div><label>WhatsApp do cliente</label><input id="cTel" placeholder="(11) 98888-7777"></div>
+        <div class="full"><label>Endereço (opcional)</label><input id="cEnd"></div>
+      </div>
+    </div>
+
+    <div class="card items">
+      <h2>🛒 Itens / Serviços <button class="btn sm" onclick="addItem()">+ Adicionar</button></h2>
+      <div class="row" style="font-size:12px;color:var(--muted);font-weight:600"><div>Descrição</div><div>Qtd</div><div>Valor un. (R$)</div><div></div></div>
+      <div id="items"></div>
+      <div class="totals">
+        <div><label>Desconto (R$)</label><input id="desc" type="number" min="0" step="0.01" value="0"></div>
+        <div><label>Frete / Taxa (R$)</label><input id="frete" type="number" min="0" step="0.01" value="0"></div>
+        <div><label>Nº do documento</label><input id="num"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>💸 Pagamento via Pix</h2>
+      <div class="grid">
+        <div class="full"><label>Sua chave Pix (CPF, CNPJ, e-mail, celular +55... ou aleatória)</label><input id="pChave" placeholder="seuemail@gmail.com"></div>
+        <div><label>Nome do recebedor</label><input id="pNome" placeholder="JOAO DA SILVA"></div>
+        <div><label>Cidade</label><input id="pCidade" placeholder="SAO PAULO"></div>
+        <div class="full"><label><input type="checkbox" id="pOn" checked style="width:auto"> Incluir QR Code Pix com o valor total no documento</label></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📌 Condições</h2>
+      <div class="grid">
+        <div><label>Data</label><input id="data" type="date"></div>
+        <div><label>Validade (dias)</label><input id="valid" type="number" value="7" min="0"></div>
+        <div class="full"><label>Forma de pagamento / prazo</label><input id="cond" placeholder="50% na aprovação, 50% na entrega. Pix ou cartão."></div>
+        <div class="full"><label>Observações</label><textarea id="obs" placeholder="Garantia de 90 dias. Material incluso."></textarea></div>
+        <div class="full"><label><input type="checkbox" id="assin" checked style="width:auto"> Mostrar campos de assinatura</label></div>
+      </div>
+    </div>
+
+    <div class="ad" id="adSlot">Espaço para anúncio (Google AdSense) — some no Premium</div>
+  </div>
+
+  <!-- ======= PRÉ-VISUALIZAÇÃO ======= -->
+  <div class="sticky">
+    <div class="card">
+      <div class="actions">
+        <button class="btn primary" onclick="baixarPDF()">⬇️ Baixar PDF</button>
+        <button class="btn wa" onclick="enviarWA()">📲 Enviar no WhatsApp</button>
+        <button class="btn" onclick="copiarPix()">📋 Pix copia e cola</button>
+        <button class="btn" onclick="salvarHist()">💾 Salvar</button>
+        <button class="btn" onclick="novoDoc()">✨ Novo</button>
+      </div>
+      <p class="hint">No celular: "Baixar PDF" → escolha <b>Salvar como PDF</b> na tela de impressão.</p>
+    </div>
+    <div class="preview-scroll"><div class="doc" id="doc"></div></div>
+  </div>
+</main>
+
+<footer>
+  OrçaPix by <b>NevesWare</b> · Seus dados não saem do seu aparelho ·
+  <a href="#" onclick="openModal('premModal');return false">Seja Premium</a>
+</footer>
+
+<!-- ======= MODAL PREMIUM ======= -->
+<div class="modal" id="premModal" onclick="if(event.target===this)closeModal(this.id)">
+  <div class="in">
+    <h2 style="margin:0 0 4px">⭐ OrçaPix Premium</h2>
+    <p style="margin:0;color:var(--muted)">Passe mais confiança pro seu cliente e feche mais serviços.</p>
+    <ul class="feat">
+      <li>✅ Sua <b>logo</b> e a <b>cor da sua marca</b> no documento</li>
+      <li>✅ Sem a marca d'água "Feito com OrçaPix"</li>
+      <li>✅ Histórico ilimitado (grátis: até <span id="freeLimTxt"></span> documentos)</li>
+      <li>✅ Sem anúncios</li>
+    </ul>
+
+    <div id="premAtivo" style="display:none" class="card"></div>
+
+    <div id="premCompra">
+      <div class="plans" id="plans"></div>
+      <div class="payqr">
+        <div class="q" id="payQr"></div>
+        <div style="flex:1;min-width:200px">
+          <b>1.</b> Pague o Pix (QR ao lado ou copia e cola)<br>
+          <button class="btn sm" style="margin:6px 0" onclick="copiarPixPlano()">📋 Copiar código Pix</button><br>
+          <b>2.</b> Mande o comprovante no WhatsApp<br>
+          <button class="btn wa sm" style="margin:6px 0" onclick="enviarComprovante()">📲 Enviar comprovante</button><br>
+          <b>3.</b> Receba sua key e ative abaixo 👇
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <label>Já tem uma key?</label>
+      <div style="display:flex;gap:8px"><input id="keyIn" placeholder="NW-XXXX-XXXX" style="text-transform:uppercase"><button class="btn primary" onclick="ativarKey()">Ativar</button></div>
+      <div class="hint" id="keyMsg"></div>
+    </div>
+    <div style="text-align:right"><button class="btn" onclick="closeModal('premModal')">Fechar</button></div>
+  </div>
+</div>
+
+<!-- ======= MODAL HISTÓRICO ======= -->
+<div class="modal" id="histModal" onclick="if(event.target===this)closeModal(this.id)">
+  <div class="in">
+    <h2 style="margin:0 0 10px">📁 Documentos salvos</h2>
+    <div class="hist" id="histList"></div>
+    <div style="text-align:right;margin-top:12px"><button class="btn" onclick="closeModal('histModal')">Fechar</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   CONFIGURAÇÃO DO DONO — edite aqui para receber o dinheiro
+   ===================================================================== */
+const CONFIG = {
+  // Sua chave Pix para RECEBER as assinaturas Premium
+  pixDono: "SUA-CHAVE-PIX-AQUI",
+  pixNome: "NEVESWARE",
+  pixCidade: "SAO PAULO",
+  // Seu WhatsApp com DDI+DDD, só números (recebe os comprovantes)
+  whatsDono: "5511999999999",
+  // Onde ficam as keys (precisa ser PÚBLICO). Raw do GitHub do keys.json:
+  keysUrl: "https://raw.githubusercontent.com/NevesWare/NevesWare-Keys/main/keys.json",
+  planos: [
+    { id: "mensal", nome: "Mensal", preco: 9.90, desc: "30 dias" },
+    { id: "anual", nome: "Anual", preco: 59.90, desc: "365 dias", tag: "50% OFF" },
+    { id: "vitalicio", nome: "Vitalício", preco: 97.00, desc: "pra sempre", tag: "MAIS VENDIDO" },
+  ],
+  limiteGratis: 5,
+};
+
+/* ======================= utilidades ======================= */
+const $ = id => document.getElementById(id);
+const brl = v => (Number(v)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem("orcapix_"+k); return v?JSON.parse(v):d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem("orcapix_"+k,JSON.stringify(v)); }catch(e){} }
+};
+function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
+function openModal(id){ if(id==="histModal") renderHist(); if(id==="premModal") renderPrem(); $(id).classList.add("on"); }
+function closeModal(id){ $(id).classList.remove("on"); }
+const hoje = () => new Date().toISOString().slice(0,10);
+const fmtData = iso => { if(!iso) return ""; const [y,m,d]=iso.split("-"); return `${d}/${m}/${y}`; };
+
+/* ======================= Pix BR Code (padrão EMV do Banco Central) ======================= */
+function semAcento(s){ return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9 .\-@]/g,"").toUpperCase().trim(); }
+function tlv(id,val){ return id + String(val.length).padStart(2,"0") + val; }
+function crc16(str){
+  let crc=0xFFFF;
+  for(let i=0;i<str.length;i++){
+    crc^=str.charCodeAt(i)<<8;
+    for(let j=0;j<8;j++) crc = (crc & 0x8000) ? ((crc<<1)^0x1021) : (crc<<1);
+    crc&=0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4,"0");
+}
+function normChave(k){
+  k=String(k||"").trim();
+  if(/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(k)) return k.toLowerCase();         // e-mail
+  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return k.toLowerCase(); // aleatória
+  const d=k.replace(/\D/g,"");
+  if(k.startsWith("+")) return "+"+d;                                    // telefone já com +
+  if(d.length===11 && /^\d{2}9/.test(d) && !validaCPF(d)) return "+55"+d; // celular sem DDI
+  if(d.length===13 && d.startsWith("55")) return "+"+d;
+  if(d.length===11 || d.length===14) return d;                           // CPF / CNPJ
+  return k;
+}
+function validaCPF(c){
+  if(c.length!==11||/^(\d)\1+$/.test(c)) return false;
+  let s=0; for(let i=0;i<9;i++) s+=+c[i]*(10-i); let r=(s*10)%11%10; if(r!==+c[9]) return false;
+  s=0; for(let i=0;i<10;i++) s+=+c[i]*(11-i); r=(s*10)%11%10; return r===+c[10];
+}
+function pixPayload({chave,nome,cidade,valor,txid,desc}){
+  const ma = tlv("00","br.gov.bcb.pix") + tlv("01",normChave(chave)) + (desc?tlv("02",semAcento(desc).slice(0,40)):"");
+  let p = tlv("00","01") + tlv("26",ma) + tlv("52","0000") + tlv("53","986");
+  if(valor>0) p += tlv("54",Number(valor).toFixed(2));
+  p += tlv("58","BR") + tlv("59",(semAcento(nome)||"RECEBEDOR").slice(0,25)) + tlv("60",(semAcento(cidade)||"BRASIL").slice(0,15));
+  p += tlv("62", tlv("05", (String(txid||"").replace(/[^A-Za-z0-9]/g,"").slice(0,25)) || "***"));
+  p += "6304";
+  return p + crc16(p);
+}
+function qrSvg(text){
+  if(typeof qrcode==="undefined") return "<div style='width:120px;height:120px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999'>QR indisponível offline</div>";
+  const q=qrcode(0,"M"); q.addData(text); q.make();
+  return q.createSvgTag({cellSize:4,margin:4,scalable:true});
+}
+
+/* ======================= Licença / Premium (usa keys.json) ======================= */
+let licenca = store.get("lic", null);
+const isPremium = () => !!(licenca && licenca.expira >= hoje());
+async function buscarKeys(){
+  const r = await fetch(CONFIG.keysUrl + "?t=" + Date.now(), {cache:"no-store"});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+async function ativarKey(){
+  const k = $("keyIn").value.trim().toUpperCase();
+  if(!k){ $("keyMsg").textContent="Digite sua key."; return; }
+  $("keyMsg").textContent="Verificando...";
+  try{
+    const lista = await buscarKeys();
+    const item = lista.find(x => String(x.key).toUpperCase()===k);
+    if(!item){ $("keyMsg").textContent="❌ Key não encontrada."; return; }
+    if(item.expira < hoje()){ $("keyMsg").textContent="⚠️ Key expirada em "+fmtData(item.expira)+". Renove abaixo."; return; }
+    licenca = {key:item.key,nome:item.nome,vip:item.vip,expira:item.expira,check:hoje()};
+    store.set("lic",licenca); aplicarPlano(); renderPrem(); render();
+    $("keyMsg").textContent="✅ Premium ativado! Obrigado, "+(item.nome||"")+" 💚";
+    toast("Premium ativado!");
+  }catch(e){ $("keyMsg").textContent="Não consegui verificar agora (sem internet?). Tente de novo."; }
+}
+async function revalidar(){
+  if(!licenca) return;
+  try{
+    const lista = await buscarKeys();
+    const item = lista.find(x => String(x.key).toUpperCase()===String(licenca.key).toUpperCase());
+    if(!item){ licenca=null; store.set("lic",null); }
+    else { licenca.expira=item.expira; licenca.vip=item.vip; licenca.check=hoje(); store.set("lic",licenca); }
+    aplicarPlano(); render();
+  }catch(e){ /* offline: mantém a licença em cache até a data de expiração */ }
+}
+function aplicarPlano(){
+  const p=isPremium();
+  $("planBadge").textContent = p ? "Premium" : "Grátis";
+  $("planBadge").className = "badge" + (p?"":" free");
+  document.querySelectorAll("[data-lock]").forEach(e=>e.style.display=p?"none":"");
+  $("adSlot").style.display = p ? "none" : "";
+}
+let planoSel = CONFIG.planos[1].id;
+function renderPrem(){
+  $("freeLimTxt").textContent = CONFIG.limiteGratis;
+  if(isPremium()){
+    $("premAtivo").style.display="";
+    $("premAtivo").innerHTML = `✅ <b>Premium ativo</b> — key ${esc(licenca.key)} · válida até <b>${fmtData(licenca.expira)}</b>`;
+  } else $("premAtivo").style.display="none";
+  $("plans").innerHTML = CONFIG.planos.map(p=>`
+    <div class="plan ${p.id===planoSel?"on":""}" onclick="planoSel='${p.id}';renderPrem()">
+      <div class="tag">${p.tag||"&nbsp;"}</div><div>${p.nome}</div><div class="p">${brl(p.preco)}</div><div class="hint" style="margin:0">${p.desc}</div>
+    </div>`).join("");
+  const pl = CONFIG.planos.find(p=>p.id===planoSel);
+  $("payQr").innerHTML = qrSvg(pixPlano(pl));
+}
+function pixPlano(pl){ return pixPayload({chave:CONFIG.pixDono,nome:CONFIG.pixNome,cidade:CONFIG.pixCidade,valor:pl.preco,txid:"ORCAPIX"+pl.id.toUpperCase(),desc:"OrcaPix "+pl.nome}); }
+function copiarPixPlano(){ const pl=CONFIG.planos.find(p=>p.id===planoSel); copiar(pixPlano(pl),"Código Pix copiado! Cole no app do banco."); }
+function enviarComprovante(){
+  const pl=CONFIG.planos.find(p=>p.id===planoSel);
+  const nome = $("eNome").value || "";
+  const msg = `Olá! Paguei o OrçaPix Premium *${pl.nome}* (${brl(pl.preco)}). Segue o comprovante 👇\nNome: ${nome}`;
+  window.open(`https://wa.me/${CONFIG.whatsDono}?text=${encodeURIComponent(msg)}`,"_blank");
+}
+
+/* ======================= Estado do documento ======================= */
+let tipo = "ORÇAMENTO";
+let itens = [];
+let logo = store.get("logo","");
+const campos = ["eNome","eDoc","eTel","eEnd","eCor","cNome","cDoc","cTel","cEnd","desc","frete","num","pChave","pNome","pCidade","data","valid","cond","obs"];
+const camposEmpresa = ["eNome","eDoc","eTel","eEnd","eCor","pChave","pNome","pCidade","cond"];
+
+function addItem(d={desc:"",qtd:1,val:""}){ itens.push(d); renderItens(); render(); }
+function renderItens(){
+  $("items").innerHTML = itens.map((it,i)=>`
+    <div class="row">
+      <input value="${esc(it.desc)}" placeholder="Ex.: Instalação de tomada" oninput="itens[${i}].desc=this.value;render()">
+      <input type="number" min="0" step="any" value="${esc(it.qtd)}" oninput="itens[${i}].qtd=this.value;render()">
+      <input type="number" min="0" step="0.01" value="${esc(it.val)}" placeholder="0,00" oninput="itens[${i}].val=this.value;render()">
+      <button class="x" title="Remover" onclick="itens.splice(${i},1);renderItens();render()">×</button>
+    </div>`).join("");
+}
+function totais(){
+  const sub = itens.reduce((s,it)=>s+(parseFloat(it.qtd)||0)*(parseFloat(it.val)||0),0);
+  const desc = parseFloat($("desc").value)||0, fr = parseFloat($("frete").value)||0;
+  return {sub,desc,fr,total:Math.max(0,sub-desc+fr)};
+}
+function proxNum(){ const n=store.get("seq",0)+1; return String(n).padStart(4,"0"); }
+
+function render(){
+  const P = isPremium();
+  const cor = P ? $("eCor").value : "#0f9d58";
+  $("doc").style.setProperty("--accent",cor);
+  const t = totais();
+  const v = id => $(id).value.trim();
+  const validade = (() => { const d=v("data"), n=parseInt(v("valid")); if(!d||!n||tipo==="RECIBO") return ""; const x=new Date(d+"T12:00"); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10); })();
+  const pixOk = $("pOn").checked && v("pChave") && t.total>0;
+  const payload = pixOk ? pixPayload({chave:v("pChave"),nome:v("pNome")||v("eNome"),cidade:v("pCidade"),valor:t.total,txid:tipo.slice(0,3)+v("num")}) : "";
+  const linhas = itens.filter(i=>i.desc||i.val).map(i=>{
+    const q=parseFloat(i.qtd)||0, u=parseFloat(i.val)||0;
+    return `<tr><td>${esc(i.desc)}</td><td class="r">${q.toLocaleString("pt-BR")}</td><td class="r">${brl(u)}</td><td class="r">${brl(q*u)}</td></tr>`;
+  }).join("") || `<tr><td colspan="4" style="color:#999;text-align:center">Adicione itens ao lado</td></tr>`;
+
+  const reciboTxt = tipo==="RECIBO" ? `<div class="box">Recebi(emos) de <b>${esc(v("cNome")||"__________")}</b> a importância de <b>${brl(t.total)}</b> (${extenso(t.total)}), referente aos itens abaixo, dando plena quitação.</div>` : "";
+
+  $("doc").innerHTML = `
+    <div class="dh">
+      <div>
+        ${P&&logo?`<img src="${logo}" alt="">`:""}
+        <div class="emp">${esc(v("eNome")||"Sua Empresa")}</div>
+        <div class="small">${[v("eDoc")&&("CPF/CNPJ: "+esc(v("eDoc"))),esc(v("eTel")),esc(v("eEnd"))].filter(Boolean).join("\n")}</div>
+      </div>
+      <div class="dt">
+        <div class="ttl">${tipo}</div>
+        <div class="small">Nº <b>${esc(v("num"))}</b>\nData: ${fmtData(v("data"))}${validade?"\nVálido até: "+fmtData(validade):""}</div>
+      </div>
+    </div>
+    <div class="box"><b>Cliente:</b> ${esc(v("cNome")||"—")}${v("cDoc")?" · "+esc(v("cDoc")):""}${v("cTel")?" · "+esc(v("cTel")):""}${v("cEnd")?"<br>"+esc(v("cEnd")):""}</div>
+    ${reciboTxt}
+    <table><thead><tr><th>Descrição</th><th class="r">Qtd</th><th class="r">Valor un.</th><th class="r">Total</th></tr></thead><tbody>${linhas}</tbody></table>
+    <div class="tot">
+      <div><span>Subtotal</span><span>${brl(t.sub)}</span></div>
+      ${t.desc?`<div><span>Desconto</span><span>- ${brl(t.desc)}</span></div>`:""}
+      ${t.fr?`<div><span>Frete / Taxa</span><span>${brl(t.fr)}</span></div>`:""}
+      <div class="g"><span>TOTAL</span><span>${brl(t.total)}</span></div>
+    </div>
+    ${v("cond")?`<p><b>Pagamento:</b> ${esc(v("cond"))}</p>`:""}
+    ${v("obs")?`<p class="small"><b>Observações:</b> ${esc(v("obs"))}</p>`:""}
+    ${pixOk?`<div class="pix"><div class="qrbox">${qrSvg(payload)}</div><div><b>Pague com Pix</b> — abra o app do seu banco e escaneie o QR Code.<br>Valor: <b>${brl(t.total)}</b> · Recebedor: ${esc(semAcento(v("pNome")||v("eNome")))}<code>${esc(payload)}</code></div></div>`:""}
+    ${$("assin").checked?`<div class="sign"><div>${esc(v("eNome")||"Emitente")}</div><div>${esc(v("cNome")||"Cliente")}</div></div>`:""}
+    ${P?"":`<div class="wm">Feito grátis com <b>OrçaPix</b> — crie o seu em orcapix · by NevesWare</div>`}
+  `;
+  salvarRascunho();
+}
+
+/* valor por extenso (para recibos) */
+function extenso(v){
+  const u=["","um","dois","três","quatro","cinco","seis","sete","oito","nove","dez","onze","doze","treze","quatorze","quinze","dezesseis","dezessete","dezoito","dezenove"];
+  const d=["","","vinte","trinta","quarenta","cinquenta","sessenta","setenta","oitenta","noventa"];
+  const c=["","cento","duzentos","trezentos","quatrocentos","quinhentos","seiscentos","setecentos","oitocentos","novecentos"];
+  const ate999=n=>{ if(n===100) return "cem"; const p=[]; if(n>=100){p.push(c[Math.floor(n/100)]);n%=100;} if(n>=20){p.push(d[Math.floor(n/10)]);n%=10;if(n)p.push(u[n]);} else if(n) p.push(u[n]); return p.join(" e "); };
+  const grupo=n=>{ if(n===0) return "zero"; const parts=[]; const mi=Math.floor(n/1e6), mil=Math.floor(n/1000)%1000, r=n%1000;
+    if(mi) parts.push(ate999(mi)+(mi>1?" milhões":" milhão")); if(mil) parts.push(mil===1?"mil":ate999(mil)+" mil"); if(r) parts.push(ate999(r));
+    return parts.join(r&&r<100||r%100===0&&r?" e ":" ").replace(/  +/g," "); };
+  v=Math.round((Number(v)||0)*100); const re=Math.floor(v/100), ce=v%100;
+  let s = re?grupo(re)+(re===1?" real":" reais"):"";
+  if(ce) s += (s?" e ":"")+ate999(ce)+(ce===1?" centavo":" centavos");
+  return s||"zero reais";
+}
+
+/* ======================= Ações ======================= */
+function coletar(){ const o={tipo,itens:JSON.parse(JSON.stringify(itens))}; campos.forEach(c=>o[c]=$(c).value); o.pOn=$("pOn").checked; o.assin=$("assin").checked; return o; }
+function aplicar(o){ tipo=o.tipo||"ORÇAMENTO"; itens=o.itens||[]; campos.forEach(c=>{ if(o[c]!==undefined) $(c).value=o[c]; }); if(o.pOn!==undefined)$("pOn").checked=o.pOn; if(o.assin!==undefined)$("assin").checked=o.assin; marcarTab(); renderItens(); render(); }
+function salvarRascunho(){ store.set("rasc",coletar()); const emp={}; camposEmpresa.forEach(c=>emp[c]=$(c).value); store.set("emp",emp); }
+function marcarTab(){ document.querySelectorAll("#tipoTabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.t===tipo)); }
+
+function salvarHist(silent){
+  const h=store.get("hist",[]);
+  const o=coletar(); const num=o.num;
+  const idx=h.findIndex(x=>x.num===num&&x.tipo===o.tipo);
+  if(idx<0 && !isPremium() && h.length>=CONFIG.limiteGratis){ if(!silent){ toast("Limite grátis atingido — vire Premium 💚"); openModal("premModal"); } return false; }
+  const reg={...o,total:totais().total,quando:Date.now()};
+  if(idx>=0) h[idx]=reg; else { h.unshift(reg); const seq=parseInt(num); if(seq) store.set("seq",Math.max(store.get("seq",0),seq)); }
+  store.set("hist",h); if(!silent) toast("Salvo no histórico ✔"); return true;
+}
+function renderHist(){
+  const h=store.get("hist",[]);
+  $("histList").innerHTML = h.length ? h.map((x,i)=>`
+    <div class="h"><div><b>${esc(x.tipo)} ${esc(x.num)}</b> · ${esc(x.cNome||"sem cliente")}<br><small style="color:var(--muted)">${new Date(x.quando).toLocaleDateString("pt-BR")} · ${brl(x.total)}</small></div>
+    <div class="actions"><button class="btn sm" onclick="abrirHist(${i})">Abrir</button><button class="btn sm" onclick="dupHist(${i})">Duplicar</button><button class="btn sm" onclick="delHist(${i})">🗑</button></div></div>`).join("")
+    : "<p style='color:var(--muted)'>Nada salvo ainda.</p>";
+  if(!isPremium()) $("histList").innerHTML += `<p class="hint">Plano grátis: ${h.length}/${CONFIG.limiteGratis} documentos.</p>`;
+}
+function abrirHist(i){ aplicar(store.get("hist",[])[i]); closeModal("histModal"); }
+function dupHist(i){ const o=store.get("hist",[])[i]; aplicar({...o,num:proxNum(),data:hoje()}); closeModal("histModal"); toast("Duplicado como novo documento"); }
+function delHist(i){ const h=store.get("hist",[]); h.splice(i,1); store.set("hist",h); renderHist(); }
+function novoDoc(){
+  salvarHist(true);
+  itens=[{desc:"",qtd:1,val:""}];
+  ["cNome","cDoc","cTel","cEnd","obs"].forEach(c=>$(c).value="");
+  $("desc").value=0; $("frete").value=0; $("num").value=proxNum(); $("data").value=hoje();
+  renderItens(); render(); toast("Novo documento");
+}
+function baixarPDF(){
+  salvarHist(true);
+  const t=document.title; document.title=`${tipo} ${$("num").value} - ${$("cNome").value||"cliente"}`;
+  window.print(); setTimeout(()=>document.title=t,500);
+}
+function pixAtual(){
+  const t=totais(); if(!$("pChave").value.trim()||t.total<=0) return "";
+  return pixPayload({chave:$("pChave").value,nome:$("pNome").value||$("eNome").value,cidade:$("pCidade").value,valor:t.total,txid:tipo.slice(0,3)+$("num").value});
+}
+function copiar(txt,msg){
+  if(!txt){ toast("Preencha a chave Pix e os valores"); return; }
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast(msg)).catch(()=>{ prompt("Copie o código:",txt); });
+}
+function copiarPix(){ copiar(pixAtual(),"Pix copia e cola copiado!"); }
+function enviarWA(){
+  salvarHist(true);
+  const t=totais(), num=$("num").value, cli=$("cNome").value.trim();
+  const lista=itens.filter(i=>i.desc).map(i=>`• ${i.desc} — ${(parseFloat(i.qtd)||0)}x ${brl(i.val)}`).join("\n");
+  let msg=`Olá${cli?" "+cli:""}! Segue o *${tipo.toLowerCase()} nº ${num}*:\n\n${lista}\n\n*Total: ${brl(t.total)}*`;
+  if($("cond").value) msg+=`\nPagamento: ${$("cond").value}`;
+  const p=pixAtual(); if(p&&$("pOn").checked) msg+=`\n\n💸 *Pix copia e cola:*\n${p}`;
+  msg+=`\n\n${$("eNome").value||""}`;
+  if(!isPremium()) msg+=`\n_Enviado com OrçaPix_`;
+  const tel=$("cTel").value.replace(/\D/g,""); const dest = tel ? (tel.length<=11?"55"+tel:tel) : "";
+  window.open(`https://wa.me/${dest}?text=${encodeURIComponent(msg)}`,"_blank");
+}
+
+/* ======================= Inicialização ======================= */
+document.querySelectorAll("#tipoTabs .tab").forEach(b=>b.onclick=()=>{ tipo=b.dataset.t; marcarTab(); render(); });
+campos.concat(["pOn","assin"]).forEach(c=>$(c).addEventListener("input",render));
+$("eCor").addEventListener("input",()=>{ if(!isPremium()){ toast("Cor personalizada é Premium ⭐"); } render(); });
+$("eLogo").addEventListener("change",e=>{
+  if(!isPremium()){ toast("Logo no documento é Premium ⭐"); e.target.value=""; openModal("premModal"); return; }
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image(), rd=new FileReader();
+  rd.onload=()=>{ img.onload=()=>{ const c=document.createElement("canvas"), s=Math.min(1,320/Math.max(img.width,img.height)); c.width=img.width*s; c.height=img.height*s; c.getContext("2d").drawImage(img,0,0,c.width,c.height); logo=c.toDataURL("image/png"); store.set("logo",logo); render(); }; img.src=rd.result; };
+  rd.readAsDataURL(f);
+});
+
+(function init(){
+  const r=store.get("rasc",null), emp=store.get("emp",{});
+  Object.entries(emp).forEach(([k,v])=>{ if($(k)) $(k).value=v; });
+  if(r){ aplicar(r); }
+  else { $("num").value=proxNum(); $("data").value=hoje(); itens=[{desc:"",qtd:1,val:""}]; renderItens(); }
+  aplicarPlano(); render(); revalidar();
+  if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>

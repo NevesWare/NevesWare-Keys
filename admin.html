@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>OrçaPix Admin — Gerar Keys</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#16202a;--muted:#5f6b78;--line:#e2e7ec;--brand:#0f9d58}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1418;--card:#182027;--ink:#e7edf2;--muted:#9aa7b3;--line:#2a3540}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+.w{max-width:720px;margin:0 auto;padding:20px 16px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:220px;font-family:ui-monospace,monospace;font-size:13px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.g{grid-template-columns:1fr}}
+button{padding:10px 14px;border-radius:10px;border:1px solid var(--brand);background:var(--brand);color:#fff;font-weight:700;cursor:pointer;margin-top:10px;margin-right:6px}
+button.s{background:transparent;color:var(--ink);border-color:var(--line)}
+.k{font-size:22px;font-weight:800;font-family:ui-monospace,monospace;color:var(--brand);margin-top:10px}
+small{color:var(--muted)}
+</style>
+</head>
+<body><div class="w">
+<h1>🔑 Gerador de Keys — OrçaPix</h1>
+<p><small>Use depois que o cliente mandar o comprovante. Esta página não envia nada para lugar nenhum.</small></p>
+
+<div class="c">
+  <div class="g">
+    <div><label>Nome do cliente</label><input id="nome" placeholder="Maria"></div>
+    <div><label>Plano</label>
+      <select id="plano"><option value="30">Mensal (30 dias)</option><option value="365" selected>Anual (365 dias)</option><option value="36500">Vitalício</option></select></div>
+    <div><label>Nível VIP</label><input id="vip" type="number" value="1" min="1"></div>
+    <div><label>Começa em</label><input id="ini" type="date"></div>
+  </div>
+  <button onclick="gerar()">Gerar key</button>
+  <div class="k" id="out"></div>
+  <div id="msgBox" style="display:none">
+    <label>Mensagem pronta para mandar ao cliente</label>
+    <textarea id="msg" style="min-height:110px"></textarea>
+    <button class="s" onclick="cp('msg')">Copiar mensagem</button>
+  </div>
+</div>
+
+<div class="c">
+  <label>Seu keys.json atual (cole aqui e a key nova é adicionada)</label>
+  <textarea id="json">[]</textarea>
+  <button class="s" onclick="cp('json')">Copiar keys.json</button>
+  <button class="s" onclick="limpar()">Remover keys expiradas</button>
+  <p><small>Depois cole o resultado no <b>keys.json</b> do GitHub (botão ✏️ editar → Commit). Em ~1 minuto a key funciona.</small></p>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+$("ini").value=new Date().toISOString().slice(0,10);
+fetch("keys.json?t="+Date.now()).then(r=>r.ok?r.text():null).then(t=>{ if(t) $("json").value=t.trim(); }).catch(()=>{});
+function rand(n){ const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b=new Uint32Array(n); crypto.getRandomValues(b); return [...b].map(x=>a[x%a.length]).join(""); }
+function gerar(){
+  let lista; try{ lista=JSON.parse($("json").value||"[]"); }catch(e){ alert("O JSON colado está inválido."); return; }
+  const d=new Date($("ini").value+"T12:00"); d.setDate(d.getDate()+parseInt($("plano").value));
+  const key="NW-"+rand(4)+"-"+rand(4);
+  const item={key,nome:$("nome").value.trim()||"Cliente",vip:parseInt($("vip").value)||1,expira:d.toISOString().slice(0,10)};
+  lista.push(item);
+  $("json").value=JSON.stringify(lista,null,2);
+  $("out").textContent=key;
+  const [y,m,dd]=item.expira.split("-");
+  $("msg").value=`Pagamento confirmado, ${item.nome}! 💚\n\nSua key OrçaPix Premium: *${key}*\nVálida até ${dd}/${m}/${y}.\n\nPra ativar: abra o OrçaPix → ⭐ Premium → cole a key → Ativar.`;
+  $("msgBox").style.display="";
+}
+function limpar(){
+  try{ const h=new Date().toISOString().slice(0,10); const l=JSON.parse($("json").value).filter(x=>x.expira>=h); $("json").value=JSON.stringify(l,null,2); }catch(e){ alert("JSON inválido"); }
+}
+function cp(id){ navigator.clipboard.writeText($(id).value).then(()=>alert("Copiado!")).catch(()=>{ $(id).select(); }); }
+</script>
+</body></html>
