@@ -353,23 +353,30 @@ function screenForgot() {
   draw();
 }
 
+/* "Jogar como anonimo" entra direto na conta do dono do app (com a familia ja cadastrada) */
+const OWNER = { key: 'dono', name: 'Neves', seed: '3' };
 function anonFlow() {
-  let prev = '';
-  try { const s = JSON.parse(localStorage.getItem('bilhao_save_anon') || 'null'); if (s) prev = s.player.name; } catch (e) {}
-  askText({ title: 'Jogar como anônimo', sub: 'Como quer ser chamado(a)?', icon: 'user', placeholder: 'Seu nome no jogo', value: prev, okLabel: 'Começar',
-    extra: '<p class="mute small">Seu progresso fica salvo só neste aparelho.</p>',
-    ok: function (v) {
-      const s = { type: 'anon', key: 'anon', name: v };
-      AUTH.set(s, true);
-      G.load('anon');
-      if (S) { S.player.name = v; G.save(); }
-      enterProfile(s);
-    } });
+  const s = { type: 'anon', key: OWNER.key, name: OWNER.name, owner: true };
+  AUTH.set(s, true);
+  enterProfile(s);
 }
-
+function ownerFresh(pl, prize) {
+  G.fresh(pl, prize || 1e9);
+  S.player.owner = true;
+  seedOwnerFamily();
+  G.save();
+}
 function enterProfile(s) {
-  G.load(s.key);
-  if (!S) G.fresh({ name: s.name, email: s.email || null, anon: s.type === 'anon' }, 1e9);
+  if (s.owner && localStorage.getItem('bilhao_owner_seed') !== OWNER.seed) {
+    // reset unico do save do dono: comeca de novo, com a familia cadastrada
+    localStorage.removeItem('bilhao_save_' + s.key);
+    G.key = s.key; ownerFresh({ name: s.name, email: null, anon: true, owner: true }, 1e9);
+    localStorage.setItem('bilhao_owner_seed', OWNER.seed);
+  } else {
+    try { G.load(s.key); } catch (e) { S = null; }
+    if (!S && s.owner) ownerFresh({ name: s.name, email: null, anon: true, owner: true }, 1e9);
+    else if (!S) G.fresh({ name: s.name, email: s.email || null, anon: s.type === 'anon' }, 1e9);
+  }
   if (s.type === 'acc') S.player.name = s.name;
   if (!S.started) screenLottery(); else startGame();
 }

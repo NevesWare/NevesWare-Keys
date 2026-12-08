@@ -58,14 +58,17 @@ function phoneRefresh() { if (PH) phoneGo(PH.app); drawHud(); if (UI.view === 'h
 
 /* ---- Banco ---- */
 function appBanco(b) {
-  const y = invYieldNet();
-  b.innerHTML = '<div class="bank-card"><div class="bc-top"><b>Banco Bilhão</b><span>Black</span></div><small>Saldo em conta</small><div class="bc-amt">' + money(S.conta) + '</div>' +
-    '<div class="bc-row"><div><small>Na mão</small><b>' + short(S.cash) + '</b></div><div><small>Investido</small><b>' + short(invested()) + '</b></div><div><small>Rende/mês</small><b class="up">' + short(y) + '</b></div></div><i class="bc-chip"></i></div>' +
+  const y = invYieldNet(), lk = invLocked(), out = invOutTotal(), dc = daysToClose();
+  b.innerHTML = '<div class="bank-card"><div class="bc-top"><b>Banco Bilhão</b><span>Black</span></div><small>Saldo em conta (livre)</small><div class="bc-amt">' + money(S.conta) + '</div>' +
+    '<div class="bc-row"><div><small>Na mão</small><b>' + short(S.cash) + '</b></div><div><small>' + ic('lock') + 'Investido</small><b>' + short(invested()) + '</b></div><div><small>Rende/mês</small><b class="up">' + short(y) + '</b></div></div><i class="bc-chip"></i></div>' +
+    '<div class="lock-note">' + ic('lock') + '<span>Investimento fica <b>travado</b>. Resgate só cai no <b>fechamento do mês</b>, depois de render · faltam <b>' + dc + ' dia' + (dc > 1 ? 's' : '') + '</b>' +
+      (lk ? '<br>Aplicado este mês (travado): <b>' + short(lk) + '</b>' : '') + (out ? '<br>Resgate agendado: <b class="up">' + short(out) + '</b>' : '') + '</span></div>' +
     '<div class="ph-acts">' + pa('dep', 'Depositar', 'plus') + pa('saq', 'Sacar', 'cash') + pa('inv', 'Investir', 'trend') + pa('ext', 'Extrato', 'file') + '</div>' +
     '<div class="lbl">Investimentos · taxa ao mês</div>' +
     Object.keys(INV).map(function (k) {
-      const I = INV[k];
-      return '<button class="row-item btnish" data-inv="' + k + '" style="--c:' + I.c + '"><i class="dot big"></i><span>' + I.n + '<small>' + S.rates[k].toString().replace('.', ',') + '% a.m.' + (I.vol ? ' · oscila ±' + I.vol + '%' : '') + (I.ir ? ' · IR 15%' : ' · isento') + '</small></span><b>' + short(S.inv[k]) + '</b></button>';
+      const I = INV[k], L = S.invLock[k] || 0, O = S.invOut[k] || 0;
+      return '<button class="row-item btnish" data-inv="' + k + '" style="--c:' + I.c + '"><i class="dot big"></i><span>' + I.n + '<small>' + S.rates[k].toString().replace('.', ',') + '% a.m.' + (I.vol ? ' · oscila ±' + I.vol + '%' : '') + (I.ir ? ' · IR 15%' : ' · isento') +
+        (L ? ' · <em class="lk">' + ic('lock') + short(L) + '</em>' : '') + (O ? ' · <em class="ok">' + ic('unlock') + short(O) + '</em>' : '') + '</small></span><b>' + short(S.inv[k]) + '</b></button>';
     }).join('') +
     '<p class="mute small">Taxas editáveis em Ajustes. Rendimento cai no fim de cada mês do jogo.</p>';
   b.onclick = function (e) {
@@ -88,15 +91,21 @@ function pickInv(cb) {
   w.body.onclick = function (e) { const b = e.target.closest('[data-k]'); if (b) { closeSheet(w); cb(b.dataset.k); } };
 }
 function invChoice(k) {
+  const L = S.invLock[k] || 0, O = S.invOut[k] || 0, av = redeemable(k), dc = daysToClose();
   const w = sheet({ title: INV[k].n, sub: INV[k].d, icon: 'trend', color: INV[k].c, cls: 'dlg', pause: true,
-    body: '<div class="ev-amt">' + money(S.inv[k]) + '</div><p class="mute center small">Rende ~' + short(S.inv[k] * S.rates[k] / 100) + ' por mês (bruto)</p>',
-    foot: '<button class="btn glass" data-r>Resgatar</button><button class="btn primary" data-a>Aplicar</button>' });
-  w.querySelector('[data-r]').onclick = function () { closeSheet(w); invDialog(k, false); };
+    body: '<div class="ev-amt">' + money(S.inv[k]) + '</div><p class="mute center small">Rende ~' + short(S.inv[k] * S.rates[k] / 100) + ' por mês (bruto)</p>' +
+      '<div class="stat-grid two"><div class="st glass"><small>' + ic('lock') + 'Travado (aplicado este mês)</small><b>' + short(L) + '</b></div><div class="st glass"><small>Pode agendar resgate</small><b>' + short(av) + '</b></div></div>' +
+      (O ? '<div class="info">' + ic('calendar') + 'Resgate de <b>' + short(O) + '</b> cai na conta no fechamento (' + dc + ' dia' + (dc > 1 ? 's' : '') + ').</div>' : '') +
+      '<p class="mute small center">Não dá pra tirar no meio do mês: o resgate é agendado e cai na conta no fim do mês, já com o rendimento.</p>',
+    foot: (O ? '<button class="btn glass" data-c>Cancelar resgate</button>' : '<button class="btn glass" data-r' + (av > 0 ? '' : ' disabled') + '>Agendar resgate</button>') + '<button class="btn primary" data-a>Aplicar</button>' });
+  const r = w.querySelector('[data-r]'); if (r) r.onclick = function () { closeSheet(w); invDialog(k, false); };
+  const c = w.querySelector('[data-c]'); if (c) c.onclick = function () { res(cancelRedeem(k)); closeSheet(w); phoneRefresh(); };
   w.querySelector('[data-a]').onclick = function () { closeSheet(w); invDialog(k, true); };
 }
 function invDialog(k, apply) {
-  askAmount({ title: (apply ? 'Aplicar em ' : 'Resgatar de ') + INV[k].n, icon: 'trend', color: INV[k].c, max: apply ? S.conta : S.inv[k],
-    ok: function (v) { const ok = res(apply ? invest(k, v) : redeem(k, v)); if (ok) phoneRefresh(); return ok; } });
+  askAmount({ title: (apply ? 'Aplicar em ' : 'Agendar resgate de ') + INV[k].n, sub: apply ? 'Fica travado até o fim do mês' : 'Cai na conta no fechamento do mês', icon: apply ? 'trend' : 'lock', color: INV[k].c, max: apply ? S.conta : redeemable(k),
+    okLabel: apply ? 'Aplicar e travar' : 'Agendar resgate',
+    ok: function (v) { const r = apply ? invest(k, v) : redeem(k, v); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok) { SFX.play(apply ? 'coin' : 'tap'); phoneRefresh(); } return r.ok; } });
 }
 function extrato(types) {
   const L = S.log.filter(function (l) { return !types || types.indexOf(l.ty) >= 0; }).slice(0, 120);
@@ -168,7 +177,7 @@ function appCartorio(b) {
 
 /* ---- Shopping (com sacola) ---- */
 function appShop(b) {
-  const cats = [['games', 'Games'], ['celulares', 'Celulares'], ['pcs', 'Computadores'], ['tvs', 'TV & Som'], ['roupas', 'Roupas'], ['tenis', 'Tênis'], ['bolsas', 'Bolsas'], ['relogios', 'Relógios'], ['joias', 'Joias'], ['presentes', 'Presentes'], ['piscinas', 'Piscinas'], ['conforto', 'Casa']];
+  const cats = [['games', 'Games'], ['celulares', 'Celulares'], ['pcs', 'Computadores'], ['tvs', 'TV & Som'], ['roupas', 'Roupas'], ['tenis', 'Tênis'], ['bolsas', 'Bolsas'], ['relogios', 'Relógios'], ['joias', 'Joias'], ['presentes', 'Presentes'], ['perfumes', 'Perfumes'], ['pets', 'Pets'], ['esportes', 'Esportes'], ['colecao', 'Arte'], ['eletro', 'Móveis'], ['piscinas', 'Piscinas'], ['conforto', 'Casa']];
   let cur = UI.shopCat || 'games';
   function inBag(id) { const l = S.cart.find(function (x) { return x.id === id; }); return l ? l.q : 0; }
   function draw() {
@@ -256,10 +265,10 @@ function openCart(after) {
 /* ---- Inventario (sem limite, com filtros) ---- */
 const INV_CATS = [
   ['all', 'Tudo', 'layers'], ['veic', 'Veículos', 'car'], ['imov', 'Imóveis', 'home'], ['tech', 'Tecnologia', 'gamepad'], ['moda', 'Moda', 'shirt'],
-  ['luxo', 'Relógios & Joias', 'watch'], ['lazer', 'Casa & Lazer', 'pool'], ['custom', 'Personalizado', 'sparkle'], ['exp', 'Experiências', 'globe'],
+  ['luxo', 'Relógios & Joias', 'watch'], ['lazer', 'Casa & Lazer', 'pool'], ['hobby', 'Hobbies & Pets', 'paw'], ['custom', 'Personalizado', 'sparkle'], ['exp', 'Experiências', 'globe'],
   ['gift', 'Presenteados', 'gift'], ['lar', 'Laranjas', 'alert'],
 ];
-function invCat(kind) { return { carro: 'veic', moto: 'veic', barco: 'veic', aero: 'veic', imovel: 'imov', tech: 'tech', moda: 'moda', luxo: 'luxo', casaextra: 'lazer', custom: 'custom', exp: 'exp', presente: 'exp', caridade: 'exp' }[kind] || 'custom'; }
+function invCat(kind) { return { carro: 'veic', moto: 'veic', barco: 'veic', aero: 'veic', imovel: 'imov', tech: 'tech', moda: 'moda', luxo: 'luxo', casaextra: 'lazer', hobby: 'hobby', custom: 'custom', exp: 'exp', presente: 'exp', caridade: 'exp' }[kind] || 'custom'; }
 function invEntries() {
   const out = [];
   S.assets.forEach(function (a) {
@@ -412,7 +421,7 @@ function openSettings() {
         vr('daySecs', 'Segundos reais por dia', S.cfg.daySecs + 's', 'refresh') +
         vr('itcmd', 'ITCMD (imposto de doação)', S.cfg.itcmd + '%', 'file') +
         Object.keys(INV).map(function (k) { return vr('rate_' + k, 'Taxa ' + INV[k].n, String(S.rates[k]).replace('.', ',') + '% a.m.', 'trend'); }).join('') +
-        sw('events', S.cfg.events, 'Eventos aleatórios', 'Pedidos de ajuda, golpes, negócios', 'bell') +
+        sw('events', S.cfg.events, 'Eventos aleatórios', 'Golpes do Pix e propostas de negócio (família não pede nada)', 'bell') +
         sw('monthPopup', PREFS.monthPopup !== false, 'Resumo no fim do mês', null, 'calendar') +
       '</div>' : '') +
       '<div class="lbl">Conta</div><div class="glass set-card">' +
@@ -444,7 +453,7 @@ function openSettings() {
     }
     if (x && x.dataset.x === 'logout') confirmBox({ title: 'Sair?', text: 'Seu progresso fica salvo.', okLabel: 'Sair', onOk: function () { closeSheet(w); logout(); } });
     if (x && x.dataset.x === 'reset') confirmBox({ title: 'Começar um novo jogo?', text: 'Todo o progresso será apagado.', danger: true, okLabel: 'Apagar e recomeçar', onOk: function () {
-      const pl = S.player, pz = S.prize; stopGame(); G.fresh(pl, pz); closeSheet(w); screenLottery(); } });
+      const pl = S.player, pz = S.prize; stopGame(); if (pl.owner) ownerFresh(pl, pz); else G.fresh(pl, pz); closeSheet(w); screenLottery(); } });
   };
   function numAsk(t, val, mn, mx, set, dec) {
     askText({ title: t, value: String(val).replace('.', ','), fieldIcon: 'sliders', okLabel: 'Salvar', ok: function (s) {

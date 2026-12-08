@@ -78,7 +78,7 @@ def arsc(pkg, path):
     return struct.pack('<HHII', 0x0002, 12, 12 + len(body), 1) + body
 
 S, D, H, B = T_STR, T_DEC, T_HEX, T_BOOL
-man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 2), ('versionName', S, '1.1.0')], [
+man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 3), ('versionName', S, '1.2.0')], [
     ('uses-sdk', [('minSdkVersion', D, 24), ('targetSdkVersion', D, 34)], []),
     ('uses-permission', [('name', S, 'android.permission.VIBRATE')], []),
     ('application', [('label', S, 'Bilhão'), ('icon', T_REF, 0x7f010000), ('theme', T_REF, 0x0103000a),

@@ -15,6 +15,7 @@ const KINDS = {
   exp:       { label: 'Experiência', consumable: 1, icon: 'globe' },
   presente:  { label: 'Presente', consumable: 1, giftOnly: 1, icon: 'gift' },
   caridade:  { label: 'Doação', consumable: 1, charity: 1, icon: 'heart' },
+  hobby:     { label: 'Hobbies & Pets', dep: -0.008, cost: 0.004, icon: 'paw' },
   custom:    { label: 'Personalizado', dep: 0, cost: 0, icon: 'sparkle' },
 };
 
@@ -30,18 +31,18 @@ const LEVELS = [
 const k = 1e3, M = 1e6;
 
 const CARS = {
-  'Fiat': { m: [['Mobi', 78*k], ['Argo', 98*k], ['Cronos', 108*k], ['Pulse', 118*k], ['Fastback Abarth', 160*k], ['Strada', 112*k], ['Toro', 165*k], ['Titano', 255*k], ['500e', 215*k]] },
-  'Volkswagen': { m: [['Polo', 98*k], ['Virtus', 125*k], ['Nivus', 138*k], ['T-Cross', 155*k], ['Tera', 112*k], ['Taos', 205*k], ['Saveiro', 102*k], ['Amarok V6', 295*k], ['Jetta GLI', 235*k], ['ID.4', 300*k]] },
-  'Chevrolet': { m: [['Onix', 96*k], ['Onix Plus', 108*k], ['Tracker', 135*k], ['Spin', 122*k], ['Montana', 128*k], ['S10 High Country', 290*k], ['Trailblazer', 300*k], ['Equinox EV', 330*k], ['Silverado', 520*k], ['Corvette Z06', 1.4*M]] },
-  'Toyota': { m: [['Yaris', 112*k], ['Corolla', 165*k], ['Corolla Cross', 185*k], ['Hilux SRX', 320*k], ['SW4 Diamond', 410*k], ['RAV4 Híbrido', 340*k], ['Camry', 335*k], ['GR Corolla', 420*k], ['Land Cruiser 300', 950*k]] },
-  'Honda': { m: [['City Hatch', 122*k], ['City Sedan', 128*k], ['WR-V', 140*k], ['HR-V', 165*k], ['ZR-V', 225*k], ['Civic Híbrido', 265*k], ['Civic Type R', 430*k], ['CR-V', 330*k], ['Accord', 300*k]] },
-  'Hyundai': { m: [['HB20', 92*k], ['HB20S', 106*k], ['Creta', 145*k], ['Creta N Line', 175*k], ['Tucson', 230*k], ['Santa Fe', 360*k], ['Ioniq 5', 345*k]] },
+  'Fiat': { m: [['Uno Way (seminovo)', 45*k], ['Grand Siena', 82*k], ['Doblò', 105*k], ['Fiorino', 95*k], ['Ducato', 230*k], ['Mobi', 78*k], ['Argo', 98*k], ['Cronos', 108*k], ['Pulse', 118*k], ['Fastback Abarth', 160*k], ['Strada', 112*k], ['Toro', 165*k], ['Titano', 255*k], ['500e', 215*k]] },
+  'Volkswagen': { m: [['Gol (seminovo)', 52*k], ['Up! TSI (seminovo)', 58*k], ['Fusca 1974 restaurado', 75*k], ['Kombi 1975 restaurada', 120*k], ['Golf GTI', 260*k], ['ID. Buzz', 450*k], ['Polo', 98*k], ['Virtus', 125*k], ['Nivus', 138*k], ['T-Cross', 155*k], ['Tera', 112*k], ['Taos', 205*k], ['Saveiro', 102*k], ['Amarok V6', 295*k], ['Jetta GLI', 235*k], ['ID.4', 300*k]] },
+  'Chevrolet': { m: [['Opala 1979 restaurado', 140*k], ['Camaro SS', 450*k], ['Blazer EV', 480*k], ['Tahoe', 650*k], ['Onix', 96*k], ['Onix Plus', 108*k], ['Tracker', 135*k], ['Spin', 122*k], ['Montana', 128*k], ['S10 High Country', 290*k], ['Trailblazer', 300*k], ['Equinox EV', 330*k], ['Silverado', 520*k], ['Corvette Z06', 1.4*M]] },
+  'Toyota': { m: [['Etios (seminovo)', 55*k], ['Prius', 230*k], ['Supra GR', 520*k], ['Bandeirante 1990', 160*k], ['Yaris', 112*k], ['Corolla', 165*k], ['Corolla Cross', 185*k], ['Hilux SRX', 320*k], ['SW4 Diamond', 410*k], ['RAV4 Híbrido', 340*k], ['Camry', 335*k], ['GR Corolla', 420*k], ['Land Cruiser 300', 950*k]] },
+  'Honda': { m: [['Fit (seminovo)', 75*k], ['Civic Si (seminovo)', 150*k], ['NSX', 1.8*M], ['City Hatch', 122*k], ['City Sedan', 128*k], ['WR-V', 140*k], ['HR-V', 165*k], ['ZR-V', 225*k], ['Civic Híbrido', 265*k], ['Civic Type R', 430*k], ['CR-V', 330*k], ['Accord', 300*k]] },
+  'Hyundai': { m: [['Kona Híbrido', 200*k], ['Ioniq 6', 380*k], ['Palisade', 450*k], ['HB20', 92*k], ['HB20S', 106*k], ['Creta', 145*k], ['Creta N Line', 175*k], ['Tucson', 230*k], ['Santa Fe', 360*k], ['Ioniq 5', 345*k]] },
   'Renault': { m: [['Kwid', 76*k], ['Kardian', 118*k], ['Duster', 128*k], ['Oroch', 148*k], ['Boreal', 180*k], ['Megane E-Tech', 280*k]] },
   'Nissan': { m: [['Versa', 115*k], ['Kicks', 150*k], ['Sentra', 180*k], ['Frontier', 290*k], ['Leaf', 240*k]] },
-  'Jeep': { m: [['Renegade', 142*k], ['Compass', 205*k], ['Commander', 260*k], ['Grand Cherokee 4xe', 520*k], ['Wrangler Rubicon', 480*k]] },
+  'Jeep': { m: [['Gladiator', 520*k], ['Wagoneer S', 600*k], ['Renegade', 142*k], ['Compass', 205*k], ['Commander', 260*k], ['Grand Cherokee 4xe', 520*k], ['Wrangler Rubicon', 480*k]] },
   'Mitsubishi': { m: [['L200 Triton', 275*k], ['Triton Savana', 290*k], ['Eclipse Cross', 205*k], ['Pajero Sport', 340*k], ['Outlander', 310*k], ['ASX', 160*k]] },
-  'Ford': { m: [['Territory', 225*k], ['Bronco Sport', 285*k], ['Maverick Híbrida', 250*k], ['Ranger XLT', 285*k], ['Ranger Raptor', 455*k], ['F-150 Lariat', 520*k], ['Mustang GT', 540*k], ['Mustang Mach-E', 490*k]] },
-  'BYD': { m: [['Dolphin Mini', 120*k], ['Dolphin', 150*k], ['King', 180*k], ['Song Pro', 200*k], ['Song Plus', 240*k], ['Seal', 300*k], ['Tan', 530*k], ['Han', 560*k]] },
+  'Ford': { m: [['Ka (seminovo)', 48*k], ['EcoSport (seminovo)', 75*k], ['Bronco Raptor', 780*k], ['GT', 7.5*M], ['Territory', 225*k], ['Bronco Sport', 285*k], ['Maverick Híbrida', 250*k], ['Ranger XLT', 285*k], ['Ranger Raptor', 455*k], ['F-150 Lariat', 520*k], ['Mustang GT', 540*k], ['Mustang Mach-E', 490*k]] },
+  'BYD': { m: [['Seagull', 99*k], ['Shark (picape híbrida)', 380*k], ['Yangwang U8', 1.6*M], ['Denza D9', 520*k], ['Dolphin Mini', 120*k], ['Dolphin', 150*k], ['King', 180*k], ['Song Pro', 200*k], ['Song Plus', 240*k], ['Seal', 300*k], ['Tan', 530*k], ['Han', 560*k]] },
   'GWM': { m: [['Ora 03', 150*k], ['Haval H6', 225*k], ['Haval H6 GT', 300*k], ['Tank 300', 360*k], ['Poer', 270*k]] },
   'Caoa Chery': { m: [['Tiggo 5x', 145*k], ['Tiggo 7', 175*k], ['Tiggo 8', 215*k], ['iCar', 120*k]] },
   'Peugeot': { m: [['208', 102*k], ['2008', 142*k], ['3008', 250*k], ['e-208', 180*k]] },
@@ -49,19 +50,28 @@ const CARS = {
   'RAM': { m: [['Rampage', 255*k], ['1500 Rebel', 520*k], ['2500 Laramie', 480*k], ['3500', 520*k]] },
   'Kia': { m: [['Sportage', 230*k], ['Niro', 220*k], ['EV9', 700*k], ['Carnival', 400*k]] },
   'Volvo': { m: [['EX30', 235*k], ['XC40', 310*k], ['XC60', 390*k], ['XC90', 570*k]] },
-  'BMW': { m: [['320i', 335*k], ['X1', 310*k], ['X3', 460*k], ['X5', 720*k], ['M2', 700*k], ['M3 Competition', 820*k], ['X6 M', 1.2*M], ['M5', 1.1*M], ['i7', 1.35*M]] },
-  'Mercedes-Benz': { m: [['A 200', 300*k], ['C 300', 410*k], ['GLA', 340*k], ['GLC', 460*k], ['E 300', 610*k], ['S 500', 1.25*M], ['AMG GT 63', 1.55*M], ['G 63 AMG', 2.2*M], ['Maybach S 680', 3.6*M]] },
+  'BMW': { m: [['iX', 690*k], ['Z4 M40i', 560*k], ['M4 CSL', 1.3*M], ['XM', 1.4*M], ['320i', 335*k], ['X1', 310*k], ['X3', 460*k], ['X5', 720*k], ['M2', 700*k], ['M3 Competition', 820*k], ['X6 M', 1.2*M], ['M5', 1.1*M], ['i7', 1.35*M]] },
+  'Mercedes-Benz': { m: [['CLA', 330*k], ['Sprinter (motorhome)', 900*k], ['EQS SUV', 980*k], ['AMG SL 63', 1.6*M], ['AMG One', 25*M], ['A 200', 300*k], ['C 300', 410*k], ['GLA', 340*k], ['GLC', 460*k], ['E 300', 610*k], ['S 500', 1.25*M], ['AMG GT 63', 1.55*M], ['G 63 AMG', 2.2*M], ['Maybach S 680', 3.6*M]] },
   'Audi': { m: [['A3 Sedan', 280*k], ['Q3', 300*k], ['Q5', 420*k], ['RS 3', 560*k], ['RS Q8', 1.3*M], ['RS 6 Avant', 1.15*M], ['RS e-tron GT', 1.2*M]] },
-  'Porsche': { m: [['Macan', 620*k], ['Cayenne', 820*k], ['Panamera', 1*M], ['Taycan', 800*k], ['911 Carrera', 1.05*M], ['911 Turbo S', 2.1*M], ['911 GT3 RS', 2.6*M]] },
+  'Porsche': { m: [['718 Cayman GT4 RS', 1.3*M], ['Taycan Turbo GT', 2*M], ['918 Spyder', 15*M], ['Macan', 620*k], ['Cayenne', 820*k], ['Panamera', 1*M], ['Taycan', 800*k], ['911 Carrera', 1.05*M], ['911 Turbo S', 2.1*M], ['911 GT3 RS', 2.6*M]] },
   'Land Rover': { m: [['Range Rover Evoque', 410*k], ['Discovery', 650*k], ['Defender 110', 720*k], ['Range Rover Sport', 950*k], ['Range Rover', 1.7*M]] },
   'Lexus': { m: [['UX', 300*k], ['NX', 420*k], ['RX', 560*k], ['LX', 1.1*M]] },
   'Maserati': { lvl: 1, m: [['Grecale', 720*k], ['Levante', 1*M], ['MC20', 2.6*M]] },
   'Aston Martin': { lvl: 1, m: [['Vantage', 2.2*M], ['DBX 707', 2.5*M], ['DB12', 2.9*M]] },
   'Bentley': { lvl: 1, m: [['Bentayga', 3.4*M], ['Continental GT', 4*M], ['Flying Spur', 3.8*M]] },
   'McLaren': { lvl: 1, m: [['GTS', 2.8*M], ['Artura', 3.2*M], ['750S', 4.5*M]] },
-  'Ferrari': { lvl: 1, m: [['Roma Spider', 3.2*M], ['296 GTB', 4*M], ['12Cilindri', 6.5*M], ['SF90 Stradale', 6*M], ['Purosangue', 7*M]] },
-  'Lamborghini': { lvl: 1, m: [['Urus SE', 3.6*M], ['Huracán STO', 4.5*M], ['Temerario', 5*M], ['Revuelto', 6.5*M]] },
+  'Ferrari': { lvl: 1, m: [['F8 Tributo (seminova)', 3.5*M], ['Daytona SP3', 25*M], ['LaFerrari', 35*M], ['Roma Spider', 3.2*M], ['296 GTB', 4*M], ['12Cilindri', 6.5*M], ['SF90 Stradale', 6*M], ['Purosangue', 7*M]] },
+  'Lamborghini': { lvl: 1, m: [['Countach LPI 800-4', 22*M], ['Miura 1969', 18*M], ['Urus SE', 3.6*M], ['Huracán STO', 4.5*M], ['Temerario', 5*M], ['Revuelto', 6.5*M]] },
   'Rolls-Royce': { lvl: 2, m: [['Ghost', 5*M], ['Cullinan', 6.2*M], ['Spectre', 6.5*M], ['Phantom', 8*M]] },
+  'Tesla': { m: [['Model 3', 380*k], ['Model Y', 420*k], ['Model S Plaid', 850*k], ['Model X Plaid', 950*k], ['Cybertruck', 1.1*M]] },
+  'Mini': { m: [['Cooper S', 290*k], ['Countryman', 320*k], ['John Cooper Works', 360*k]] },
+  'Jaguar': { m: [['F-Pace', 600*k], ['F-Type R', 900*k]] },
+  'Alfa Romeo': { m: [['Tonale', 330*k], ['Giulia Quadrifoglio', 900*k]] },
+  'Cadillac': { m: [['Lyriq', 700*k], ['Escalade', 1.2*M]] },
+  'Zeekr': { m: [['X', 260*k], ['001', 420*k]] },
+  'Omoda & Jaecoo': { m: [['Omoda 5', 160*k], ['Jaecoo 7', 190*k]] },
+  'Lotus': { lvl: 1, m: [['Emira', 1.3*M], ['Eletre', 1.8*M], ['Evija', 15*M]] },
+  'Rimac': { lvl: 3, m: [['Nevera', 16*M]] },
   'Bugatti': { lvl: 3, m: [['Chiron Super Sport', 28*M], ['Tourbillon', 42*M]] },
   'Koenigsegg': { lvl: 3, m: [['Gemera', 20*M], ['Jesko Absolut', 25*M]] },
   'Pagani': { lvl: 3, m: [['Utopia', 30*M]] },
@@ -80,6 +90,9 @@ const MOTOS = {
   'KTM': { m: [['390 Duke', 36*k], ['390 Adventure', 42*k], ['890 Duke R', 80*k], ['1390 Super Duke R', 135*k]] },
   'Shineray': { m: [['Jet 50', 8*k], ['Worker 125', 11*k], ['Rio 125', 12*k]] },
   'Haojue': { m: [['DK 150', 14*k], ['Master Ride 150', 15*k], ['NK 150', 16*k]] },
+  'Vespa': { m: [['Primavera 150', 30*k], ['GTS 300', 48*k]] },
+  'Indian': { m: [['Scout Bobber', 95*k], ['Chieftain', 160*k]] },
+  'MV Agusta': { m: [['Brutale 800', 110*k], ['Rush 1000', 260*k]] },
   'Voltz': { m: [['EV1 Sport', 15*k], ['EVS', 22*k]] },
 };
 
@@ -90,17 +103,23 @@ const LISTS = {
   casas: { kind: 'imovel', items: [['Casa popular (interior SP)', 280*k, { vagas: 1 }], ['Casa térrea (Campinas)', 650*k, { vagas: 2 }], ['Sobrado (Curitiba)', 1.1*M, { vagas: 3 }], ['Casa em condomínio (Goiânia)', 2.2*M, { vagas: 4 }], ['Casa de praia (Ubatuba)', 3.5*M, { vagas: 3 }], ['Casa no Lago Sul (Brasília)', 9*M, { vagas: 6 }], ['Mansão no Morumbi (SP)', 18*M, { vagas: 8, lvl: 1 }], ['Mansão em Alphaville', 25*M, { vagas: 10, lvl: 1 }], ['Mansão na Barra (RJ)', 30*M, { vagas: 10, lvl: 1 }], ['Mansão em Jurerê (Floripa)', 35*M, { vagas: 8, lvl: 2 }]] },
   aptos: { kind: 'imovel', items: [['Kitnet (centro SP)', 220*k, { vagas: 0 }], ['Apê 2 quartos (BH)', 450*k, { vagas: 1 }], ['Apê 3 quartos (Porto Alegre)', 900*k, { vagas: 2 }], ['Apê alto padrão (Itaim Bibi)', 4.5*M, { vagas: 3 }], ['Apê em Miami', 15*M, { vagas: 2, lvl: 1 }], ['Cobertura no Leblon (RJ)', 25*M, { vagas: 4, lvl: 1 }], ['Cobertura duplex (Balneário Camboriú)', 40*M, { vagas: 5, lvl: 2 }]] },
   rural: { kind: 'imovel', items: [['Chácara (Atibaia)', 1.5*M, { vagas: 4 }], ['Sítio (Sul de Minas)', 2.5*M, { vagas: 5 }], ['Casa em Orlando (EUA)', 5*M, { vagas: 3 }], ['Quinta em Portugal', 25*M, { vagas: 6, lvl: 1 }], ['Fazenda de café (MG)', 35*M, { vagas: 12, lvl: 2 }], ['Fazenda de gado (MT)', 60*M, { vagas: 20, lvl: 2 }], ['Ilha particular (Angra)', 120*M, { vagas: 6, lvl: 3 }]] },
+  pets: { kind: 'hobby', items: [['Golden Retriever com pedigree', 6*k], ['Bulldog Francês', 8*k], ['Spitz Alemão', 9*k], ['Gato Maine Coon', 7*k], ['Papagaio legalizado', 6*k], ['Aquário marinho completo', 40*k], ['Cavalo Mangalarga', 80*k], ['Cavalo Quarto de Milha campeão', 600*k, { lvl: 1 }], ['Haras completo', 12*M, { lvl: 2 }]] },
+  esportes: { kind: 'hobby', items: [['Bike speed Specialized', 25*k], ['Bike elétrica', 18*k], ['Prancha de surf custom', 4*k], ['Kit de golfe Titleist', 15*k], ['Kart profissional', 45*k], ['Equipamento de mergulho', 20*k], ['Kit de pesca esportiva', 12*k], ['Drone DJI Mavic', 15*k], ['Mesa de sinuca oficial', 30*k], ['Simulador de corrida', 80*k], ['Paraquedismo (curso AFF)', 18*k]] },
+  colecao: { kind: 'luxo', items: [['Camisa autografada do Pelé', 90*k], ['Coleção de tênis raros', 250*k], ['Cartas Pokémon raras', 120*k], ['Quadro de artista brasileiro', 300*k], ['Escultura de bronze', 450*k], ['Obra de Tarsila (réplica museu)', 1*M], ['Quadro de Romero Britto', 600*k], ['Obra de Portinari', 8*M, { lvl: 1 }], ['Quadro de Picasso', 120*M, { lvl: 3 }]] },
+  eletro: { kind: 'casaextra', items: [['Geladeira inverse premium', 25*k], ['Cozinha planejada', 120*k], ['Móveis planejados (casa toda)', 300*k], ['Ar-condicionado em todos os cômodos', 60*k], ['Cama king com colchão premium', 40*k], ['Sofá de couro italiano', 70*k], ['Lustre de cristal', 90*k], ['Sala de cinema privada', 900*k], ['Elevador residencial', 250*k], ['Gerador de energia', 150*k]] },
   piscinas: { kind: 'casaextra', items: [['Piscina simples', 60*k], ['Piscina aquecida', 150*k], ['Hidromassagem / Spa', 80*k], ['Piscina borda infinita', 600*k]] },
   conforto: { kind: 'casaextra', items: [['Churrasqueira gourmet', 90*k], ['Energia solar', 80*k], ['Automação residencial', 120*k], ['Academia em casa', 120*k], ['Adega climatizada', 150*k], ['Home theater', 250*k], ['Quadra de tenis', 400*k], ['Heliponto', 900*k, { lvl: 1 }]] },
   games: { kind: 'tech', items: [['Nintendo Switch 2', 4.5*k], ['Xbox Series S', 3*k], ['PlayStation 5 Slim', 4*k], ['Xbox Series X', 5*k], ['PlayStation 5 Pro', 7*k], ['Steam Deck OLED', 5.5*k], ['Meta Quest 3', 4.3*k], ['Cadeira gamer', 2.5*k], ['PC Gamer RTX 5090', 45*k], ['Setup gamer completo', 80*k]] },
   celulares: { kind: 'tech', items: [['Motorola Edge', 3.5*k], ['iPhone 17', 8*k], ['Xiaomi 15 Ultra', 9*k], ['Galaxy S25 Ultra', 10*k], ['iPhone 17 Pro Max', 13*k], ['Galaxy Z Fold7', 14*k]] },
   pcs: { kind: 'tech', items: [['MacBook Air', 12*k], ['iPad Pro', 15*k], ['Notebook gamer', 20*k], ['MacBook Pro M5 Max', 35*k], ['Apple Vision Pro', 40*k]] },
   tvs: { kind: 'tech', items: [['AirPods Pro', 2.5*k], ['Caixa JBL Boombox', 3.5*k], ['Soundbar Dolby Atmos', 8*k], ['Smart TV 85" 4K', 15*k], ['Paredão de som', 60*k], ['TV OLED 97"', 150*k]] },
+  perfumes: { kind: 'moda', items: [['Kit de perfumes nacionais', 1.5*k], ['Dior Sauvage', 1.2*k], ['Chanel N°5', 1.6*k], ['Tom Ford Oud Wood', 3*k], ['Creed Aventus', 4*k], ['Coleção Maison Francis Kurkdjian', 15*k]] },
   roupas: { kind: 'moda', items: [['Camisa oficial do time', 700], ['Polo Lacoste', 800], ['Óculos Ray-Ban', 1.2*k], ['Kit Nike / Adidas', 3*k], ['Óculos Prada', 3.5*k], ['Guarda-roupa novo', 5*k], ['Moletom Balenciaga', 9*k], ['Terno sob medida', 15*k], ['Jaqueta Gucci', 25*k], ['Vestido de grife', 40*k]] },
   tenis: { kind: 'moda', items: [['Nike Dunk', 1.2*k], ['Air Jordan 1', 1.8*k], ['New Balance 990', 2*k], ['Yeezy 350', 3*k], ['Balenciaga Triple S', 9*k], ['Louis Vuitton Trainer', 12*k]] },
   bolsas: { kind: 'moda', items: [['Prada Re-Edition', 15*k], ['Louis Vuitton Neverfull', 18*k], ['Gucci Marmont', 20*k], ['Chanel Classic Flap', 75*k], ['Hermès Birkin', 300*k]] },
   relogios: { kind: 'luxo', items: [['Casio G-Shock', 1.2*k], ['Apple Watch Ultra 3', 9*k], ['Tag Heuer Carrera', 40*k], ['Omega Speedmaster', 60*k], ['Rolex Submariner', 110*k], ['Rolex Daytona', 300*k], ['Audemars Piguet Royal Oak', 700*k], ['Patek Philippe Nautilus', 1.5*M, { lvl: 1 }], ['Richard Mille RM 011', 3.5*M, { lvl: 2 }]] },
   joias: { kind: 'luxo', items: [['Colar Tiffany', 30*k], ['Corrente de ouro 18k', 40*k], ['Brinco de diamante', 50*k], ['Pulseira Cartier Love', 60*k], ['Anel de diamante 1ct', 80*k]] },
+  passeios: { kind: 'exp', items: [['Rodízio de churrasco pra família toda', 3*k], ['Final de semana em Campos do Jordão', 8*k], ['Jantar no restaurante do Fasano', 6*k], ['Dia de spa', 5*k], ['Show particular de pagode', 150*k], ['Camarote no Carnaval da Sapucaí', 60*k], ['Jogo da Seleção (camarote)', 40*k], ['Voo de balão na Capadócia', 25*k], ['Passeio de helicóptero no Rio', 6*k]] },
   viagens: { kind: 'exp', items: [['Fernando de Noronha', 50*k], ['Disney com a família', 120*k], ['Japão 20 dias', 150*k], ['Europa 30 dias', 180*k], ['Maldivas', 200*k], ['Dubai de luxo', 250*k], ['Cruzeiro de luxo', 300*k], ['Volta ao mundo', 1*M], ['Viagem ao espaço', 3.5*M, { lvl: 2 }]] },
   eventos: { kind: 'exp', items: [['Rock in Rio VIP', 15*k], ['Show no camarote', 20*k], ['Fórmula 1 (Paddock)', 80*k], ['Copa do Mundo (pacote)', 120*k], ['Super Bowl', 150*k], ['Festa de aniversário épica', 500*k], ['Casamento dos sonhos', 2*M]] },
   presentes: { kind: 'presente', items: [['Buquê de flores', 400], ['Cesta de café premium', 800], ['Festa surpresa', 30*k], ['Quitar as dívidas', 100*k], ['Viagem dos sonhos', 100*k], ['Cirurgia / tratamento', 200*k], ['Reforma da casa', 250*k], ['Pagar a faculdade', 300*k], ['Plano de saúde vitalício', 500*k], ['Abrir um negócio pra ele(a)', 500*k]] },
@@ -140,7 +159,7 @@ const CITIES = [
 const LAND_SIZES = [250, 500, 1000, 2500, 5000, 20000, 100000];
 
 /* Relacoes para adicionar pessoas */
-const RELS_FAM = ['Mãe', 'Pai', 'Irmã', 'Irmão', 'Filha', 'Filho', 'Esposa', 'Marido', 'Namorada', 'Namorado', 'Avó', 'Avô', 'Tia', 'Tio', 'Prima', 'Primo', 'Sobrinha', 'Sobrinho', 'Sogra', 'Sogro', 'Madrinha', 'Padrinho'];
+const RELS_FAM = ['Mãe', 'Pai', 'Irmã', 'Irmão', 'Filha', 'Filho', 'Esposa', 'Marido', 'Namorada', 'Namorado', 'Avó', 'Avô', 'Tia', 'Tio', 'Prima', 'Primo', 'Sobrinha', 'Sobrinho', 'Sogra', 'Sogro', 'Madrinha', 'Padrinho', 'Cunhada', 'Cunhado', 'Neta', 'Neto', 'Bisavó', 'Bisavô', 'Madrasta', 'Padrasto', 'Afilhada', 'Afilhado'];
 const RELS_FRIEND = ['Amigo', 'Amiga', 'Melhor amigo', 'Melhor amiga', 'Colega', 'Vizinho', 'Vizinha'];
 const RELS_FRIEND_FAM = ['Mãe', 'Pai', 'Irmã', 'Irmão', 'Filha', 'Filho', 'Esposa', 'Marido', 'Avó', 'Tia', 'Tio'];
 const ROLES = [
@@ -201,6 +220,11 @@ const TREE = {
     { id: 'lazer', name: 'Casa & Lazer', icon: 'pool', color: '#5ee0e6', children: [
       listNode('piscinas', 'Piscinas', 'pool'),
       listNode('conforto', 'Conforto', 'sparkle'),
+      listNode('eletro', 'Móveis & Eletro', 'home'),
+    ] },
+    { id: 'hobby', name: 'Hobbies & Pets', icon: 'paw', color: '#8ce99a', children: [
+      listNode('pets', 'Pets', 'paw'),
+      listNode('esportes', 'Esportes & Hobbies', 'dumbbell'),
     ] },
     { id: 'tech', name: 'Tecnologia', icon: 'gamepad', color: '#a78bfa', children: [
       listNode('games', 'Videogames', 'gamepad'),
@@ -214,10 +238,13 @@ const TREE = {
       listNode('bolsas', 'Bolsas', 'bag'),
       listNode('relogios', 'Relógios', 'watch'),
       listNode('joias', 'Joias', 'gem'),
+      listNode('perfumes', 'Perfumes', 'sparkle'),
+      listNode('colecao', 'Arte & Coleção', 'crown'),
     ] },
     { id: 'exp', name: 'Experiências', icon: 'globe', color: '#ffa45c', children: [
       listNode('viagens', 'Viagens', 'plane'),
       listNode('eventos', 'Eventos', 'ticket'),
+      listNode('passeios', 'Rolês', 'star'),
     ] },
     { id: 'pres', name: 'Presentes', icon: 'gift', color: '#ff8f8f', children: [
       listNode('presentes', 'Para quem você ama', 'gift'),

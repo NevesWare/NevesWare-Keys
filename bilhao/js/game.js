@@ -97,13 +97,15 @@ function drawHome() {
   const ppl = S.people.length, given = S.stats.given;
   if (!V.querySelector('.home')) {
     V.innerHTML = '<div class="home">' +
-      '<section class="glass hero-card"><div class="hero-l"><small>Patrimônio total</small><div class="nw" id="h-nw"></div><div class="delta" id="h-d"></div></div>' +
+      '<section class="glass hero-card"><div class="hero-l"><div class="bal-top"><small id="h-lbl"></small><div class="seg mini" id="h-bal"><button data-b="total">Total</button><button data-b="livre">Livre</button></div></div><div class="nw" id="h-nw"></div><div class="bal-sub" id="h-sub"></div><div class="delta" id="h-d"></div></div>' +
         '<div class="coin3d sm">' + coinHTML() + '</div></section>' +
       '<section class="tiles" id="h-tiles"></section>' +
       '<section class="glass chart-card"><div class="cc-head"><b>Evolução</b><div class="seg" id="h-seg"><button data-m="12" class="on">1 ano</button><button data-m="60">5 anos</button><button data-m="120">10 anos</button></div></div><canvas id="h-chart"></canvas><div class="cc-leg"><span><i class="l1"></i>Histórico</span><span><i class="l2"></i>Projeção</span><span id="h-broke"></span></div></section>' +
       '<section class="quick" id="h-quick">' +
         qa('pix', 'Pix', 'pix', '#6ee7a8') + qa('banco', 'Banco', 'bank', '#7cc4ff') + qa('cartorio', 'Cartório', 'stamp', '#ffc94d') + qa('inv', 'Inventário', 'layers', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
       '</section></div>';
+    $('#h-bal', V).onclick = function (e) { const b = e.target.closest('[data-b]'); if (!b) return; S.cfg.bal = b.dataset.b; SFX.play('tap'); drawHome(); G.save(); };
+    $('#h-tiles', V).onclick = function (e) { const t = e.target.closest('[data-t]'); if (!t) return; SFX.play('tap'); openMoneyBreak(t.dataset.t); };
     $('#h-seg', V).onclick = function (e) { const b = e.target.closest('button'); if (!b) return; $$('#h-seg button', V).forEach(function (x) { x.classList.toggle('on', x === b); }); UI.projM = +b.dataset.m; drawHome(); };
     $('#h-quick', V).onclick = function (e) {
       const b = e.target.closest('[data-q]'); if (!b) return; SFX.play('tap');
@@ -113,18 +115,51 @@ function drawHome() {
       openPhone(q);
     };
   }
-  $('#h-nw', V).textContent = money(nw);
+  const tot = S.conta + S.cash + invested(), livre = S.conta + S.cash, isT = S.cfg.bal !== 'livre';
+  $$('#h-bal button', V).forEach(function (b) { b.classList.toggle('on', b.dataset.b === (isT ? 'total' : 'livre')); });
+  $('#h-lbl', V).innerHTML = isT ? 'Saldo total' : 'Saldo livre';
+  $('#h-nw', V).textContent = money(isT ? tot : livre);
+  $('#h-sub', V).innerHTML = (isT ? '<span>' + ic('lock') + 'Inclui ' + short(invested()) + ' investido</span>' : '<span>' + ic('lock') + 'Fora ' + short(invested()) + ' investido</span>') + '<span>' + ic('crown') + 'Patrimônio c/ bens ' + short(nw) + '</span>';
   $('#h-d', V).innerHTML = '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + short(Math.abs(d)) + '</span> no último mês · ' + LEVELS[level()].n;
   $('#h-tiles', V).innerHTML =
-    tile('Renda passiva', short(pas) + '/mês', 'trend', '#6ee7a8') +
-    tile('Gastos fixos', short(fx) + '/mês', 'calendar', '#ff8f8f') +
-    tile('Sobra por mês', short(net), net >= 0 ? 'wallet' : 'alert', net >= 0 ? '#7cc4ff' : '#ff6b6b') +
+    tile('Renda passiva /mês', '+' + short(pas), 'trend', '#6ee7a8', 'in') +
+    tile('Gastos fixos /mês', '\u2212' + short(fx), 'calendar', '#ff8f8f', 'out') +
+    tile('Sobra por mês', (net >= 0 ? '+' : '\u2212') + short(Math.abs(net)), net >= 0 ? 'wallet' : 'alert', net >= 0 ? '#7cc4ff' : '#ff6b6b', 'net') +
     tile('Pessoas ajudadas', ppl + ' · ' + short(given), 'heart', '#ff7ab6');
   drawChart($('#h-chart', V), UI.projM || 12);
 }
-function tile(t, v, icon, c) { return '<div class="tile glass" style="--c:' + c + '"><i>' + ic(icon) + '</i><small>' + t + '</small><b>' + v + '</b></div>'; }
+function tile(t, v, icon, c, k) { return '<' + (k ? 'button data-t="' + k + '"' : 'div') + ' class="tile glass" style="--c:' + c + '"><i>' + ic(icon) + '</i><small>' + t + '</small><b>' + v + '</b>' + (k ? '<em class="tile-more">' + ic('chevR') + '</em>' : '') + '</' + (k ? 'button' : 'div') + '>'; }
 function qa(q, label, icon, c) { return '<button class="qa" data-q="' + q + '" style="--c:' + c + '"><i>' + ic(icon) + '</i><span>' + label + '</span></button>'; }
 
+// detalhe de quanto entra e quanto sai por mes
+function openMoneyBreak(focus) {
+  const ins = [], outs = [];
+  for (const k in S.inv) if (S.inv[k] > 0) { const g = S.inv[k] * S.rates[k] / 100, n = g - (g > 0 ? g * INV[k].ir : 0); ins.push([INV[k].n, n, 'trend', INV[k].c, INV[k].ir ? 'já tirando IR de ' + short(g - n) : 'isento de IR']); }
+  S.lands.forEach(function (l) { if (l.owner) return; l.builds.forEach(function (b) { if (b.ready && BUILD[b.t].inc) ins.push([BUILD[b.t].n + ' · ' + l.city, BUILD[b.t].inc, BUILD[b.t].icon, '#ffc94d', 'média, varia todo mês']); }); });
+  S.people.forEach(function (p) {
+    if (p.mesada) outs.push(['Pix mensal · ' + p.name, p.mesada, 'pix', GROUP_C[p.group], p.rel]);
+    if (p.salario) outs.push(['Salário · ' + p.name, p.salario, 'briefcase', '#ffc94d', p.role]);
+  });
+  const byKind = {};
+  S.assets.forEach(function (a) { if (!mine(a)) return; const c = a.value * ((KINDS[a.kind] || {}).cost || 0); if (c > 0) { byKind[a.kind] = byKind[a.kind] || [0, 0]; byKind[a.kind][0] += c; byKind[a.kind][1]++; } });
+  const why = { carro: 'IPVA, seguro, revisão', moto: 'IPVA, seguro, revisão', barco: 'marina, marinheiro', aero: 'hangar, piloto, manutenção', imovel: 'IPTU, condomínio', casaextra: 'manutenção', hobby: 'manutenção, cuidados' };
+  Object.keys(byKind).forEach(function (k) { outs.push([KINDS[k].label + ' (' + byKind[k][1] + ')', byKind[k][0], KINDS[k].icon, '#ff8f8f', why[k] || 'manutenção']); });
+  let lt = 0; S.lands.forEach(function (l) { if (!l.owner) { lt += l.value * 0.001; l.builds.forEach(function (b) { if (b.ready) lt += b.cost * 0.0015; }); } });
+  if (lt) outs.push(['Terrenos e obras', lt, 'map', '#6ee7a8', 'IPTU e manutenção']);
+  ins.sort(function (a, b) { return b[1] - a[1]; }); outs.sort(function (a, b) { return b[1] - a[1]; });
+  const ti = ins.reduce(function (s, x) { return s + x[1]; }, 0), to = outs.reduce(function (s, x) { return s + x[1]; }, 0);
+  const MINUS = '−';
+  function rows(L, sign) { return L.length ? L.map(function (x) { return '<div class="row-item" style="--c:' + x[3] + '">' + ic(x[2]) + '<span>' + esc(x[0]) + '<small>' + esc(x[4] || '') + '</small></span><b class="' + (sign > 0 ? 'up' : 'down') + '">' + (sign > 0 ? '+' : MINUS) + short(x[1]) + '</b></div>'; }).join('') : '<p class="empty">Nada por aqui.</p>'; }
+  const net = ti - to, LM = S.lastMonth;
+  const outH = '<div class="lbl">Gastos mensais (descontam da sua renda)</div>' + rows(outs, -1), inH = '<div class="lbl">Rendimentos</div>' + rows(ins, 1);
+  sheet({ title: 'Seu mês no detalhe', sub: 'Quanto entra e quanto sai todo mês', icon: 'calendar', color: '#7cc4ff', cls: 'tall',
+    body: '<div class="stat-grid three"><div class="st glass"><small>Entra</small><b class="up">+' + short(ti) + '</b></div><div class="st glass"><small>Sai</small><b class="down">' + MINUS + short(to) + '</b></div><div class="st glass"><small>Sobra</small><b class="' + (net >= 0 ? 'up' : 'down') + '">' + (net >= 0 ? '+' : MINUS) + short(Math.abs(net)) + '</b></div></div>' +
+      (focus === 'in' ? inH + outH : outH + inH) +
+      (LM ? '<div class="lbl">Último fechamento (mês ' + LM.m + ')</div>' +
+        '<div class="row-item">' + ic('trend') + '<span>Rendeu (líquido)</span><b class="up">+' + short(LM.yields + LM.inc) + '</b></div>' +
+        '<div class="row-item">' + ic('calendar') + '<span>Pagou (contas + pessoas)</span><b class="down">' + MINUS + short(LM.costs + LM.out) + '</b></div>' +
+        (LM.redeemed ? '<div class="row-item">' + ic('unlock') + '<span>Resgates que caíram na conta</span><b class="up">+' + short(LM.redeemed) + '</b></div>' : '') : '') });
+}
 function drawChart(cv, months) {
   if (!cv) return;
   const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
@@ -415,130 +450,7 @@ function openCustom() {
 }
 
 /* ================= PESSOAS ================= */
-function peopleRoot() {
-  const pFam = S.people.filter(function (p) { return !p.parent; });
-  function node(p) {
-    const kids = S.people.filter(function (c) { return c.parent === p.id; });
-    const ownedBy = S.assets.filter(function (a) { return a.owner === p.id; }).length;
-    return { id: p.id, label: esc(p.name), sub: esc(p.rel) + (p.mesada ? ' · ' + short(p.mesada) + '/mês' : '') + (p.role ? ' · ' + esc(p.role.split(' ')[0]) : ''),
-      html: '<b class="ini">' + esc(initials(p.name)) + '</b>', color: GROUP_C[p.group], kind: p.parent ? 'leaf' : 'cat', owned: p.received > 0, badge: ownedBy || '', ring: p.happy.toFixed(0), cls: p.role ? 'hired' : '',
-      children: kids.map(node) };
-  }
-  const ch = pFam.map(node);
-  ch.push({ id: '_addfam', label: 'Família', sub: 'adicionar', icon: 'userplus', color: '#ff7ab6', kind: 'add' });
-  ch.push({ id: '_addfr', label: 'Amigo', sub: 'adicionar', icon: 'userplus', color: '#7cc4ff', kind: 'add' });
-  return { id: '_me', label: esc(S.player.name), sub: 'Você · ' + S.people.length + ' pessoas', html: '<b class="ini">' + esc(initials(S.player.name)) + '</b>', color: '#ffc94d', kind: 'root', owned: true, children: ch };
-}
-function drawPeople(first) {
-  const V = $('#view');
-  if (first || !UI.tree) {
-    V.innerHTML = '<div class="tree-host" id="tree"></div>' +
-      '<div class="ppl-top glass" id="pstats"></div>' +
-      '<div class="tree-tools"><button class="icbtn glass" id="t-center">' + ic('focus') + '</button><button class="icbtn glass primary" id="p-add">' + ic('userplus') + '</button></div>' +
-      '<div class="tree-hint">Anel = felicidade · toque numa pessoa</div>';
-    UI.tree = new Tree3D($('#tree'), { onTap: peopleTap, zoom: 0.9, r1: 150, gap: 120, spacing: 86 });
-    $('#t-center').onclick = function () { UI.tree.focusBox(Array.from(UI.tree.pos.keys()), 140); };
-    $('#p-add').onclick = function () { addPersonFlow(); };
-  }
-  UI.tree.set(peopleRoot());
-  if (!first && UI.pplN !== S.people.length) setTimeout(function () { UI.tree && UI.tree.focusBox(Array.from(UI.tree.pos.keys()), 140); }, 60);
-  UI.pplN = S.people.length;
-  const mes = S.people.reduce(function (s, p) { return s + p.mesada; }, 0), sal = S.people.reduce(function (s, p) { return s + p.salario; }, 0);
-  $('#pstats').innerHTML = '<div><small>Pessoas</small><b>' + S.people.length + '</b></div><div><small>Pix mensal</small><b>' + short(mes) + '</b></div><div><small>Salários</small><b>' + short(sal) + '</b></div><div><small>Já doado</small><b>' + short(S.stats.given) + '</b></div>';
-  if (first) setTimeout(function () { UI.tree && UI.tree.focusBox(Array.from(UI.tree.pos.keys()), 140); }, 60);
-}
-function peopleTap(v) {
-  SFX.play('tap'); buzz(8);
-  if (v.id === '_me') return openProfile();
-  if (v.id === '_addfam') return addPersonFlow('familia');
-  if (v.id === '_addfr') return addPersonFlow('amigo');
-  openPerson(v.id);
-}
-function addPersonFlow(group, parent) {
-  const st = { group: group || 'familia', rel: null, parent: parent || null };
-  if (parent) st.group = 'amigofam';
-  const w = sheet({ title: parent ? 'Parente de ' + esc(pname(parent)) : 'Adicionar pessoa', sub: 'Quem você quer ajudar?', icon: 'userplus', color: GROUP_C[st.group], cls: 'dlg', pause: true, body: '', foot: '<button class="btn primary" data-ok>Adicionar</button>' });
-  function rels() { return st.group === 'familia' ? RELS_FAM : st.group === 'amigo' ? RELS_FRIEND : RELS_FRIEND_FAM; }
-  function draw() {
-    if (!st.rel || rels().indexOf(st.rel) < 0) st.rel = rels()[0];
-    const keepName = w.querySelector('#pn') ? w.querySelector('#pn').value : '';
-    w.setBody((parent ? '' : '<div class="seg wide" id="pg"><button data-g="familia" class="' + (st.group === 'familia' ? 'on' : '') + '">' + ic('heart') + 'Família</button><button data-g="amigo" class="' + (st.group === 'amigo' ? 'on' : '') + '">' + ic('users') + 'Amigo</button></div>') +
-      '<div class="lbl">Relação</div><div class="chips wrap" id="pr">' + rels().map(function (r) { return '<button class="chip' + (r === st.rel ? ' on' : '') + '" data-r="' + r + '">' + r + '</button>'; }).join('') + '</div>' +
-      '<label class="field">' + ic('user') + '<input id="pn" maxlength="20" placeholder="Nome (ex.: Dona Maria)" value="' + esc(keepName) + '"></label>');
-  }
-  w.body.onclick = function (e) {
-    const g = e.target.closest('[data-g]'), r = e.target.closest('[data-r]');
-    if (g) { st.group = g.dataset.g; st.rel = null; draw(); }
-    if (r) { st.rel = r.dataset.r; draw(); }
-  };
-  w.querySelector('[data-ok]').onclick = function () {
-    let name = w.querySelector('#pn').value.trim();
-    if (!name) {
-      const same = S.people.filter(function (p) { return p.rel === st.rel && p.parent === st.parent; }).length;
-      name = st.rel + (same ? ' ' + (same + 1) : '');
-    }
-    const p = addPerson({ name: name, rel: st.rel, group: st.group, parent: st.parent });
-    closeSheet(w); toast(name + ' adicionado(a)!'); SFX.play('buy');
-    G.save();
-    if (UI.view === 'people') { drawPeople(); setTimeout(function () { UI.tree && UI.tree.focus(p.id, 1); }, 50); }
-  };
-  draw();
-}
-
-function openPerson(id) {
-  const p = person(id); if (!p) return;
-  const w = sheet({ title: esc(p.name), sub: esc(p.rel) + ' · ' + (p.group === 'familia' ? 'Família' : p.group === 'amigo' ? 'Amigo(a)' : 'Parente de ' + esc(pname(p.parent))), icon: 'user', color: GROUP_C[p.group], cls: 'tall' });
-  function render() {
-    const bens = S.assets.filter(function (a) { return a.owner === id; });
-    const lar = laranjas().filter(function (x) { return x.o.reg === id; });
-    const kids = S.people.filter(function (c) { return c.parent === id; });
-    w.setBody(
-      '<div class="pp-hero" style="--c:' + GROUP_C[p.group] + '"><div class="pp-av"><b>' + esc(initials(p.name)) + '</b><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" pathLength="100" style="stroke-dasharray:' + p.happy.toFixed(0) + ' 100"/></svg></div>' +
-        '<div class="pp-stats"><div><small>Recebeu</small><b>' + short(p.received) + '</b></div><div><small>Felicidade</small><b>' + p.happy.toFixed(0) + '%</b></div><div><small>Pix mensal</small><b>' + short(p.mesada) + '</b></div></div></div>' +
-      (p.role ? '<div class="info gold">' + ic('briefcase') + 'Contratado(a) como <b>' + esc(p.role) + '</b> · ' + short(p.salario) + '/mês</div>' : '') +
-      '<div class="actions">' +
-        act('pix', 'Pix agora', 'pix', '#6ee7a8') + act('mesada', 'Pix mensal', 'calendar', '#7cc4ff') + act('gift', 'Presentear', 'gift', '#ff7ab6') +
-        (p.group !== 'familia' ? act('hire', p.role ? 'Demitir' : 'Contratar', 'briefcase', '#ffc94d') : act('rename', 'Renomear', 'edit', '#ffc94d')) +
-        (p.group === 'amigo' ? act('fam', 'Parente dele(a)', 'userplus', '#a78bfa') : '') +
-        (p.group !== 'familia' ? act('rename', 'Renomear', 'edit', '#9aa3b5') : '') +
-        act('del', 'Remover', 'trash', '#ff6b6b') +
-      '</div>' +
-      (kids.length ? '<div class="lbl">Família de ' + esc(p.name) + '</div><div class="chips wrap">' + kids.map(function (c) { return '<button class="chip" data-open="' + c.id + '" style="--c:' + GROUP_C[c.group] + '"><i class="dot"></i>' + esc(c.name) + ' · ' + esc(c.rel) + '</button>'; }).join('') + '</div>' : '') +
-      '<div class="lbl">Bens no nome de ' + esc(p.name) + '</div>' +
-      (bens.length || lar.length ? bens.map(function (a) { return '<div class="row-item">' + ic(KINDS[a.kind].icon) + '<span>' + esc(a.name) + '<small>Doado · dele(a)</small></span><b>' + short(a.value) + '</b></div>'; }).join('') +
-        lar.map(function (x) { return '<div class="row-item warn">' + ic('alert') + '<span>' + esc(x.o.name || 'Terreno em ' + x.o.city) + '<small>Laranja · seu, no nome dele(a)</small></span><b>' + short(regValue(x.t, x.o)) + '</b></div>'; }).join('')
-        : '<p class="empty">Nada ainda. Que tal um carro zero?</p>'));
-  }
-  function act(a, l, i, c) { return '<button class="act" data-a="' + a + '" style="--c:' + c + '"><i>' + ic(i) + '</i><span>' + l + '</span></button>'; }
-  w.body.onclick = function (e) {
-    const o = e.target.closest('[data-open]'); if (o) { closeSheet(w); return openPerson(o.dataset.open); }
-    const b = e.target.closest('[data-a]'); if (!b) return;
-    SFX.play('tap');
-    const a = b.dataset.a;
-    if (a === 'pix') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [1000, 10000, 100000, 1000000], extra: '<p class="mute small center">Acima de R$ 100 mil incide ITCMD de ' + S.cfg.itcmd + '% (doação).</p>', okLabel: 'Enviar Pix',
-      ok: function (v) { const ok = res(pix(id, v, 'conta')); if (ok) { render(); refreshPeople(); } return ok; } });
-    if (a === 'mesada') askAmount({ title: 'Pix mensal para ' + esc(p.name), sub: 'Cai todo fim de mês', icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], secondary: 'Cancelar Pix', okLabel: 'Salvar',
-      ok: function (v) { setMesada(id, v); toast(v ? 'Pix mensal de ' + short(v) + ' agendado!' : 'Pix mensal cancelado.'); render(); refreshPeople(); },
-      onSecondary: function () { setMesada(id, 0); toast('Pix mensal cancelado.', 'info'); render(); refreshPeople(); } });
-    if (a === 'gift') { UI.giftTo = id; closeSheet(w); setView('shop'); drawShop(); toast('Escolha um presente para ' + p.name + ' na árvore', 'info'); }
-    if (a === 'hire') {
-      if (p.role) return confirmBox({ title: 'Demitir ' + esc(p.name) + '?', text: 'Ele(a) vai ficar chateado(a)...', danger: true, okLabel: 'Demitir', onOk: function () { fire(id); render(); refreshPeople(); } });
-      const c = sheet({ title: 'Contratar ' + esc(p.name), sub: 'Pra andar junto com você', icon: 'briefcase', color: '#ffc94d', cls: 'dlg', pause: true,
-        body: ROLES.map(function (r, i) { return '<button class="row-item btnish" data-r="' + i + '">' + ic('briefcase') + '<span>' + r.n + '<small>Sugestão: ' + short(r.s) + '/mês</small></span>' + ic('chevR') + '</button>'; }).join('') });
-      c.body.onclick = function (e) {
-        const r = e.target.closest('[data-r]'); if (!r) return;
-        const R0 = ROLES[+r.dataset.r]; closeSheet(c);
-        askAmount({ title: 'Salário de ' + esc(p.name), sub: R0.n, icon: 'briefcase', value: R0.s, presets: [R0.s / 2, R0.s, R0.s * 2, R0.s * 5], okLabel: 'Contratar',
-          ok: function (v) { hire(id, R0.n, v); toast(p.name + ' agora anda com você!'); SFX.play('buy'); render(); refreshPeople(); } });
-      };
-    }
-    if (a === 'fam') { closeSheet(w); addPersonFlow('amigofam', id); }
-    if (a === 'rename') askText({ title: 'Renomear', value: p.name, ok: function (v) { p.name = v; G.save(); closeSheet(w); refreshPeople(); openPerson(id); } });
-    if (a === 'del') confirmBox({ title: 'Remover ' + esc(p.name) + '?', text: 'Pix mensal e salário param. Bens já doados continuam com ele(a); bens em seu nome no nome dele(a) voltam pra você.', danger: true, okLabel: 'Remover',
-      onOk: function () { removePerson(id); closeSheet(w); refreshPeople(); } });
-  };
-  render();
-}
+/* Pessoas: ver js/family.js */
 function refreshPeople() { G.save(); drawHud(); if (UI.view === 'people') drawPeople(); if (UI.view === 'home') drawHome(); }
 
 function openProfile() {

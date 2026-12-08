@@ -573,3 +573,80 @@ em.soon, .link-pill em { font-style: normal; font-size: 10px; font-weight: 700; 
 #imore { display: flex; justify-content: center; padding: 10px 0 4px; }
 .bag-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bag-bar .btn { width: auto; flex: none; height: 40px; }
+
+/* ---------- arvore genealogica ---------- */
+.view-people { display: flex; flex-direction: column; }
+.view-people .ppl-top { position: relative; left: auto; right: auto; top: auto; margin: 2px 12px 0; flex: none; }
+.ppl-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 6px; flex: none; }
+.ppl-btns { display: flex; gap: 8px; } .ppl-btns .icbtn { width: 38px; height: 38px; }
+.fc-host { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; border-top: 1px solid rgba(255,255,255,.05);
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,122,182,.07), transparent 60%), radial-gradient(ellipse at 50% 100%, rgba(124,196,255,.06), transparent 60%); }
+.fc-host.list { overflow-y: auto; touch-action: pan-y; }
+.fc-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.fc-host.list .fc-world { position: static; width: auto !important; height: auto !important; }
+.fc-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.fc-lines path { fill: none; stroke: rgba(255,255,255,.22); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fc-heart { position: absolute; width: 14px; height: 14px; color: #ff7ab6; filter: drop-shadow(0 0 6px rgba(255,122,182,.7)); }
+.fc-heart .ic { width: 14px; height: 14px; fill: currentColor; }
+.fc-sec { position: absolute; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; color: #ff9cc8; border-bottom: 1px solid rgba(255,122,182,.25); padding-bottom: 6px; }
+.fc-sec.fr { color: #9fd4ff; border-color: rgba(124,196,255,.25); }
+.fc-sec .ic { width: 17px; height: 17px; } .fc-sec small { font-size: 12px; opacity: .6; }
+.fc-gen { position: absolute; left: 4px; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.22); writing-mode: vertical-rl; transform: rotate(180deg) translateY(50%); }
+.fc-card { position: absolute; width: 96px; height: 112px; padding: 8px 4px 6px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, rgba(28,28,36,.96)), rgba(20,20,27,.96)); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07); transition: transform .15s; animation: popin .35s cubic-bezier(.3,1.5,.5,1) both; }
+.fc-card:active { transform: scale(.95); }
+.fc-card.me { border-color: rgba(255,201,77,.6); box-shadow: 0 0 0 3px rgba(255,201,77,.12), 0 10px 28px rgba(0,0,0,.5); }
+.fc-av { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 25%, #111); flex: none; }
+.fc-av b { font-size: 15px; font-weight: 800; color: #fff; }
+.fc-av svg { position: absolute; inset: -4px; width: 52px; height: 52px; transform: rotate(-90deg); }
+.fc-av circle { fill: none; stroke: var(--c); stroke-width: 2.6; stroke-linecap: round; }
+.fc-av.sm { width: 38px; height: 38px; } .fc-av.sm svg { width: 46px; height: 46px; }
+.fc-card.me .fc-av { background: radial-gradient(circle at 35% 30%, #ffe39a, #c98a12); } .fc-card.me .fc-av b { color: #3a2500; }
+.fc-n { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+.fc-card small { font-size: 10px; color: var(--mu); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-tags { display: flex; gap: 3px; margin-top: 1px; }
+.fc-tags em { font-style: normal; font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 7px; display: inline-flex; align-items: center; gap: 2px; }
+.fc-tags .ic { width: 9px; height: 9px; }
+.fc-tags .pix { background: rgba(110,231,168,.16); color: #8ff0bd; } .fc-tags .gf { background: rgba(255,122,182,.18); color: #ff9cc8; } .fc-tags .job { background: rgba(255,201,77,.18); color: var(--gold); }
+.fc-add { position: absolute; right: -7px; bottom: -7px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #000; box-shadow: 0 3px 10px rgba(0,0,0,.5); }
+.fc-add .ic { width: 13px; height: 13px; stroke-width: 3; }
+.fc-new { position: absolute; display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 16px; font-weight: 700; font-size: 13px; color: #ff9cc8; border: 1.5px dashed rgba(255,122,182,.45); background: rgba(255,122,182,.06); }
+.fc-new.fr { color: #9fd4ff; border-color: rgba(124,196,255,.45); background: rgba(124,196,255,.06); }
+.fc-new .ic { width: 16px; height: 16px; }
+.fl { padding: 4px 12px 30px; }
+.fl-sec { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: #ff9cc8; margin: 8px 2px 0; } .fl-sec.fr { color: #9fd4ff; margin-top: 18px; }
+.fl-sec .ic { width: 18px; height: 18px; }
+.fl-row { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 40px 10px 12px; border-radius: 16px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); margin-bottom: 7px; text-align: left; }
+.fl-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; } .fl-row span b { font-size: 14px; }
+.fl-row span small { font-size: 11px; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fl-row small .ic { width: 10px; height: 10px; color: #ff7ab6; }
+.fl-row em { font-style: normal; font-size: 11px; color: var(--green); font-weight: 700; white-space: nowrap; }
+.fl-row .fc-add { right: 8px; bottom: auto; top: 50%; margin-top: -12px; }
+.fl-sub { margin-left: 22px; padding-left: 10px; border-left: 2px solid rgba(167,139,250,.3); }
+.fl-new { display: flex; gap: 8px; margin-top: 16px; } .fl-new .btn { flex: 1; }
+.row-item.small { padding: 8px 12px; font-size: 13px; }
+.chip small { opacity: .6; }
+
+/* ---------- saldo total / livre ---------- */
+.bal-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bal-top small { font-size: 11px; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg.mini { padding: 2px; flex: none; } .seg.mini button { height: 22px; padding: 0 9px; font-size: 11px; }
+.hero-l { flex: 1; min-width: 0; }
+.bal-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--mu); margin: 1px 0 3px; }
+.bal-sub span { display: inline-flex; align-items: center; gap: 4px; } .bal-sub .ic { width: 12px; height: 12px; }
+button.tile { text-align: left; position: relative; }
+.tile-more { position: absolute; right: 8px; top: 50%; margin-top: -7px; opacity: .35; } .tile-more .ic { width: 14px; height: 14px; }
+.stat-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+.lock-note { display: flex; gap: 10px; align-items: flex-start; font-size: 12px; line-height: 1.45; padding: 10px 12px; border-radius: 14px; background: rgba(255,201,77,.07); border: 1px solid rgba(255,201,77,.25); margin: 10px 0 4px; color: #e8dcc0; }
+.lock-note > .ic { width: 18px; height: 18px; color: var(--gold); flex: none; margin-top: 1px; }
+.bc-row small .ic { width: 10px; height: 10px; vertical-align: -1px; }
+em.lk { font-style: normal; color: var(--gold); } em.ok { font-style: normal; color: var(--green); }
+.st small .ic { width: 11px; height: 11px; vertical-align: -1px; }
+.hero-l { position: relative; z-index: 2; }
+.bal-top { justify-content: flex-start; }
+.seg.mini { flex-wrap: nowrap; } .seg.mini button { white-space: nowrap; }
+.hero-card .coin3d.sm { position: absolute; right: 10px; top: 50%; margin-top: -32px; opacity: .9; z-index: 1; }
+.hero-card .seg.mini { display: flex !important; width: auto; height: auto; flex-direction: row; background: rgba(255,255,255,.06); }
+.fc-tags { flex-wrap: nowrap; max-width: 100%; overflow: hidden; } .fc-tags em { white-space: nowrap; }
+.stat-grid.three .st b { font-size: 14px; white-space: nowrap; } em.lk .ic, em.ok .ic { width: 10px; height: 10px; vertical-align: -1px; margin-right: 2px; }
+@media (max-height: 700px) { #p-hint { display: none !important; } }
