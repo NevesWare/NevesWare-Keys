@@ -53,13 +53,18 @@ Tree3D.prototype._bind = function () {
     pts.delete(e.pointerId);
     if (pts.size === 0 && down) {
       if (!moved && down.node && self.opts.onTap) {
-        const id = down.node.dataset.id, p = self.pos.get(id);
-        if (p) { down.node.classList.remove('tap'); void down.node.offsetWidth; down.node.classList.add('tap'); self.opts.onTap(p.n, p); }
+        const node = down.node, id = node.dataset.id, p = self.pos.get(id);
+        if (p) {
+          node.classList.remove('tap'); void node.offsetWidth; node.classList.add('tap');
+          self._pend = function () { self._pend = null; clearTimeout(self._pt); self.opts.onTap(p.n, p); };
+          self._pt = setTimeout(function () { if (self._pend) self._pend(); }, 380);
+        }
       }
       down = null;
     }
   }
   st.addEventListener('pointerup', up);
+  st.addEventListener('click', function (e) { if (self._pend) { e.preventDefault(); e.stopPropagation(); self._pend(); } });
   st.addEventListener('pointercancel', up);
   st.addEventListener('wheel', function (e) { e.preventDefault(); self.cam.z = Math.max(0.3, Math.min(2.2, self.cam.z * (e.deltaY > 0 ? 0.9 : 1.1))); self.camT = null; }, { passive: false });
 };

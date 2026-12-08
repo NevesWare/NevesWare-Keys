@@ -102,14 +102,14 @@ function drawHome() {
       '<section class="tiles" id="h-tiles"></section>' +
       '<section class="glass chart-card"><div class="cc-head"><b>Evolução</b><div class="seg" id="h-seg"><button data-m="12" class="on">1 ano</button><button data-m="60">5 anos</button><button data-m="120">10 anos</button></div></div><canvas id="h-chart"></canvas><div class="cc-leg"><span><i class="l1"></i>Histórico</span><span><i class="l2"></i>Projeção</span><span id="h-broke"></span></div></section>' +
       '<section class="quick" id="h-quick">' +
-        qa('pix', 'Pix', 'pix', '#6ee7a8') + qa('banco', 'Banco', 'bank', '#7cc4ff') + qa('cartorio', 'Cartório', 'stamp', '#ffc94d') + qa('sim', 'Simular', 'chart', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
+        qa('pix', 'Pix', 'pix', '#6ee7a8') + qa('banco', 'Banco', 'bank', '#7cc4ff') + qa('cartorio', 'Cartório', 'stamp', '#ffc94d') + qa('inv', 'Inventário', 'layers', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
       '</section></div>';
     $('#h-seg', V).onclick = function (e) { const b = e.target.closest('button'); if (!b) return; $$('#h-seg button', V).forEach(function (x) { x.classList.toggle('on', x === b); }); UI.projM = +b.dataset.m; drawHome(); };
     $('#h-quick', V).onclick = function (e) {
       const b = e.target.closest('[data-q]'); if (!b) return; SFX.play('tap');
       const q = b.dataset.q;
       if (q === 'skip') return skipMonth();
-      if (q === 'sim') return openPhone('sim');
+      if (q === 'inv') return openInventory();
       openPhone(q);
     };
   }
@@ -357,7 +357,8 @@ function personChips(sel, name, withMe, meLabel) {
 function buyDialog(id, after) {
   const it = ITEMS[id], K = KINDS[it.kind];
   const st = { pay: 'conta', to: UI.giftTo || (K.giftOnly && S.people[0] ? S.people[0].id : null), reg: null };
-  const w = sheet({ title: esc(it.brand ? it.brand + ' ' + it.name : it.name), sub: K.label, icon: K.icon, color: NODE_COLOR(id), cls: 'dlg buy', pause: true, body: '', foot: '<button class="btn primary" data-ok>Comprar</button>' });
+  const w = sheet({ title: esc(it.brand ? it.brand + ' ' + it.name : it.name), sub: K.label, icon: K.icon, color: NODE_COLOR(id), cls: 'dlg buy', pause: true, body: '', foot: '<button class="btn glass bagb" data-bag>' + ic('bag') + 'Sacola</button><button class="btn primary" data-ok>Comprar</button>' });
+  w.querySelector('[data-bag]').onclick = function () { cartAdd(id, 1); G.save(); SFX.play('bag'); buzz(12); toast(it.name + ' na sacola (' + cartCount() + ')', 'info'); closeSheet(w); if (after) after(); };
   function draw() {
     const p = price(it), tax = st.to && !K.consumable ? p * S.cfg.itcmd / 100 : 0;
     const err = buyCheck(it, st.to);
@@ -630,10 +631,15 @@ function bindMapPan() {
   st.onpointerup = st.onpointercancel = function (e) {
     pts.delete(e.pointerId);
     if (!pts.size && down) {
-      if (!moved && down.t) { SFX.play('tap'); const t = down.t; if (t.dataset.land) openLand(t.dataset.land); else if (t.dataset.house) openAsset(t.dataset.house); else openBuyLand(); }
+      if (!moved && down.t) {
+        const t = down.t;
+        UI.mapPend = function () { UI.mapPend = null; clearTimeout(UI.mapPt); if (t.dataset.land) openLand(t.dataset.land); else if (t.dataset.house) openAsset(t.dataset.house); else openBuyLand(); };
+        UI.mapPt = setTimeout(function () { if (UI.mapPend) UI.mapPend(); }, 380);
+      }
       down = null;
     }
   };
+  st.onclick = function () { if (UI.mapPend) UI.mapPend(); };
   st.onwheel = function (e) { e.preventDefault(); cam.z = Math.max(0.4, Math.min(2.2, cam.z * (e.deltaY > 0 ? 0.9 : 1.1))); apply(); };
 }
 

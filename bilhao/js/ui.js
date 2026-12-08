@@ -24,23 +24,69 @@ const UI = { blocking: 0, view: 'home', giftTo: null, shopPath: [], tree: null }
 
 /* ---------- som ---------- */
 const SFX = {
-  ctx: null,
+  ctx: null, out: null, last: {},
+  init: function () {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
+    const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+    const master = c.createGain(); master.gain.value = 0.9;
+    const dl = c.createDelay(); dl.delayTime.value = 0.16; const fb = c.createGain(); fb.gain.value = 0.22; const wet = c.createGain(); wet.gain.value = 0.18;
+    master.connect(comp); master.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(comp); comp.connect(c.destination);
+    this.out = master; return c;
+  },
+  // nota com envelope suave e harmonicos (sino)
+  tone: function (f, t, d, v, wave, bell) {
+    const c = this.ctx, g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    g.connect(this.out);
+    (bell ? [[1, 1], [2.01, 0.35], [3.98, 0.12]] : [[1, 1]]).forEach(function (h) {
+      const o = c.createOscillator(), hg = c.createGain(); o.type = wave || 'sine'; o.frequency.setValueAtTime(f * h[0], t);
+      hg.gain.value = h[1]; o.connect(hg); hg.connect(g); o.start(t); o.stop(t + d + 0.05);
+    });
+  },
+  sweep: function (f0, f1, t, d, v, wave) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = wave || 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + 0.03);
+  },
+  noise: function (t, d, v, hp) {
+    const c = this.ctx, n = Math.floor(c.sampleRate * d), buf = c.createBuffer(1, n, c.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = buf;
+    f.type = 'bandpass'; f.frequency.setValueAtTime(hp || 3000, t); f.frequency.exponentialRampToValueAtTime((hp || 3000) * 2.5, t + d); f.Q.value = 0.8;
+    g.gain.value = v; src.connect(f); f.connect(g); g.connect(this.out); src.start(t);
+  },
   play: function (type) {
     if (!PREFS.sound) return;
     try {
-      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
-      const c = this.ctx;
-      const N = { tap: [[700, 0.035]], open: [[520, 0.05], [780, 0.06]], buy: [[880, 0.07], [1175, 0.07], [1760, 0.14]], err: [[200, 0.14]], win: [[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.35]], ball: [[1200, 0.05]], month: [[659, 0.08], [988, 0.12]] }[type] || [[600, 0.04]];
-      let t = c.currentTime;
-      N.forEach(function (n) {
-        const o = c.createOscillator(), g = c.createGain();
-        o.type = type === 'err' ? 'triangle' : 'sine'; o.frequency.value = n[0];
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + n[1] + 0.03); t += n[1] * 0.85;
-      });
+      const c = this.init(), t = c.currentTime + 0.005, now = performance.now();
+      if (this.last[type] && now - this.last[type] < 45) return; this.last[type] = now;
+      const T = this.tone.bind(this), W = this.sweep.bind(this), N = this.noise.bind(this);
+      switch (type) {
+        case 'tick': W(1900, 1300, t, 0.035, 0.05, 'triangle'); break;
+        case 'tap': W(900, 1400, t, 0.05, 0.07, 'sine'); T(2200, t, 0.03, 0.015); break;
+        case 'open': W(380, 760, t, 0.11, 0.08); T(1046, t + 0.06, 0.12, 0.03, 'sine', true); break;
+        case 'close': N(t, 0.12, 0.05, 1800); W(700, 340, t, 0.1, 0.05); break;
+        case 'bag': T(1318, t, 0.09, 0.08, 'triangle'); T(1975, t + 0.06, 0.22, 0.07, 'sine', true); N(t, 0.04, 0.03, 6000); break;
+        case 'buy': // ka-ching: abertura da gaveta + sino
+          N(t, 0.07, 0.08, 2500); T(196, t, 0.08, 0.1, 'triangle');
+          T(1568, t + 0.08, 0.5, 0.09, 'sine', true); T(2093, t + 0.13, 0.6, 0.08, 'sine', true); break;
+        case 'success': [523, 659, 784, 1047].forEach(function (f, i) { T(f, t + i * 0.07, 0.45, 0.07, 'sine', true); }); T(1568, t + 0.3, 0.7, 0.05, 'sine', true); break;
+        case 'err': T(220, t, 0.12, 0.08, 'triangle'); T(185, t + 0.1, 0.18, 0.08, 'triangle'); break;
+        case 'win': [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { T(f, t + i * 0.09, 0.6, 0.07, 'sine', true); }); N(t + 0.5, 0.5, 0.04, 5000); break;
+        case 'ball': W(600, 1500, t, 0.07, 0.07, 'triangle'); T(1760, t + 0.05, 0.12, 0.03); break;
+        case 'month': T(659, t, 0.25, 0.06, 'sine', true); T(988, t + 0.09, 0.4, 0.06, 'sine', true); break;
+        case 'coin': T(1976, t, 0.08, 0.07, 'square'); T(2637, t + 0.07, 0.35, 0.05, 'sine', true); break;
+        default: W(800, 1100, t, 0.04, 0.05);
+      }
     } catch (e) {}
   },
 };
+// clique sutil em qualquer botao (sem repetir com sons especificos)
+document.addEventListener('pointerdown', function (e) {
+  if (e.target.closest && e.target.closest('button, .chip, [data-item], .app')) SFX.play('tick');
+}, true);
 function buzz(ms) { if (PREFS.haptics && navigator.vibrate) try { navigator.vibrate(ms || 10); } catch (e) {} }
 
 /* ---------- toast ---------- */
@@ -68,7 +114,8 @@ function sheet(o) {
   $('#layer').appendChild(w);
   w._pause = !!o.pause; if (w._pause) UI.blocking++;
   requestAnimationFrame(function () { requestAnimationFrame(function () { w.classList.add('in'); }); });
-  if (!o.noclose) { w.querySelector('.scrim').onclick = function () { closeSheet(w); }; w.querySelector('[data-close]').onclick = function () { closeSheet(w); }; }
+  w._t = performance.now();
+  if (!o.noclose) { w.querySelector('.scrim').onclick = function () { if (performance.now() - w._t > 450) closeSheet(w); }; w.querySelector('[data-close]').onclick = function () { closeSheet(w); }; }
   w.close = function () { closeSheet(w); };
   w.body = w.querySelector('.sheet-body');
   w.foot = w.querySelector('.sheet-foot');
@@ -78,7 +125,7 @@ function sheet(o) {
 }
 function closeSheet(w) {
   if (!w || w._closed) return;
-  w._closed = true; w.classList.remove('in');
+  w._closed = true; w.classList.remove('in'); SFX.play('close');
   if (w._pause) UI.blocking--;
   if (w.onclose) w.onclose();
   setTimeout(function () { w.remove(); }, 320);

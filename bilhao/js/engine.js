@@ -1,6 +1,6 @@
 'use strict';
 /* Motor do jogo: estado, economia, tempo, eventos. Sem DOM aqui. */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 let S = null; // estado do jogo atual
 
 const _fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -28,7 +28,7 @@ function newState(player, prize) {
     rates: { poup: 0.6, cdb: 1.1, tesouro: 1.05, acoes: 1.3, cripto: 2.5 },
     assets: [], lands: [], people: [], deals: [], log: [], hist: [], events: [],
     stats: { spent: 0, given: 0, taxes: 0, income: 0, fines: 0, charity: 0, scams: 0, invGain: 0 },
-    seq: 1, priceOverride: {}, custom: [], coach: true, lastMonth: null,
+    seq: 1, priceOverride: {}, custom: [], coach: true, lastMonth: null, cart: [], memories: [],
   };
 }
 
@@ -37,7 +37,11 @@ const G = {
   load: function (key) {
     this.key = key;
     try { const raw = localStorage.getItem('bilhao_save_' + key); S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
-    if (S) { (S.custom || []).forEach(function (c) { ITEMS[c.id] = c; }); }
+    if (S) {
+      (S.custom || []).forEach(function (c) { ITEMS[c.id] = c; });
+      S.cart = S.cart || []; S.memories = S.memories || [];
+      S.cart = S.cart.filter(function (l) { return ITEMS[l.id]; });
+    }
     return S;
   },
   save: function () { if (S && this.key) try { localStorage.setItem('bilhao_save_' + this.key, JSON.stringify(S)); } catch (e) {} },
@@ -143,6 +147,7 @@ function buy(itemId, opt) {
   else S.stats.spent += p;
   if (K.charity) S.stats.charity += p;
   S.stats.taxes += tax;
+  if (K.consumable) S.memories.unshift({ id: uid(), item: itemId, name: nm, kind: it.kind, value: p, to: to, day: S.day, m: month() });
   if (!K.consumable) {
     S.assets.push({ id: uid(), item: itemId, name: nm, kind: it.kind, value: p, paid: p, vagas: it.vagas || 0, owner: to, reg: to || reg, day: S.day });
   }
@@ -440,4 +445,32 @@ function project(months, extraMonthly) {
     out.push(conta + iv + landV + assets.reduce(function (s, a) { return s + a.v; }, 0));
   }
   return { series: out, yields: totY, costs: totC, broke: broke };
+}
+
+/* ---------- sacola (carrinho) ---------- */
+function cartCount() { return S.cart.reduce(function (s, l) { return s + l.q; }, 0); }
+function cartTotal() { return S.cart.reduce(function (s, l) { return s + price(ITEMS[l.id]) * l.q; }, 0); }
+function cartAdd(id, q) {
+  const l = S.cart.find(function (x) { return x.id === id; });
+  if (l) l.q += q || 1; else S.cart.push({ id: id, q: q || 1 });
+}
+function cartSet(id, q) {
+  const l = S.cart.find(function (x) { return x.id === id; });
+  if (!l) return;
+  l.q = Math.max(0, Math.min(999, q));
+  if (!l.q) S.cart.splice(S.cart.indexOf(l), 1);
+}
+function checkout(opt) {
+  let n = 0, spent = 0;
+  const fails = [];
+  S.cart.slice().forEach(function (l) {
+    while (l.q > 0) {
+      const p = price(ITEMS[l.id]);
+      const r = buy(l.id, opt);
+      if (!r.ok) { fails.push(ITEMS[l.id].name + ': ' + r.msg); break; }
+      n++; spent += p; l.q--;
+    }
+    if (!l.q) S.cart.splice(S.cart.indexOf(l), 1);
+  });
+  return { ok: !fails.length, n: n, spent: spent, msg: fails.length ? 'Ficou na sacola: ' + fails.join(' · ') : n + ' itens comprados por ' + short(spent) + '!' };
 }

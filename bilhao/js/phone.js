@@ -5,6 +5,7 @@ const APPS = [
   { id: 'pix', n: 'Pix', i: 'pix', c: '#6ee7a8' },
   { id: 'cartorio', n: 'Cartório', i: 'stamp', c: '#ffc94d' },
   { id: 'shop', n: 'Shopping', i: 'cart', c: '#ff7ab6' },
+  { id: 'inv', n: 'Inventário', i: 'layers', c: '#c4b5fd' },
   { id: 'sim', n: 'Simulador', i: 'chart', c: '#a78bfa' },
   { id: 'msgs', n: 'Mensagens', i: 'chat', c: '#5ee0e6' },
   { id: 'garagem', n: 'Garagem', i: 'garage', c: '#ffa45c' },
@@ -22,7 +23,8 @@ function openPhone(app) {
     '<div class="ph-screen" id="ph-screen"></div><button class="ph-bar" id="ph-bar" aria-label="Início"></button></div>';
   $('#layer').appendChild(w); PH = w;
   requestAnimationFrame(function () { requestAnimationFrame(function () { w.classList.add('in'); }); });
-  w.querySelector('.scrim').onclick = closePhone;
+  w._t = performance.now();
+  w.querySelector('.scrim').onclick = function () { if (performance.now() - w._t > 450) closePhone(); };
   w.querySelector('#ph-bar').onclick = function () { if (PH.app === 'home') closePhone(); else phoneGo('home'); };
   SFX.play('open'); buzz(10);
   phoneGo(app || 'home');
@@ -50,7 +52,7 @@ function phoneGo(app) {
   scr.onclick = null;
   scr.querySelector('#ph-back').onclick = function () { phoneGo('home'); };
   const body = scr.querySelector('#ph-body');
-  ({ banco: appBanco, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, ajustes: function () { closePhone(); openSettings(); } })[app](body);
+  ({ banco: appBanco, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, inv: function () { closePhone(); openInventory(); }, ajustes: function () { closePhone(); openSettings(); } })[app](body);
 }
 function phoneRefresh() { if (PH) phoneGo(PH.app); drawHud(); if (UI.view === 'home') drawHome(); G.save(); }
 
@@ -164,19 +166,166 @@ function appCartorio(b) {
   };
 }
 
-/* ---- Shopping ---- */
+/* ---- Shopping (com sacola) ---- */
 function appShop(b) {
-  const cats = [['games', 'Games'], ['celulares', 'Celulares'], ['pcs', 'Computadores'], ['tvs', 'TV & Som'], ['roupas', 'Roupas'], ['tenis', 'Tênis'], ['bolsas', 'Bolsas'], ['relogios', 'Relógios'], ['joias', 'Joias'], ['presentes', 'Presentes']];
+  const cats = [['games', 'Games'], ['celulares', 'Celulares'], ['pcs', 'Computadores'], ['tvs', 'TV & Som'], ['roupas', 'Roupas'], ['tenis', 'Tênis'], ['bolsas', 'Bolsas'], ['relogios', 'Relógios'], ['joias', 'Joias'], ['presentes', 'Presentes'], ['piscinas', 'Piscinas'], ['conforto', 'Casa']];
   let cur = UI.shopCat || 'games';
+  function inBag(id) { const l = S.cart.find(function (x) { return x.id === id; }); return l ? l.q : 0; }
   function draw() {
-    b.innerHTML = '<button class="field fake" id="sq">' + ic('search') + '<span>Buscar em todo o catálogo...</span></button>' +
+    const scroll = b.querySelector('.shop-grid') ? b.scrollTop : 0;
+    b.innerHTML = '<div class="shop-top"><button class="field fake" id="sq">' + ic('search') + '<span>Buscar no catálogo...</span></button><button class="bag-btn" id="bag">' + ic('bag') + '<em id="bagn">' + cartCount() + '</em></button></div>' +
       '<div class="chips scroll" id="sc">' + cats.map(function (c) { return '<button class="chip' + (c[0] === cur ? ' on' : '') + '" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="shop-grid">' + NODE[cur].items.map(function (id) { const it = ITEMS[id]; return '<button class="sg" data-item="' + id + '" style="--c:' + NODE_COLOR(id) + '"><i>' + ic(KINDS[it.kind].icon) + (ownedCount(id) ? '<em>' + ownedCount(id) + '</em>' : '') + '</i><b>' + esc(it.name) + '</b><span>' + short(price(it)) + '</span></button>'; }).join('') + '</div>';
+      '<p class="mute small shop-hint">Toque para pôr na sacola · segure para ver detalhes</p>' +
+      '<div class="shop-grid">' + NODE[cur].items.map(function (id) {
+        const it = ITEMS[id], q = inBag(id);
+        return '<button class="sg' + (q ? ' in' : '') + '" data-item="' + id + '" style="--c:' + NODE_COLOR(id) + '"><i>' + ic(KINDS[it.kind].icon) + (ownedCount(id) ? '<em>' + ownedCount(id) + '</em>' : '') + '</i><b>' + esc(it.name) + '</b><span>' + short(price(it)) + '</span><u class="sg-add">' + (q ? q + ' na sacola' : ic('plus') + 'Sacola') + '</u></button>';
+      }).join('') + '</div>' +
+      (S.cart.length ? '<div class="bag-bar" id="bagbar"><span>' + ic('bag') + '<b>' + cartCount() + (cartCount() === 1 ? ' item' : ' itens') + '</b> · ' + short(cartTotal()) + '</span><button class="btn primary" id="gobag">Ver sacola</button></div>' : '');
+    b.scrollTop = scroll;
   }
+  let lp = null, lpFired = false;
+  b.onpointerdown = function (e) {
+    const it = e.target.closest('[data-item]'); if (!it) return;
+    lpFired = false;
+    lp = setTimeout(function () { lpFired = true; buzz(15); buyDialog(it.dataset.item, function () { draw(); }); }, 480);
+  };
+  b.onpointerup = b.onpointercancel = b.onpointermove = function (e) { if (e.type !== 'pointermove' || Math.abs(e.movementY) > 3) clearTimeout(lp); };
   b.onclick = function (e) {
     if (e.target.closest('#sq')) return openSearch();
-    const c = e.target.closest('[data-c]'); if (c) { cur = UI.shopCat = c.dataset.c; draw(); return; }
-    const it = e.target.closest('[data-item]'); if (it) buyDialog(it.dataset.item, function () { draw(); });
+    if (e.target.closest('#bag') || e.target.closest('#gobag')) return openCart(draw);
+    const c = e.target.closest('[data-c]'); if (c) { cur = UI.shopCat = c.dataset.c; SFX.play('tap'); draw(); b.scrollTop = 0; return; }
+    const it = e.target.closest('[data-item]');
+    if (it && !lpFired) {
+      cartAdd(it.dataset.item, 1); G.save(); SFX.play('bag'); buzz(12);
+      draw();
+      const el = b.querySelector('[data-item="' + it.dataset.item + '"]'); if (el) el.classList.add('pulse');
+      const bn = b.querySelector('#bag'); if (bn) { bn.classList.remove('bump'); void bn.offsetWidth; bn.classList.add('bump'); }
+    }
+  };
+  draw();
+}
+
+function openCart(after) {
+  const st = { pay: 'conta', to: null };
+  const w = sheet({ title: 'Sacola', sub: 'Revise e finalize a compra', icon: 'bag', color: '#ff7ab6', cls: 'tall', pause: true, foot: '<button class="btn glass" data-clear>Esvaziar</button><button class="btn primary" data-ok></button>' });
+  function draw() {
+    if (!S.cart.length) {
+      w.setBody('<div class="empty-big">' + ic('bag') + '<b>Sua sacola está vazia</b><p class="mute">Abra o Shopping no celular, ou toque em "Sacola" num item da Árvore.</p></div>');
+      w.querySelector('[data-ok]').textContent = 'Finalizar compra'; w.querySelector('[data-ok]').disabled = true; return;
+    }
+    const veh = S.cart.reduce(function (s, l) { return s + (KINDS[ITEMS[l.id].kind].vehicle ? l.q : 0); }, 0);
+    const total = cartTotal();
+    w.setBody(S.cart.map(function (l) {
+      const it = ITEMS[l.id];
+      return '<div class="cart-row" style="--c:' + NODE_COLOR(l.id) + '"><div class="item-ic">' + ic(KINDS[it.kind].icon) + '</div><div class="item-t"><b>' + esc(it.brand ? it.brand + ' ' + it.name : it.name) + '</b><small>' + short(price(it)) + ' cada · ' + short(price(it) * l.q) + '</small></div>' +
+        '<div class="stepper"><button data-dec="' + l.id + '">' + ic(l.q > 1 ? 'minus' : 'trash') + '</button><span>' + l.q + '</span><button data-inc="' + l.id + '">' + ic('plus') + '</button></div></div>';
+    }).join('') +
+      '<div class="cart-sum"><span>Subtotal (' + cartCount() + ' itens)</span><b>' + money(total) + '</b></div>' +
+      (veh && !st.to ? '<div class="info' + (vehicles().length + veh > garageCap() ? ' err' : '') + '">' + ic('garage') + 'Veículos na sacola: ' + veh + ' · vagas livres: ' + Math.max(0, garageCap() - vehicles().length) + '</div>' : '') +
+      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Conta · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
+      (S.people.length ? '<div class="lbl">Entregar para</div><div class="chips scroll">' + personChips(st.to, 'to', true, 'Pra mim') + '</div>' : '') +
+      (st.to ? '<div class="info">' + ic('gift') + 'Vai como presente para ' + esc(pname(st.to)) + ' (bens pagam ITCMD de ' + S.cfg.itcmd + '%).</div>' : ''));
+    const ok = w.querySelector('[data-ok]'); ok.disabled = false;
+    ok.textContent = 'Finalizar compra · ' + short(total);
+  }
+  w.body.onclick = function (e) {
+    const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]'), ch = e.target.closest('.chip');
+    if (inc) { cartSet(inc.dataset.inc, S.cart.find(function (x) { return x.id === inc.dataset.inc; }).q + 1); SFX.play('tick'); }
+    if (dec) { cartSet(dec.dataset.dec, S.cart.find(function (x) { return x.id === dec.dataset.dec; }).q - 1); SFX.play('tick'); }
+    if (ch) { if (ch.dataset.pay) st.pay = ch.dataset.pay; if (ch.dataset.to != null) st.to = ch.dataset.to || null; SFX.play('tap'); }
+    G.save(); draw();
+  };
+  w.querySelector('[data-clear]').onclick = function () { S.cart = []; G.save(); draw(); SFX.play('close'); };
+  w.querySelector('[data-ok]').onclick = function () {
+    const n0 = cartCount();
+    const r = checkout({ pay: st.pay, to: st.to });
+    G.save(); refreshSoft(); if (after) after();
+    if (r.n) {
+      closeSheet(w);
+      SFX.play('success'); buzz([20, 40, 30]);
+      const d = sheet({ title: 'Compra finalizada!', icon: 'check', color: '#6ee7a8', cls: 'dlg', pause: true,
+        body: '<div class="done"><div class="done-ic">' + ic('check') + '</div><b>' + money(r.spent) + '</b><p>' + r.n + ' de ' + n0 + ' itens comprados' + (st.to ? ' para ' + esc(pname(st.to)) : '') + '.</p>' + (r.ok ? '' : '<div class="info err">' + ic('alert') + esc(r.msg) + '</div>') + '</div>',
+        foot: '<button class="btn glass" data-inv>Ver inventário</button><button class="btn primary" data-x>Continuar</button>' });
+      d.querySelector('[data-x]').onclick = function () { closeSheet(d); };
+      d.querySelector('[data-inv]').onclick = function () { closeSheet(d); openInventory(); };
+    } else { toast(r.msg, 'err'); draw(); }
+  };
+  draw();
+}
+
+/* ---- Inventario (sem limite, com filtros) ---- */
+const INV_CATS = [
+  ['all', 'Tudo', 'layers'], ['veic', 'Veículos', 'car'], ['imov', 'Imóveis', 'home'], ['tech', 'Tecnologia', 'gamepad'], ['moda', 'Moda', 'shirt'],
+  ['luxo', 'Relógios & Joias', 'watch'], ['lazer', 'Casa & Lazer', 'pool'], ['custom', 'Personalizado', 'sparkle'], ['exp', 'Experiências', 'globe'],
+  ['gift', 'Presenteados', 'gift'], ['lar', 'Laranjas', 'alert'],
+];
+function invCat(kind) { return { carro: 'veic', moto: 'veic', barco: 'veic', aero: 'veic', imovel: 'imov', tech: 'tech', moda: 'moda', luxo: 'luxo', casaextra: 'lazer', custom: 'custom', exp: 'exp', presente: 'exp', caridade: 'exp' }[kind] || 'custom'; }
+function invEntries() {
+  const out = [];
+  S.assets.forEach(function (a) {
+    out.push({ t: 'asset', id: a.id, name: a.name, kind: a.kind, cat: invCat(a.kind), value: a.value, day: a.day, gift: !!a.owner, to: a.owner, lar: !a.owner && a.reg ? a.reg : null, color: NODE_COLOR(a.item), icon: KINDS[a.kind].icon });
+  });
+  S.lands.forEach(function (l) {
+    out.push({ t: 'land', id: l.id, name: 'Terreno em ' + l.city, kind: 'land', cat: 'imov', value: landValue(l), day: l.day || 0, gift: !!l.owner, to: l.owner, lar: !l.owner && l.reg ? l.reg : null, color: '#6ee7a8', icon: 'map', sub: fmtInt(l.area) + ' m² · ' + l.builds.length + ' construções' });
+  });
+  S.memories.forEach(function (m) {
+    out.push({ t: 'mem', id: m.id, name: m.name, kind: m.kind, cat: 'exp', value: m.value, day: m.day, gift: !!m.to, to: m.to, color: NODE_COLOR(m.item), icon: KINDS[m.kind].icon, sub: (m.to ? 'Para ' + pname(m.to) : KINDS[m.kind].label) + ' · mês ' + m.m });
+  });
+  return out;
+}
+function openInventory(startCat) {
+  const st = { cat: startCat || 'all', q: '', sort: 'new', shown: 40 };
+  const w = sheet({ title: 'Inventário', sub: 'Tudo que você tem e deu', icon: 'layers', color: '#a78bfa', cls: 'tall',
+    body: '<label class="field">' + ic('search') + '<input id="iq" placeholder="Buscar no inventário..."></label><div class="chips scroll" id="icat"></div><div class="inv-bar" id="isum"></div><div class="inv-grid" id="igrid"></div><div id="imore"></div>' });
+  const grid = w.querySelector('#igrid');
+  function filtered() {
+    const q = st.q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    let L = invEntries().filter(function (e) {
+      if (st.cat === 'gift') { if (!e.gift) return false; }
+      else if (st.cat === 'lar') { if (!e.lar) return false; }
+      else if (st.cat !== 'all' && e.cat !== st.cat) return false;
+      return !q || e.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').indexOf(q) >= 0;
+    });
+    L.sort(st.sort === 'val' ? function (a, b) { return b.value - a.value; } : st.sort === 'az' ? function (a, b) { return a.name.localeCompare(b.name); } : function (a, b) { return b.day - a.day; });
+    return L;
+  }
+  function chips() {
+    const all = invEntries();
+    w.querySelector('#icat').innerHTML = INV_CATS.map(function (c) {
+      const n = all.filter(function (e) { return c[0] === 'all' || (c[0] === 'gift' ? e.gift : c[0] === 'lar' ? e.lar : e.cat === c[0]); }).length;
+      return '<button class="chip' + (st.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '">' + ic(c[2]) + c[1] + ' <small>' + n + '</small></button>';
+    }).join('');
+  }
+  function card(e) {
+    const tag = e.gift ? 'Presente · ' + esc(pname(e.to)) : e.lar ? 'Laranja · ' + esc(pname(e.lar)) : e.t === 'mem' ? '' : 'Seu';
+    return '<button class="inv-card' + (e.gift ? ' gift' : '') + (e.lar ? ' lar' : '') + '" data-t="' + e.t + '" data-id="' + e.id + '" style="--c:' + e.color + '"><i>' + ic(e.icon) + '</i><b>' + esc(e.name) + '</b><small>' + esc(e.sub || KINDS[e.kind] && KINDS[e.kind].label || '') + '</small><span>' + short(e.value) + '</span>' + (tag ? '<u>' + tag + '</u>' : '') + '</button>';
+  }
+  function draw(reset) {
+    if (reset) { st.shown = 40; w.body.scrollTop = 0; }
+    chips();
+    const L = filtered();
+    const tot = L.reduce(function (s, e) { return s + (e.gift || e.t === 'mem' ? 0 : e.value); }, 0);
+    w.querySelector('#isum').innerHTML = '<span><b>' + L.length + '</b> itens · valor seu: <b>' + short(tot) + '</b></span><div class="seg" id="isort"><button data-s="new" class="' + (st.sort === 'new' ? 'on' : '') + '">Recentes</button><button data-s="val" class="' + (st.sort === 'val' ? 'on' : '') + '">Valor</button><button data-s="az" class="' + (st.sort === 'az' ? 'on' : '') + '">A-Z</button></div>';
+    grid.innerHTML = L.length ? L.slice(0, st.shown).map(card).join('') : '<div class="empty-big">' + ic('layers') + '<b>Nada aqui ainda</b><p class="mute">Compre na Árvore ou no Shopping. Tudo aparece aqui, sem limite.</p></div>';
+    w.querySelector('#imore').innerHTML = L.length > st.shown ? '<button class="btn glass" data-more>Mostrar mais (' + (L.length - st.shown) + ')</button>' : '';
+  }
+  w.querySelector('#iq').oninput = function (e) { st.q = e.target.value; draw(true); };
+  w.body.addEventListener('scroll', function () {
+    if (w.body.scrollTop + w.body.clientHeight > w.body.scrollHeight - 300) { const m = w.querySelector('[data-more]'); if (m) { st.shown += 40; draw(); } }
+  });
+  w.body.onclick = function (e) {
+    const c = e.target.closest('[data-cat]'), so = e.target.closest('[data-s]'), mo = e.target.closest('[data-more]'), it = e.target.closest('.inv-card');
+    if (c) { st.cat = c.dataset.cat; SFX.play('tap'); draw(true); }
+    if (so) { st.sort = so.dataset.s; SFX.play('tap'); draw(true); }
+    if (mo) { st.shown += 40; draw(); }
+    if (it) {
+      SFX.play('tap');
+      if (it.dataset.t === 'land') { const l = S.lands.find(function (x) { return x.id === it.dataset.id; }); if (l && !l.owner) return openLand(l.id); }
+      if (it.dataset.t === 'asset') { const a = S.assets.find(function (x) { return x.id === it.dataset.id; }); if (a && !a.owner) return openAsset(a.id); }
+      const e2 = invEntries().find(function (x) { return x.id === it.dataset.id; });
+      sheet({ title: esc(e2.name), sub: e2.gift ? 'Presente para ' + esc(pname(e2.to)) : 'Experiência vivida', icon: e2.icon, color: e2.color, cls: 'dlg',
+        body: '<div class="stat-grid two"><div class="st glass"><small>Valor</small><b>' + short(e2.value) + '</b></div><div class="st glass"><small>Quando</small><b>Mês ' + (Math.floor(e2.day / S.cfg.monthDays) + 1) + '</b></div></div>' });
+    }
   };
   draw();
 }
