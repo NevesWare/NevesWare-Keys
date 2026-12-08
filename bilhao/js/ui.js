@@ -29,7 +29,7 @@ const SFX = {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
     const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-    const master = c.createGain(); master.gain.value = 0.9;
+    const master = c.createGain(); master.gain.value = PREFS.volume != null ? PREFS.volume : 0.9;
     const dl = c.createDelay(); dl.delayTime.value = 0.16; const fb = c.createGain(); fb.gain.value = 0.22; const wet = c.createGain(); wet.gain.value = 0.18;
     master.connect(comp); master.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(comp); comp.connect(c.destination);
     this.out = master; return c;
@@ -157,7 +157,7 @@ function askAmount(o) {
   const presets = o.presets || (o.max != null ? ['10%', '25%', '50%', 'Tudo'] : [1000, 10000, 100000, 1000000]);
   const w = sheet({ title: o.title, sub: o.sub, icon: o.icon || 'coin', color: o.color || '#ffc94d', cls: 'dlg', pause: true,
     body: (o.top || '') + '<div class="amt"><span>R$</span><input id="amt-in" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (o.value ? fmtInt(o.value) : '') + '"></div>' +
-      (o.max != null ? '<div class="amt-max">Disponivel: ' + money(o.max) + '</div>' : '') +
+      (o.max != null ? '<div class="amt-max">Disponível: ' + money(o.max) + '</div>' : '') +
       '<div class="chips center">' + presets.map(function (p) { return '<button class="chip" data-p="' + p + '">' + (typeof p === 'number' ? short(p) : p) + '</button>'; }).join('') + '</div>' + (o.extra || ''),
     foot: (o.secondary ? '<button class="btn glass" data-sec>' + o.secondary + '</button>' : '') + '<button class="btn primary" data-ok>' + (o.okLabel || 'Confirmar') + '</button>' });
   const inp = w.querySelector('#amt-in');
@@ -172,6 +172,7 @@ function askAmount(o) {
   w.querySelector('[data-ok]').onclick = function () {
     const v = parseAmt(inp.value);
     if (!v && !o.allowZero) { shake(inp.parentNode); return; }
+    if (o.secure && typeof needPin === 'function' && needPin(v)) { pinConfirm(v, function () { if (o.ok(v, w) !== false) closeSheet(w); }); return; }
     if (o.ok(v, w) !== false) closeSheet(w);
   };
   if (o.secondary) w.querySelector('[data-sec]').onclick = function () { if (o.onSecondary(w) !== false) closeSheet(w); };
@@ -227,6 +228,9 @@ function coinHTML() {
 const AUTH = {
   acc: function () { try { return JSON.parse(localStorage.getItem('bilhao_accounts') || '{}'); } catch (e) { return {}; } },
   saveAcc: function (a) { localStorage.setItem('bilhao_accounts', JSON.stringify(a)); },
+  // senha nova: SHA-256 com sal aleatorio. A antiga (FNV) ainda entra e e atualizada no login
+  mk: function (pw) { const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); return { s: salt, h2: sha256(salt + ':' + pw) }; },
+  check: function (rec, pw) { return rec.h2 ? rec.h2 === sha256(rec.s + ':' + pw) : rec.h === AUTH.hash(pw); },
   hash: function (s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length; },
   session: function () { try { return JSON.parse(localStorage.getItem('bilhao_session') || sessionStorage.getItem('bilhao_session') || 'null'); } catch (e) { return null; } },
   set: function (s, remember) { localStorage.removeItem('bilhao_session'); sessionStorage.removeItem('bilhao_session'); if (s) (remember === false ? sessionStorage : localStorage).setItem('bilhao_session', JSON.stringify(s)); },
@@ -234,7 +238,7 @@ const AUTH = {
 
 function afterIntro() {
   const s = AUTH.session();
-  if (s) return enterProfile(s);
+  if (s) return pinGate(function () { enterProfile(s); });
   screenLogin();
 }
 
@@ -270,7 +274,8 @@ function screenLogin() {
     const A = AUTH.acc();
     if (!em || !pw) { toast('Preencha e-mail e senha.', 'err'); return; }
     if (!A[em]) { shake($('#lg-email', el).parentNode); toast('Conta não encontrada. Cadastre-se!', 'err'); return; }
-    if (A[em].h !== AUTH.hash(pw)) { shake($('#lg-pass', el).parentNode); toast('Senha incorreta.', 'err'); return; }
+    if (!AUTH.check(A[em], pw)) { shake($('#lg-pass', el).parentNode); toast('Senha incorreta.', 'err'); return; }
+    if (!A[em].h2) { Object.assign(A[em], AUTH.mk(pw)); delete A[em].h; AUTH.saveAcc(A); }
     const s = { type: 'acc', key: em, name: A[em].name, email: em };
     AUTH.set(s, $('#lg-rem', el).checked);
     toast('Bem-vindo(a), ' + A[em].name + '!');
@@ -300,7 +305,7 @@ function screenSignup() {
     if (!$('#su-terms', el).checked) { toast('Aceite os termos para continuar.', 'err'); return; }
     const A = AUTH.acc();
     if (A[em]) { toast('Esse e-mail já tem conta. Entre!', 'err'); return; }
-    A[em] = { name: n, h: AUTH.hash(p), at: Date.now() }; AUTH.saveAcc(A);
+    A[em] = Object.assign({ name: n, at: Date.now() }, AUTH.mk(p)); AUTH.saveAcc(A);
     const s = { type: 'acc', key: em, name: n, email: em };
     AUTH.set(s, true);
     toast('Conta criada! Boa sorte, ' + n + '.');
@@ -345,7 +350,7 @@ function screenForgot() {
         const c = ins.map(function (i) { return i.value; }).join(''), p = $('#fg-p', el).value;
         if (c !== code) { toast('Código incorreto.', 'err'); return shake($('.otp', el)); }
         if (p.length < 6) { toast('Senha muito curta.', 'err'); return shake($('#fg-p', el).parentNode); }
-        const A = AUTH.acc(); A[em].h = AUTH.hash(p); AUTH.saveAcc(A);
+        const A = AUTH.acc(); Object.assign(A[em], AUTH.mk(p)); delete A[em].h; AUTH.saveAcc(A);
         toast('Senha redefinida! Faça login.'); screenLogin();
       };
     }

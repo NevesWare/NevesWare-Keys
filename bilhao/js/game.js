@@ -11,6 +11,7 @@ function startGame() {
       '<div class="hud-mid"><div class="hud-name"><b id="hud-nm"></b><span class="lvl" id="hud-lvl"></span></div>' +
         '<div class="hud-time"><span id="hud-date"></span><i class="dayprog"><b id="hud-dp"></b></i></div></div>' +
       '<button class="speed" id="hud-speed"></button>' +
+      '<button class="icbtn hud-bell" id="hud-bell" aria-label="Avisos">' + ic('bell') + '<i id="hud-bd"></i></button>' +
       '<button class="icbtn" id="hud-set">' + ic('gear') + '</button>' +
     '</header>' +
     '<div class="money-strip glass" id="mstrip"></div>' +
@@ -23,7 +24,8 @@ function startGame() {
   function tab(id, icon, label) { return '<button class="tab" data-tab="' + id + '">' + ic(icon) + '<span>' + label + '</span></button>'; }
   $$('.tab', el).forEach(function (b) { b.onclick = function () { setView(b.dataset.tab); SFX.play('tap'); }; });
   $('#fab-phone', el).onclick = function () { openPhone(); };
-  $('#hud-set', el).onclick = openSettings;
+  $('#hud-set', el).onclick = function () { openSettings(); };
+  $('#hud-bell', el).onclick = function () { SFX.play('tap'); openPhone('notif'); };
   $('#hud-av', el).onclick = openProfile;
   $('#hud-speed', el).onclick = function () {
     const i = SPEEDS.indexOf(S.cfg.speed); S.cfg.speed = SPEEDS[(i + 1) % SPEEDS.length]; drawHud(); SFX.play('tap');
@@ -31,15 +33,23 @@ function startGame() {
   };
   $('#mstrip', el).onclick = function () { openPhone('banco'); };
   HOOKS.day = function () { drawHud(); if (UI.view === 'home') drawHome(); if (UI.view === 'map') drawMapSoft(); };
-  HOOKS.month = function (rep) { SFX.play('month'); showMonth(rep); };
+  HOOKS.month = function (rep) {
+    SFX.play('month');
+    notify('month', 'Mês ' + rep.m + ' fechado', 'Rendeu +' + short(rep.yields + rep.inc) + ' · pagou ' + short(rep.costs + rep.out), { silent: true });
+    if (rep.redeemed) notify('yield', 'Resgate caiu na conta', '+' + short(rep.redeemed) + (rep.tax ? ' (IR ' + short(rep.tax) + ' só sobre o lucro)' : ''), { silent: true });
+    S.boxes.forEach(function (b) { if (b.goal && b.bal >= b.goal && !b.hit) { b.hit = true; notify('goal', 'Meta batida! ' + b.name, short(b.bal) + ' guardados'); } });
+    rep.notes.forEach(function (n) { if (/Negócio|golpe|Receita/.test(n)) notify('deal', 'Aviso', n, { silent: true }); });
+    showMonth(rep);
+  };
   HOOKS.event = function (e) { $('#fab-dot') && $('#fab-dot').classList.add('on'); setTimeout(function () { showEvent(e); }, 300); };
-  HOOKS.built = function (b, l) { toast('Obra pronta: ' + BUILD[b.t].n + '!', 'ok'); SFX.play('buy'); };
+  HOOKS.built = function (b, l) { notify('build', 'Obra pronta', BUILD[b.t].n + ' em ' + l.city); SFX.play('success'); };
   UI.view = null;
   setView('home');
   drawHud();
   if (S.coach) setTimeout(coach, 600);
   if (S.events.length) setTimeout(function () { showEvent(S.events[0]); }, 800);
-  GAME.on = true;
+  offlineCheck();
+  GAME.on = true; GAME.saveT = 0;
 }
 function stopGame() { GAME.on = false; if (UI.tree) { UI.tree.destroy(); UI.tree = null; } }
 
@@ -67,11 +77,13 @@ function drawHud() {
   sp.innerHTML = S.cfg.speed ? ic(S.cfg.speed > 1 ? 'fast' : 'play') + '<b>' + S.cfg.speed + 'x</b>' : ic('pause') + '<b>||</b>';
   sp.classList.toggle('paused', !S.cfg.speed);
   $('#mstrip').innerHTML =
-    '<div><small>' + ic('bank') + 'Conta</small><b>' + short(S.conta) + '</b></div>' +
-    '<div><small>' + ic('cash') + 'Na mão</small><b>' + short(S.cash) + '</b></div>' +
-    '<div><small>' + ic('trend') + 'Investido</small><b>' + short(invested()) + '</b></div>' +
+    '<div><small>' + ic('bank') + 'Bancos</small><b class="hv">' + short(S.conta + S.conta2) + '</b></div>' +
+    '<div><small>' + ic('cash') + 'Na mão</small><b class="hv">' + short(S.cash) + '</b></div>' +
+    '<div><small>' + ic('lock') + 'Guardado</small><b class="hv">' + short(invested()) + '</b></div>' +
     '<div><small>' + ic('car') + 'Vagas</small><b>' + vehicles().length + '/' + garageCap() + '</b></div>';
   $('#fab-dot').classList.toggle('on', S.events.length > 0);
+  const un = (S.notes || []).filter(function (n) { return !n.read; }).length, bd = $('#hud-bd');
+  if (bd) { bd.textContent = un > 9 ? '9+' : un || ''; bd.classList.toggle('on', un > 0); }
 }
 
 function setView(v) {
@@ -94,17 +106,20 @@ function drawHome() {
   const V = $('#view'); if (!V || UI.view !== 'home') return;
   const nw = netWorth(), pas = passiveIncome(), fx = fixedCosts(), net = pas - fx;
   const d = S.lastMonth ? S.lastMonth.delta : 0;
-  const ppl = S.people.length, given = S.stats.given;
   if (!V.querySelector('.home')) {
     V.innerHTML = '<div class="home">' +
-      '<section class="glass hero-card"><div class="hero-l"><div class="bal-top"><small id="h-lbl"></small><div class="seg mini" id="h-bal"><button data-b="total">Total</button><button data-b="livre">Livre</button></div></div><div class="nw" id="h-nw"></div><div class="bal-sub" id="h-sub"></div><div class="delta" id="h-d"></div></div>' +
+      '<section class="hero2" id="h-hero"><div class="h2-top"><div class="seg mini" id="h-bal"><button data-b="total">Total</button><button data-b="livre">Livre</button></div><button class="h2-eye" id="h-eye" aria-label="Mostrar ou esconder valores"></button></div>' +
+        '<small class="h2-lbl" id="h-lbl"></small><div class="nw hv" id="h-nw"></div><div class="bal-sub" id="h-sub"></div><div class="delta" id="h-d"></div>' +
         '<div class="coin3d sm">' + coinHTML() + '</div></section>' +
-      '<section class="tiles" id="h-tiles"></section>' +
+      '<section class="bank-row" id="h-banks"></section>' +
+      '<section class="tiles three" id="h-tiles"></section>' +
       '<section class="glass chart-card"><div class="cc-head"><b>Evolução</b><div class="seg" id="h-seg"><button data-m="12" class="on">1 ano</button><button data-m="60">5 anos</button><button data-m="120">10 anos</button></div></div><canvas id="h-chart"></canvas><div class="cc-leg"><span><i class="l1"></i>Histórico</span><span><i class="l2"></i>Projeção</span><span id="h-broke"></span></div></section>' +
       '<section class="quick" id="h-quick">' +
-        qa('pix', 'Pix', 'pix', '#6ee7a8') + qa('banco', 'Banco', 'bank', '#7cc4ff') + qa('cartorio', 'Cartório', 'stamp', '#ffc94d') + qa('inv', 'Inventário', 'layers', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
+        qa('pix', 'Pix', 'pix', '#32bcad') + qa('tr', 'Transferir', 'swap', '#8a3ffc') + qa('box', 'Cofrinhos', 'coin', '#16c784') + qa('inv', 'Inventário', 'layers', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
       '</section></div>';
     $('#h-bal', V).onclick = function (e) { const b = e.target.closest('[data-b]'); if (!b) return; S.cfg.bal = b.dataset.b; SFX.play('tap'); drawHome(); G.save(); };
+    $('#h-eye', V).onclick = function () { PREFS.hideVals = !PREFS.hideVals; savePrefs(); SFX.play('tap'); drawHome(); drawHud(); };
+    $('#h-banks', V).onclick = function (e) { const b = e.target.closest('[data-bank]'); if (!b) return; SFX.play('tap'); openPhone(b.dataset.bank); };
     $('#h-tiles', V).onclick = function (e) { const t = e.target.closest('[data-t]'); if (!t) return; SFX.play('tap'); openMoneyBreak(t.dataset.t); };
     $('#h-seg', V).onclick = function (e) { const b = e.target.closest('button'); if (!b) return; $$('#h-seg button', V).forEach(function (x) { x.classList.toggle('on', x === b); }); UI.projM = +b.dataset.m; drawHome(); };
     $('#h-quick', V).onclick = function (e) {
@@ -112,20 +127,25 @@ function drawHome() {
       const q = b.dataset.q;
       if (q === 'skip') return skipMonth();
       if (q === 'inv') return openInventory();
+      if (q === 'tr') return openTransfer('roxo');
+      if (q === 'box') return openPhone('verde');
       openPhone(q);
     };
   }
-  const tot = S.conta + S.cash + invested(), livre = S.conta + S.cash, isT = S.cfg.bal !== 'livre';
+  const tot = cashFree() + invested(), livre = cashFree(), isT = S.cfg.bal !== 'livre';
   $$('#h-bal button', V).forEach(function (b) { b.classList.toggle('on', b.dataset.b === (isT ? 'total' : 'livre')); });
-  $('#h-lbl', V).innerHTML = isT ? 'Saldo total' : 'Saldo livre';
+  $('#h-eye', V).innerHTML = ic(PREFS.hideVals ? 'eyeoff' : 'eye');
+  $('#h-lbl', V).textContent = isT ? 'Saldo total · bancos + investido' : 'Saldo livre · pronto pra gastar';
   $('#h-nw', V).textContent = money(isT ? tot : livre);
-  $('#h-sub', V).innerHTML = (isT ? '<span>' + ic('lock') + 'Inclui ' + short(invested()) + ' investido</span>' : '<span>' + ic('lock') + 'Fora ' + short(invested()) + ' investido</span>') + '<span>' + ic('crown') + 'Patrimônio c/ bens ' + short(nw) + '</span>';
-  $('#h-d', V).innerHTML = '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + short(Math.abs(d)) + '</span> no último mês · ' + LEVELS[level()].n;
+  $('#h-sub', V).innerHTML = '<span>' + ic('lock') + (isT ? 'Inclui ' : 'Fora ') + '<b class="hv">' + short(invested()) + '</b> guardado</span><span>' + ic('crown') + 'Patrimônio <b class="hv">' + short(nw) + '</b></span>';
+  $('#h-d', V).innerHTML = '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + '<b class="hv">' + short(Math.abs(d)) + '</b></span> no último mês · ' + LEVELS[level()].n;
+  $('#h-banks', V).innerHTML =
+    '<button class="bmini roxo" data-bank="roxo"><i>' + ic('bank') + '</i><span><small>Roxo Bank</small><b class="hv">' + short(S.conta) + '</b><em>+' + short(boxesTotal('roxo') + invTotal()) + ' guardado</em></span></button>' +
+    '<button class="bmini verde" data-bank="verde"><i>' + ic('wallet') + '</i><span><small>VerdePay</small><b class="hv">' + short(S.conta2) + '</b><em>+' + short(boxesTotal('verde')) + ' em cofrinhos</em></span></button>';
   $('#h-tiles', V).innerHTML =
-    tile('Renda passiva /mês', '+' + short(pas), 'trend', '#6ee7a8', 'in') +
-    tile('Gastos fixos /mês', '\u2212' + short(fx), 'calendar', '#ff8f8f', 'out') +
-    tile('Sobra por mês', (net >= 0 ? '+' : '\u2212') + short(Math.abs(net)), net >= 0 ? 'wallet' : 'alert', net >= 0 ? '#7cc4ff' : '#ff6b6b', 'net') +
-    tile('Pessoas ajudadas', ppl + ' · ' + short(given), 'heart', '#ff7ab6');
+    tile('Entra/mês', '+' + short(pas), 'trend', '#6ee7a8', 'in') +
+    tile('Sai/mês', '−' + short(fx), 'calendar', '#ff8f8f', 'out') +
+    tile('Sobra', (net >= 0 ? '+' : '−') + short(Math.abs(net)), net >= 0 ? 'wallet' : 'alert', net >= 0 ? '#7cc4ff' : '#ff6b6b', 'net');
   drawChart($('#h-chart', V), UI.projM || 12);
 }
 function tile(t, v, icon, c, k) { return '<' + (k ? 'button data-t="' + k + '"' : 'div') + ' class="tile glass" style="--c:' + c + '"><i>' + ic(icon) + '</i><small>' + t + '</small><b>' + v + '</b>' + (k ? '<em class="tile-more">' + ic('chevR') + '</em>' : '') + '</' + (k ? 'button' : 'div') + '>'; }
@@ -134,7 +154,8 @@ function qa(q, label, icon, c) { return '<button class="qa" data-q="' + q + '" s
 // detalhe de quanto entra e quanto sai por mes
 function openMoneyBreak(focus) {
   const ins = [], outs = [];
-  for (const k in S.inv) if (S.inv[k] > 0) { const g = S.inv[k] * S.rates[k] / 100, n = g - (g > 0 ? g * INV[k].ir : 0); ins.push([INV[k].n, n, 'trend', INV[k].c, INV[k].ir ? 'já tirando IR de ' + short(g - n) : 'isento de IR']); }
+  for (const k in S.inv) if (S.inv[k] > 0) { const g = S.inv[k] * S.rates[k] / 100; ins.push([INV[k].n + ' · Roxo', g * (1 - irOf(k)), 'trend', INV[k].c, irOf(k) ? 'bruto ' + short(g) + ' · IR só no resgate, sobre o lucro' : 'isento de IR']); }
+  S.boxes.forEach(function (b) { if (b.bal > 0) { const g = b.bal * S.rates[b.bank] / 100; ins.push([b.name + ' · ' + BANKS[b.bank].short, g * (1 - irOf('box')), b.icon, b.color, 'bruto ' + short(g) + ' · ' + cdiPct(b.bank) + '% do CDI · nunca cai']); } });
   S.lands.forEach(function (l) { if (l.owner) return; l.builds.forEach(function (b) { if (b.ready && BUILD[b.t].inc) ins.push([BUILD[b.t].n + ' · ' + l.city, BUILD[b.t].inc, BUILD[b.t].icon, '#ffc94d', 'média, varia todo mês']); }); });
   S.people.forEach(function (p) {
     if (p.mesada) outs.push(['Pix mensal · ' + p.name, p.mesada, 'pix', GROUP_C[p.group], p.rel]);
@@ -175,7 +196,8 @@ function drawChart(cv, months) {
   if (mx - mn < mx * 0.02) { mn -= mx * 0.02; mx += mx * 0.02; }
   const n = hist.length - 1 + proj.length - 1;
   const X = function (i) { return 8 + (W - 16) * i / Math.max(1, n); }, Y = function (v) { return 10 + (H - 26) * (1 - (v - mn) / (mx - mn)); };
-  ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1;
+  const LIGHT = document.documentElement.classList.contains('light'), INK = LIGHT ? '20,20,35' : '255,255,255';
+  ctx.strokeStyle = 'rgba(' + INK + ',.07)'; ctx.lineWidth = 1;
   for (let i = 0; i < 4; i++) { const y = 10 + (H - 26) * i / 3; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   // historico
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,201,77,.35)'); g.addColorStop(1, 'rgba(255,201,77,0)');
@@ -187,8 +209,8 @@ function drawChart(cv, months) {
   const o = hist.length - 1;
   ctx.beginPath(); proj.forEach(function (v, i) { i ? ctx.lineTo(X(o + i), Y(v)) : ctx.moveTo(X(o + i), Y(v)); });
   ctx.setLineDash([5, 5]); ctx.strokeStyle = pr.broke ? '#ff6b6b' : '#7cc4ff'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
-  ctx.beginPath(); ctx.arc(X(o), Y(hist[o]), 4, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = '600 10px system-ui'; ctx.textAlign = 'right';
+  ctx.beginPath(); ctx.arc(X(o), Y(hist[o]), 4, 0, 7); ctx.fillStyle = LIGHT ? '#15151c' : '#fff'; ctx.fill();
+  ctx.fillStyle = 'rgba(' + INK + ',.5)'; ctx.font = '600 10px system-ui'; ctx.textAlign = 'right';
   ctx.fillText(short(mx), W - 4, 20); ctx.fillText(short(mn), W - 4, H - 4);
   ctx.textAlign = 'left'; ctx.fillText('+' + months + ' meses: ' + short(proj[proj.length - 1]), 8, H - 4);
   const br = $('#h-broke'); if (br) br.innerHTML = pr.broke ? '<b class="down">Dinheiro acaba no mês ' + (month() + pr.broke) + '!</b>' : '';
@@ -206,8 +228,11 @@ function showMonth(rep) {
   if (UI.blocking > 0 || !PREFS.monthPopup && PREFS.monthPopup !== undefined) { toast('Mês ' + rep.m + ' fechado: ' + (rep.delta >= 0 ? '+' : '') + short(rep.delta), rep.delta >= 0 ? 'ok' : 'err'); return; }
   const w = sheet({ title: 'Fechamento do mês ' + rep.m, sub: 'Resumo do seu dinheiro', icon: 'calendar', color: '#7cc4ff', cls: 'dlg', pause: true,
     body: '<div class="rep">' +
-      row('Rendimentos (líquido)', rep.yields, 'trend') + row('Lucro dos negócios', rep.inc, 'store') + row('Impostos sobre rendimento', -rep.tax, 'file') +
+      row('Rendeu (bancos e investimentos)', rep.yields, 'trend') + (rep.inc ? row('Lucro dos negócios', rep.inc, 'store') : '') +
+      (rep.tax ? row('IR (só no resgate, só sobre o lucro)', -rep.tax, 'file') : '') +
       row('IPVA, IPTU e manutenção', -rep.costs, 'car') + row('Pix mensais e salários', -rep.out, 'pix') +
+      (rep.dep ? row(rep.dep >= 0 ? 'Valorização dos bens' : 'Desvalorização de carros e coisas', rep.dep, 'car') : '') +
+      (rep.redeemed ? '<div class="rep-row">' + ic('unlock') + '<span>Resgates que caíram no banco</span><b>' + short(rep.redeemed) + '</b></div>' : '') +
       '<div class="rep-total"><span>Variação do patrimônio</span><b class="' + (rep.delta >= 0 ? 'up' : 'down') + '">' + (rep.delta >= 0 ? '+' : '') + money(rep.delta) + '</b></div>' +
       (rep.notes.length ? '<div class="notes">' + rep.notes.map(function (n) { return '<p>' + ic('alert') + esc(n) + '</p>'; }).join('') + '</div>' : '') + '</div>',
     foot: '<button class="btn primary" data-ok>Continuar</button>' });
@@ -404,7 +429,7 @@ function buyDialog(id, after) {
     if (K.dep) info += '<div class="info">' + ic(K.dep > 0 ? 'trend' : 'chart') + (K.dep > 0 ? 'Valoriza ' : 'Desvaloriza ') + Math.abs(K.dep * 100).toFixed(1).replace('.', ',') + '% ao mês</div>';
     w.setBody('<div class="buy-hero" style="--c:' + NODE_COLOR(id) + '"><div class="buy-orb">' + ic(K.icon) + '</div><div class="buy-price">' + money(p) + '</div>' + (ownedCount(id) ? '<small>Você já tem ' + ownedCount(id) + '</small>' : '') + '</div>' +
       info +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Conta · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
+      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-pay="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
       (S.people.length ? '<div class="lbl">Para quem?</div><div class="chips scroll">' + personChips(st.to, 'to', !K.giftOnly, K.charity ? 'Em meu nome' : 'Pra mim') + '</div>' : (K.giftOnly ? '<div class="info warn">' + ic('userplus') + 'Adicione pessoas na aba Pessoas para presentear.</div>' : '')) +
       (K.reg && !st.to && S.people.length ? '<div class="lbl">Registrar no nome de</div><div class="chips scroll">' + personChips(st.reg, 'reg', true, 'Meu nome') + '</div>' + (st.reg ? '<div class="info warn">' + ic('alert') + 'Laranja: você usa, mas fica no nome de outra pessoa. Risco de multa da Receita.</div>' : '') : '') +
       (tax ? '<div class="info">' + ic('file') + 'ITCMD (doação ' + S.cfg.itcmd + '%): ' + short(tax) + '</div>' : '') +
@@ -563,7 +588,7 @@ function openBuyLand() {
     w.setBody('<div class="lbl">Cidade · preço do m²</div><div class="chips wrap">' + CITIES.map(function (c, i) { return '<button class="chip' + (i === st.city ? ' on' : '') + '" data-c="' + i + '">' + c.n + ' · ' + money(c.m2) + '</button>'; }).join('') + '</div>' +
       '<div class="lbl">Tamanho</div><div class="chips wrap">' + LAND_SIZES.map(function (a) { return '<button class="chip' + (a === st.area ? ' on' : '') + '" data-a="' + a + '">' + (a >= 1e4 ? (a / 1e4) + ' ha' : fmtInt(a) + ' m²') + '</button>'; }).join('') + '<button class="chip" data-a="custom">' + ic('edit') + 'Outro</button></div>' +
       '<div class="land-prev"><div class="lp-iso"><i style="--s:' + (30 + 60 * Math.min(1, Math.log10(st.area / 200) / Math.log10(500))) + '%"></i></div><div><small>' + fmtInt(st.area) + ' m² em ' + CITIES[st.city].n + '</small><b>' + money(p) + '</b><small>Cabe: ' + Object.keys(BUILD).filter(function (k) { return BUILD[k].area <= st.area; }).length + ' tipos de construção</small></div></div>' +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-p="conta">' + ic('bank') + 'Conta · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-p="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>');
+      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-p="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-p="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-p="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>');
     w.querySelector('[data-ok]').textContent = 'Comprar · ' + short(p);
   }
   w.body.onclick = function (e) {

@@ -1,89 +1,102 @@
 'use strict';
-/* Celular dentro do jogo: Banco, Pix, Cartorio, Shopping, Simulador, Mensagens, Garagem, Contatos, Ajustes. */
+/* Celular dentro do jogo: tela cheia, cada app como um app de verdade e um botao flutuante pra sair. */
 const APPS = [
-  { id: 'banco', n: 'Banco', i: 'bank', c: '#7cc4ff' },
-  { id: 'pix', n: 'Pix', i: 'pix', c: '#6ee7a8' },
-  { id: 'cartorio', n: 'Cartório', i: 'stamp', c: '#ffc94d' },
+  { id: 'roxo', n: 'Roxo Bank', i: 'bank', c: '#8a3ffc' },
+  { id: 'verde', n: 'VerdePay', i: 'wallet', c: '#16c784' },
+  { id: 'pix', n: 'Pix', i: 'pix', c: '#32bcad' },
   { id: 'shop', n: 'Shopping', i: 'cart', c: '#ff7ab6' },
-  { id: 'inv', n: 'Inventário', i: 'layers', c: '#c4b5fd' },
-  { id: 'sim', n: 'Simulador', i: 'chart', c: '#a78bfa' },
-  { id: 'msgs', n: 'Mensagens', i: 'chat', c: '#5ee0e6' },
-  { id: 'garagem', n: 'Garagem', i: 'garage', c: '#ffa45c' },
-  { id: 'contatos', n: 'Contatos', i: 'users', c: '#ff8f8f' },
-  { id: 'ajustes', n: 'Ajustes', i: 'gear', c: '#9aa3b5' },
+  { id: 'inv', n: 'Inventário', i: 'layers', c: '#a78bfa' },
+  { id: 'cartorio', n: 'Cartório', i: 'stamp', c: '#e0a526' },
+  { id: 'sim', n: 'Simulador', i: 'chart', c: '#6c8cff' },
+  { id: 'garagem', n: 'Garagem', i: 'garage', c: '#ff8a3d' },
+  { id: 'contatos', n: 'Contatos', i: 'users', c: '#ff6b81' },
+  { id: 'msgs', n: 'Mensagens', i: 'chat', c: '#2fc3e0' },
+  { id: 'notif', n: 'Avisos', i: 'bell', c: '#ffb020' },
+  { id: 'ajustes', n: 'Ajustes', i: 'gear', c: '#8e8e99' },
 ];
 let PH = null;
 
 function openPhone(app) {
+  if (app === 'banco') app = 'roxo';
   if (PH && PH.isConnected) { phoneGo(app || 'home'); return; }
   const w = document.createElement('div');
-  w.className = 'phone-wrap';
-  w.innerHTML = '<div class="scrim"></div><div class="phone"><div class="ph-island"></div>' +
-    '<div class="ph-status"><b id="ph-clock"></b><span id="ph-date"></span><span class="ph-sig">5G ' + ic('volume') + '</span></div>' +
-    '<div class="ph-screen" id="ph-screen"></div><button class="ph-bar" id="ph-bar" aria-label="Início"></button></div>';
+  w.className = 'phone-wrap full';
+  w.innerHTML = '<div class="phone" style="--wall:' + (WALLS[PREFS.wall] || WALLS.aurora) + '"><div class="ph-screen" id="ph-screen"></div></div>' +
+    '<button class="ph-fab" id="ph-fab" aria-label="Fechar celular">' + ic('x') + '</button>';
   $('#layer').appendChild(w); PH = w;
   requestAnimationFrame(function () { requestAnimationFrame(function () { w.classList.add('in'); }); });
   w._t = performance.now();
-  w.querySelector('.scrim').onclick = function () { if (performance.now() - w._t > 450) closePhone(); };
-  w.querySelector('#ph-bar').onclick = function () { if (PH.app === 'home') closePhone(); else phoneGo('home'); };
+  phoneFab(w.querySelector('#ph-fab'));
   SFX.play('open'); buzz(10);
   phoneGo(app || 'home');
 }
-function closePhone() { if (!PH) return; const w = PH; PH = null; w.classList.remove('in'); setTimeout(function () { w.remove(); }, 350); }
-function phoneClock() {
-  if (!PH) return;
-  const d = new Date();
-  PH.querySelector('#ph-clock').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  PH.querySelector('#ph-date').textContent = 'Mês ' + month() + ' · Dia ' + dayOfMonth();
+const WALLS = {
+  aurora: 'radial-gradient(circle at 15% 10%, rgba(124,196,255,.35), transparent 45%), radial-gradient(circle at 90% 60%, rgba(255,122,182,.28), transparent 50%), radial-gradient(circle at 30% 95%, rgba(167,139,250,.3), transparent 50%), #0b0b12',
+  ouro: 'radial-gradient(circle at 80% 10%, rgba(255,201,77,.4), transparent 45%), radial-gradient(circle at 10% 90%, rgba(255,140,40,.25), transparent 50%), #120d05',
+  roxo: 'radial-gradient(circle at 20% 15%, rgba(138,63,252,.55), transparent 50%), radial-gradient(circle at 90% 85%, rgba(91,22,201,.5), transparent 50%), #0d0619',
+  verde: 'radial-gradient(circle at 80% 15%, rgba(22,199,132,.45), transparent 50%), radial-gradient(circle at 10% 85%, rgba(50,188,173,.35), transparent 50%), #04120c',
+  noite: 'linear-gradient(180deg, #0a1030, #04050d)',
+  por: 'linear-gradient(160deg, #ff7a59 0%, #c2366b 45%, #2a1250 100%)',
+};
+/* botao flutuante: toque fecha o celular; arraste para mudar de lugar */
+function phoneFab(btn) {
+  const pos = PREFS.fab || { r: 16, b: 110 };
+  btn.style.right = pos.r + 'px'; btn.style.bottom = pos.b + 'px';
+  let st = null;
+  btn.addEventListener('pointerdown', function (e) { st = { x: e.clientX, y: e.clientY, r: pos.r, b: pos.b, m: 0 }; btn.setPointerCapture(e.pointerId); });
+  btn.addEventListener('pointermove', function (e) {
+    if (!st) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y; st.m = Math.max(st.m, Math.abs(dx) + Math.abs(dy));
+    if (st.m < 8) return;
+    const host = $('#app').getBoundingClientRect();
+    pos.r = Math.max(6, Math.min(host.width - 60, st.r - dx)); pos.b = Math.max(6, Math.min(host.height - 60, st.b - dy));
+    btn.style.right = pos.r + 'px'; btn.style.bottom = pos.b + 'px'; btn.classList.add('drag');
+  });
+  btn.addEventListener('pointerup', function () {
+    if (!st) return;
+    const moved = st.m >= 8; st = null; btn.classList.remove('drag');
+    if (moved) { PREFS.fab = pos; savePrefs(); return; }
+    if (performance.now() - PH._t > 350) closePhone();
+  });
 }
+function closePhone() { if (!PH) return; const w = PH; PH = null; w.classList.remove('in'); SFX.play('close'); setTimeout(function () { w.remove(); }, 350); if (UI.view === 'home') drawHome(); drawHud(); }
+function phoneClock() {}
 function phoneGo(app) {
   if (!PH) return;
-  PH.app = app; phoneClock();
+  if (app === 'banco') app = 'roxo';
+  PH.app = app;
   const scr = PH.querySelector('#ph-screen');
   scr.classList.remove('anim'); void scr.offsetWidth; scr.classList.add('anim');
   if (app === 'home') {
-    scr.innerHTML = '<div class="ph-wall"><div class="ph-hello"><small>Saldo em conta</small><b>' + short(S.conta) + '</b><span>Patrimônio ' + short(netWorth()) + '</span></div>' +
-      '<div class="ph-grid">' + APPS.map(function (a) { return '<button class="ph-app" data-app="' + a.id + '" style="--c:' + a.c + '"><i>' + ic(a.i) + (a.id === 'msgs' && S.events.length ? '<em>' + S.events.length + '</em>' : '') + '</i><span>' + a.n + '</span></button>'; }).join('') + '</div></div>';
+    const d = new Date(), unread = (S.notes || []).filter(function (n) { return !n.read; }).length;
+    scr.innerHTML = '<div class="ph-wall">' +
+      '<div class="ph-time"><b>' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '</b><small>Mês ' + month() + ' · Dia ' + dayOfMonth() + ' de ' + S.cfg.monthDays + '</small></div>' +
+      '<div class="ph-widgets">' +
+        '<button class="ph-wd" data-app="roxo" style="--c:#8a3ffc"><small>' + ic('bank') + 'Roxo Bank</small><b class="hv">' + short(S.conta) + '</b><span>+ ' + short(boxesTotal('roxo') + invTotal()) + ' guardado</span></button>' +
+        '<button class="ph-wd" data-app="verde" style="--c:#16c784"><small>' + ic('wallet') + 'VerdePay</small><b class="hv">' + short(S.conta2) + '</b><span>+ ' + short(boxesTotal('verde')) + ' em cofrinhos</span></button>' +
+      '</div>' +
+      '<div class="ph-grid">' + APPS.map(function (a) {
+        const badge = a.id === 'msgs' && S.events.length ? S.events.length : a.id === 'notif' && unread ? unread : a.id === 'shop' && cartCount() ? cartCount() : 0;
+        return '<button class="ph-app" data-app="' + a.id + '" style="--c:' + a.c + '"><i>' + ic(a.i) + (badge ? '<em>' + badge + '</em>' : '') + '</i><span>' + a.n + '</span></button>';
+      }).join('') + '</div>' +
+      '<p class="ph-tip">' + ic('x') + ' Toque no botão flutuante pra sair · arraste pra mudar de lugar</p></div>';
     scr.onclick = function (e) { const b = e.target.closest('[data-app]'); if (b) { SFX.play('tap'); phoneGo(b.dataset.app); } };
     return;
   }
+  if (app === 'inv') { closePhone(); return openInventory(); }
+  if (app === 'ajustes') { closePhone(); return openSettings(); }
   const A = APPS.find(function (a) { return a.id === app; });
-  scr.innerHTML = '<div class="ph-app-head" style="--c:' + A.c + '"><button class="icbtn sm" id="ph-back">' + ic('chevL') + '</button><b>' + A.n + '</b><i>' + ic(A.i) + '</i></div><div class="ph-body" id="ph-body"></div>';
+  const custom = app === 'roxo' || app === 'verde';
+  scr.innerHTML = (custom ? '' : '<div class="ph-app-head" style="--c:' + A.c + '"><button class="icbtn sm" id="ph-back" aria-label="Voltar">' + ic('chevL') + '</button><b>' + A.n + '</b><i>' + ic(A.i) + '</i></div>') +
+    '<div class="ph-body' + (custom ? ' bank-body' : '') + '" id="ph-body"></div>';
   scr.onclick = null;
-  scr.querySelector('#ph-back').onclick = function () { phoneGo('home'); };
+  const back = scr.querySelector('#ph-back'); if (back) back.onclick = function () { SFX.play('tap'); phoneGo('home'); };
   const body = scr.querySelector('#ph-body');
-  ({ banco: appBanco, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, inv: function () { closePhone(); openInventory(); }, ajustes: function () { closePhone(); openSettings(); } })[app](body);
+  ({ roxo: appRoxo, verde: appVerde, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, notif: appNotif })[app](body);
 }
-function phoneRefresh() { if (PH) phoneGo(PH.app); drawHud(); if (UI.view === 'home') drawHome(); G.save(); }
+function phoneRefresh() { if (PH) { const sc = PH.querySelector('#ph-body'), y = sc ? sc.scrollTop : 0; phoneGo(PH.app); const s2 = PH.querySelector('#ph-body'); if (s2) s2.scrollTop = y; } drawHud(); if (UI.view === 'home') drawHome(); G.save(); }
+function appBanco(b) { appRoxo(b); }
 
-/* ---- Banco ---- */
-function appBanco(b) {
-  const y = invYieldNet(), lk = invLocked(), out = invOutTotal(), dc = daysToClose();
-  b.innerHTML = '<div class="bank-card"><div class="bc-top"><b>Banco Bilhão</b><span>Black</span></div><small>Saldo em conta (livre)</small><div class="bc-amt">' + money(S.conta) + '</div>' +
-    '<div class="bc-row"><div><small>Na mão</small><b>' + short(S.cash) + '</b></div><div><small>' + ic('lock') + 'Investido</small><b>' + short(invested()) + '</b></div><div><small>Rende/mês</small><b class="up">' + short(y) + '</b></div></div><i class="bc-chip"></i></div>' +
-    '<div class="lock-note">' + ic('lock') + '<span>Investimento fica <b>travado</b>. Resgate só cai no <b>fechamento do mês</b>, depois de render · faltam <b>' + dc + ' dia' + (dc > 1 ? 's' : '') + '</b>' +
-      (lk ? '<br>Aplicado este mês (travado): <b>' + short(lk) + '</b>' : '') + (out ? '<br>Resgate agendado: <b class="up">' + short(out) + '</b>' : '') + '</span></div>' +
-    '<div class="ph-acts">' + pa('dep', 'Depositar', 'plus') + pa('saq', 'Sacar', 'cash') + pa('inv', 'Investir', 'trend') + pa('ext', 'Extrato', 'file') + '</div>' +
-    '<div class="lbl">Investimentos · taxa ao mês</div>' +
-    Object.keys(INV).map(function (k) {
-      const I = INV[k], L = S.invLock[k] || 0, O = S.invOut[k] || 0;
-      return '<button class="row-item btnish" data-inv="' + k + '" style="--c:' + I.c + '"><i class="dot big"></i><span>' + I.n + '<small>' + S.rates[k].toString().replace('.', ',') + '% a.m.' + (I.vol ? ' · oscila ±' + I.vol + '%' : '') + (I.ir ? ' · IR 15%' : ' · isento') +
-        (L ? ' · <em class="lk">' + ic('lock') + short(L) + '</em>' : '') + (O ? ' · <em class="ok">' + ic('unlock') + short(O) + '</em>' : '') + '</small></span><b>' + short(S.inv[k]) + '</b></button>';
-    }).join('') +
-    '<p class="mute small">Taxas editáveis em Ajustes. Rendimento cai no fim de cada mês do jogo.</p>';
-  b.onclick = function (e) {
-    const a = e.target.closest('[data-pa]'), r = e.target.closest('[data-inv]');
-    if (a) {
-      SFX.play('tap');
-      const t = a.dataset.pa;
-      if (t === 'dep') askAmount({ title: 'Depositar na conta', icon: 'plus', max: S.cash, ok: function (v) { const ok = res(deposit(v)); if (ok) phoneRefresh(); return ok; } });
-      if (t === 'saq') askAmount({ title: 'Sacar (dinheiro na mão)', icon: 'cash', max: S.conta, presets: [1000, 10000, 100000, 1000000], ok: function (v) { const ok = res(withdraw(v)); if (ok) phoneRefresh(); return ok; } });
-      if (t === 'inv') pickInv(function (k) { invDialog(k, true); });
-      if (t === 'ext') extrato(['bank', 'month', 'win', 'sell', 'deal']);
-    }
-    if (r) invChoice(r.dataset.inv);
-  };
-}
 function pa(id, l, i) { return '<button class="pa" data-pa="' + id + '"><i>' + ic(i) + '</i><span>' + l + '</span></button>'; }
 function pickInv(cb) {
   const w = sheet({ title: 'Onde investir?', icon: 'trend', color: '#7cc4ff', cls: 'dlg', pause: true,
@@ -131,7 +144,7 @@ function appPix(b) {
     if (!S.people.length) return toast('Adicione contatos em Pessoas primeiro.', 'err');
     pickPerson(t === 'send' ? 'Enviar Pix para' : 'Pix mensal para', function (pid) {
       const p = person(pid);
-      if (t === 'send') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [500, 5000, 50000, 500000], okLabel: 'Enviar', ok: function (v) { const ok = res(pix(pid, v, 'conta')); if (ok) phoneRefresh(); return ok; } });
+      if (t === 'send') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [500, 5000, 50000, 500000], okLabel: 'Enviar', secure: true, ok: function (v) { const ok = res(pix(pid, v, 'conta')); if (ok) phoneRefresh(); return ok; } });
       else askAmount({ title: 'Pix mensal para ' + esc(p.name), icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], ok: function (v) { setMesada(pid, v); toast('Pix mensal salvo!'); phoneRefresh(); } });
     });
   };
@@ -231,7 +244,7 @@ function openCart(after) {
     }).join('') +
       '<div class="cart-sum"><span>Subtotal (' + cartCount() + ' itens)</span><b>' + money(total) + '</b></div>' +
       (veh && !st.to ? '<div class="info' + (vehicles().length + veh > garageCap() ? ' err' : '') + '">' + ic('garage') + 'Veículos na sacola: ' + veh + ' · vagas livres: ' + Math.max(0, garageCap() - vehicles().length) + '</div>' : '') +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Conta · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
+      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-pay="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
       (S.people.length ? '<div class="lbl">Entregar para</div><div class="chips scroll">' + personChips(st.to, 'to', true, 'Pra mim') + '</div>' : '') +
       (st.to ? '<div class="info">' + ic('gift') + 'Vai como presente para ' + esc(pname(st.to)) + ' (bens pagam ITCMD de ' + S.cfg.itcmd + '%).</div>' : ''));
     const ok = w.querySelector('[data-ok]'); ok.disabled = false;
@@ -402,65 +415,3 @@ function appContatos(b) {
 }
 
 /* ================= AJUSTES ================= */
-function openSettings() {
-  const w = sheet({ title: 'Configurações', sub: 'Bilhão: E agora? · v' + VERSION, icon: 'gear', color: '#9aa3b5', cls: 'tall' });
-  function sw(k, on, label, sub, icn) { return '<button class="set-row" data-sw="' + k + '">' + ic(icn) + '<span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><i class="switch' + (on ? ' on' : '') + '"></i></button>'; }
-  function vr(k, label, val, icn) { return '<button class="set-row" data-v="' + k + '">' + ic(icn) + '<span>' + label + '</span><b>' + val + '</b></button>'; }
-  function render() {
-    const inGame = !!S && S.started;
-    w.setBody(
-      '<div class="lbl">Gráficos</div><div class="glass set-card">' +
-        '<div class="set-row static">' + ic('layers') + '<span>Qualidade</span></div><div class="seg wide" id="q">' + ['baixo', 'medio', 'alto'].map(function (q) { return '<button data-q="' + q + '" class="' + (PREFS.quality === q ? 'on' : '') + '">' + { baixo: 'Baixo', medio: 'Médio', alto: 'Alto' }[q] + '</button>'; }).join('') + '</div>' +
-        sw('fps', PREFS.fps, 'Mostrar FPS', 'Contador de quadros no canto', 'chart') +
-        sw('particles', PREFS.particles, 'Partículas no fundo', null, 'sparkle') +
-        sw('tilt', PREFS.tilt, 'Movimento 3D', 'Árvores inclinam e flutuam', 'focus') +
-      '</div>' +
-      '<div class="lbl">Som e toque</div><div class="glass set-card">' + sw('sound', PREFS.sound, 'Efeitos sonoros', null, 'volume') + sw('haptics', PREFS.haptics, 'Vibração', null, 'phone') + '</div>' +
-      (inGame ? '<div class="lbl">Jogo (tudo editável)</div><div class="glass set-card">' +
-        vr('monthDays', 'Dias por mês', S.cfg.monthDays, 'calendar') +
-        vr('daySecs', 'Segundos reais por dia', S.cfg.daySecs + 's', 'refresh') +
-        vr('itcmd', 'ITCMD (imposto de doação)', S.cfg.itcmd + '%', 'file') +
-        Object.keys(INV).map(function (k) { return vr('rate_' + k, 'Taxa ' + INV[k].n, String(S.rates[k]).replace('.', ',') + '% a.m.', 'trend'); }).join('') +
-        sw('events', S.cfg.events, 'Eventos aleatórios', 'Golpes do Pix e propostas de negócio (família não pede nada)', 'bell') +
-        sw('monthPopup', PREFS.monthPopup !== false, 'Resumo no fim do mês', null, 'calendar') +
-      '</div>' : '') +
-      '<div class="lbl">Conta</div><div class="glass set-card">' +
-        (inGame ? vr('name', 'Nome no jogo', esc(S.player.name), 'user') : '') +
-        (inGame ? '<button class="set-row" data-x="reset">' + ic('refresh') + '<span>Novo jogo<small>Apaga o progresso e sorteia de novo</small></span></button>' : '') +
-        '<button class="set-row" data-x="logout">' + ic('logout') + '<span>Sair da conta</span></button>' +
-      '</div>' +
-      '<div class="lbl">Sobre</div><div class="glass set-card about"><img src="icon.png" alt=""><div><b>FlowLabs Studio</b><small>Bilhão: E agora? · versão ' + VERSION + '<br>© ' + new Date().getFullYear() + ' FlowLabs Studio. Todos os direitos reservados.<br>Preços aproximados, apenas para simulação.</small></div></div>' +
-      '<div class="auth-links in-set"><button class="link-pill" data-soon="Discord">' + ic('discord') + 'Discord<em>em breve</em></button><button class="link-pill" data-soon="Site FlowLabs">' + ic('globe') + 'Site<em>em breve</em></button></div>');
-    bindSoon(w.body);
-  }
-  w.body.onclick = function (e) {
-    const q = e.target.closest('[data-q]'), s = e.target.closest('[data-sw]'), v = e.target.closest('[data-v]'), x = e.target.closest('[data-x]');
-    if (q) { PREFS.quality = q.dataset.q; savePrefs(); render(); SFX.play('tap'); }
-    if (s) {
-      const k = s.dataset.sw;
-      if (k === 'events') S.cfg.events = !S.cfg.events;
-      else if (k === 'monthPopup') PREFS.monthPopup = PREFS.monthPopup === false;
-      else PREFS[k] = !PREFS[k];
-      savePrefs(); G.save(); render(); SFX.play('tap');
-    }
-    if (v) {
-      const k = v.dataset.v;
-      if (k === 'name') return askText({ title: 'Seu nome', value: S.player.name, ok: function (t) { S.player.name = t; G.save(); render(); drawHud(); } });
-      if (k === 'monthDays') return numAsk('Dias por mês', S.cfg.monthDays, 1, 30, function (n) { S.cfg.monthDays = n; });
-      if (k === 'daySecs') return numAsk('Segundos por dia', S.cfg.daySecs, 1, 120, function (n) { S.cfg.daySecs = n; });
-      if (k === 'itcmd') return numAsk('ITCMD %', S.cfg.itcmd, 0, 20, function (n) { S.cfg.itcmd = n; });
-      if (k.indexOf('rate_') === 0) { const r = k.slice(5); return numAsk('Taxa ' + INV[r].n + ' (% ao mês)', S.rates[r], -10, 50, function (n) { S.rates[r] = n; }, true); }
-    }
-    if (x && x.dataset.x === 'logout') confirmBox({ title: 'Sair?', text: 'Seu progresso fica salvo.', okLabel: 'Sair', onOk: function () { closeSheet(w); logout(); } });
-    if (x && x.dataset.x === 'reset') confirmBox({ title: 'Começar um novo jogo?', text: 'Todo o progresso será apagado.', danger: true, okLabel: 'Apagar e recomeçar', onOk: function () {
-      const pl = S.player, pz = S.prize; stopGame(); if (pl.owner) ownerFresh(pl, pz); else G.fresh(pl, pz); closeSheet(w); screenLottery(); } });
-  };
-  function numAsk(t, val, mn, mx, set, dec) {
-    askText({ title: t, value: String(val).replace('.', ','), fieldIcon: 'sliders', okLabel: 'Salvar', ok: function (s) {
-      const n = parseFloat(s.replace(',', '.'));
-      if (isNaN(n) || n < mn || n > mx) { toast('Valor entre ' + mn + ' e ' + mx + '.', 'err'); return false; }
-      set(dec ? Math.round(n * 100) / 100 : Math.round(n)); G.save(); render(); drawHud(); if (UI.view === 'home') drawHome();
-    } });
-  }
-  render();
-}

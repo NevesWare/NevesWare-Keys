@@ -1,6 +1,6 @@
 'use strict';
 /* Motor do jogo: estado, economia, tempo, eventos. Sem DOM aqui. */
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 let S = null; // estado do jogo atual
 
 const _fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -22,14 +22,15 @@ function newState(player, prize) {
   return {
     v: 1, player: player, prize: prize || 1e9, started: false, numbers: [],
     day: 0, acc: 0,
-    cfg: { monthDays: 5, daySecs: 6, speed: 1, itcmd: 4, events: false, bal: 'total' },
+    cfg: { monthDays: 5, daySecs: 6, speed: 1, itcmd: 4, events: false, bal: 'total', ir: true, irRate: 15 },
     conta: 0, cash: 0,
     inv: { poup: 0, cdb: 0, tesouro: 0, acoes: 0, cripto: 0 },
-    rates: { poup: 0.6, cdb: 1.1, tesouro: 1.05, acoes: 1.3, cripto: 2.5 },
+    rates: { poup: 0.6, cdb: 1.0, tesouro: 0.98, acoes: 1.2, cripto: 2.0, roxo: 1.0, verde: 1.05 },
+    invBase: { poup: 0, cdb: 0, tesouro: 0, acoes: 0, cripto: 0 }, conta2: 0, boxes: [], notes: [], lastSeen: Date.now(),
     assets: [], lands: [], people: [], deals: [], log: [], hist: [], events: [],
     stats: { spent: 0, given: 0, taxes: 0, income: 0, fines: 0, charity: 0, scams: 0, invGain: 0 },
     seq: 1, priceOverride: {}, custom: [], coach: true, lastMonth: null, cart: [], memories: [],
-    invLock: {}, invOut: {}, sv: 2,
+    invLock: {}, invOut: {}, sv: 3,
   };
 }
 
@@ -45,13 +46,23 @@ const G = {
       S.invLock = S.invLock || {}; S.invOut = S.invOut || {};
       if (!S.cfg.bal) S.cfg.bal = 'total';
       if ((S.sv || 1) < 2) { S.cfg.events = false; S.sv = 2; }
+      if (S.sv < 3) {
+        // v1.3: dois bancos, cofrinhos, IR so no resgate (sobre o lucro)
+        S.conta2 = S.conta2 || 0; S.boxes = S.boxes || []; S.notes = S.notes || [];
+        S.invBase = {}; for (const k in S.inv) S.invBase[k] = S.inv[k];
+        S.rates.roxo = S.rates.roxo || 1.0; S.rates.verde = S.rates.verde || 1.05;
+        if (S.rates.acoes > 1.6) S.rates.acoes = 1.2; if (S.rates.cripto > 2.2) S.rates.cripto = 2.0;
+        S.cfg.ir = true; S.cfg.irRate = 15; S.sv = 3;
+      }
+      S.lastSeen = S.lastSeen || Date.now();
       S.events = (S.events || []).filter(function (e) { return e.type !== 'ask' && e.type !== 'primo'; });
       S.people = S.people || []; S.memories = S.memories || [];
       S.people.forEach(function (p) { if (p.gen == null) p.gen = personGen(p); p.gifts = p.gifts || []; });
+      autoLinkFamily();
     }
     return S;
   },
-  save: function () { if (S && this.key) try { localStorage.setItem('bilhao_save_' + this.key, JSON.stringify(S)); } catch (e) {} },
+  save: function () { if (S && this.key && S.started) S.lastSeen = Date.now(); if (S && this.key) try { localStorage.setItem('bilhao_save_' + this.key, JSON.stringify(S)); } catch (e) {} },
   fresh: function (player, prize) { S = newState(player, prize); this.save(); return S; },
   wipe: function () { if (this.key) localStorage.removeItem('bilhao_save_' + this.key); S = null; },
 };
@@ -61,8 +72,11 @@ function uid() { return 'i' + (S.seq++) + Math.random().toString(36).slice(2, 5)
 function month() { return Math.floor(S.day / S.cfg.monthDays) + 1; }
 function dayOfMonth() { return (S.day % S.cfg.monthDays) + 1; }
 function price(it) { return S.priceOverride[it.id] != null ? S.priceOverride[it.id] : it.price; }
-function invested() { let t = 0; for (const k in S.inv) t += S.inv[k]; return t; }
-function liquid() { return S.conta + S.cash + invested(); }
+function invTotal() { let t = 0; for (const k in S.inv) t += S.inv[k]; return t; }
+function boxesTotal(bank) { return (S.boxes || []).reduce(function (s, b) { return s + (!bank || b.bank === bank ? b.bal : 0); }, 0); }
+function invested() { return invTotal() + boxesTotal(); }
+function cashFree() { return S.conta + (S.conta2 || 0) + S.cash; }
+function liquid() { return cashFree() + invested(); }
 function person(id) { return S.people.find(function (p) { return p.id === id; }); }
 function pname(id) { const p = person(id); return p ? p.name : '?'; }
 function mine(a) { return !a.owner; }
@@ -100,9 +114,18 @@ function assetCosts() {
   return t;
 }
 function fixedCosts() { return recurringOut() + assetCosts(); }
+function irOf(k) { return S.cfg.ir === false ? 0 : (INV[k] && INV[k].ir ? (S.cfg.irRate || 15) / 100 : k === 'box' ? (S.cfg.irRate || 15) / 100 : 0); }
+/* rendimento bruto por mes (o IR so e cobrado no resgate, sobre o lucro) */
+function invYieldGross() {
+  let t = 0;
+  for (const k in S.inv) t += S.inv[k] * S.rates[k] / 100;
+  (S.boxes || []).forEach(function (b) { t += b.bal * S.rates[b.bank] / 100; });
+  return t;
+}
 function invYieldNet() {
   let t = 0;
-  for (const k in S.inv) { const g = S.inv[k] * S.rates[k] / 100; t += g - (g > 0 ? g * INV[k].ir : 0); }
+  for (const k in S.inv) { const g = S.inv[k] * S.rates[k] / 100; t += g * (1 - irOf(k)); }
+  (S.boxes || []).forEach(function (b) { t += b.bal * S.rates[b.bank] / 100 * (1 - irOf('box')); });
   return t;
 }
 function passiveIncome() { return invYieldNet() + businessIncome(); }
@@ -117,19 +140,20 @@ function log(txt, amt, type) {
 /* ---------- dinheiro ---------- */
 function charge(amt, from) {
   if (from === 'cash') { if (S.cash + 1e-6 < amt) return false; S.cash -= amt; return true; }
+  if (from === 'conta2') { if (S.conta2 + 1e-6 < amt) return false; S.conta2 -= amt; return true; }
   if (S.conta + 1e-6 < amt) return false;
   S.conta -= amt; return true;
 }
 /* tira da conta; se faltar, resgata investimentos na ordem de liquidez */
 function chargeAuto(amt) {
   if (S.conta >= amt) { S.conta -= amt; return true; }
+  if (S.conta + S.conta2 >= amt) { const f = amt - S.conta; S.conta2 -= f; S.conta += f; S.conta -= amt; return true; }
   if (!S._closing) return false; // investimento so mexe no fechamento do mes
+  S.conta += S.conta2; S.conta2 = 0;
   let need = amt - S.conta;
   const order = ['poup', 'cdb', 'tesouro', 'acoes', 'cripto'];
-  for (let i = 0; i < order.length && need > 0; i++) {
-    const k = order[i], take = Math.min(S.inv[k], need);
-    S.inv[k] -= take; S.conta += take; need -= take;
-  }
+  for (let i = 0; i < order.length && need > 0; i++) need -= invTake(order[i], need / (1 - irOf(order[i]) * 0.99));
+  (S.boxes || []).forEach(function (b) { if (need <= 0) return; const v = Math.min(b.bal, need); boxPay(b, v); need -= v; });
   if (S.conta + 1e-6 >= amt) { S.conta -= amt; return true; }
   return false;
 }
@@ -250,11 +274,11 @@ function laranjas() {
 }
 
 /* ---------- banco ---------- */
-function deposit(v) { if (v > S.cash) return R(false, 'Você não tem isso na mão.'); S.cash -= v; S.conta += v; log('Depósito na conta', v, 'bank'); return R(true, 'Depositado ' + short(v)); }
-function withdraw(v) { if (v > S.conta) return R(false, 'Saldo insuficiente.'); S.conta -= v; S.cash += v; log('Saque', -v, 'bank'); return R(true, 'Sacou ' + short(v)); }
+function deposit(v, bank) { bank = bank || 'roxo'; if (!(v > 0) || v > S.cash + 1e-6) return R(false, 'Você não tem isso na mão.'); S.cash -= v; bankAdd(bank, v); log('Depósito no ' + BANKS[bank].short, v, 'bank'); return R(true, 'Depositado ' + short(v) + ' no ' + BANKS[bank].n); }
+function withdraw(v, bank) { bank = bank || 'roxo'; if (!(v > 0) || v > bankBal(bank) + 1e-6) return R(false, 'Saldo insuficiente.'); bankAdd(bank, -v); S.cash += v; log('Saque no ' + BANKS[bank].short, -v, 'bank'); return R(true, 'Sacou ' + short(v)); }
 function invest(k, v) {
   if (!(v > 0) || v > S.conta + 1e-6) return R(false, 'Saldo insuficiente na conta.');
-  S.conta -= v; S.inv[k] += v; S.invLock[k] = (S.invLock[k] || 0) + v;
+  S.conta -= v; S.inv[k] += v; S.invBase[k] = (S.invBase[k] || 0) + v; S.invLock[k] = (S.invLock[k] || 0) + v;
   log('Aplicou em ' + INV[k].n + ' (travado até o fim do mês)', -v, 'bank');
   return R(true, short(v) + ' aplicado em ' + INV[k].n + '. Fica travado até o fechamento do mês.');
 }
@@ -335,16 +359,21 @@ function endMonth() {
   for (const k in S.inv) {
     if (S.inv[k] <= 0) continue;
     const r = S.rates[k] / 100 + (INV[k].vol ? gauss() * INV[k].vol / 100 : 0);
-    const g = S.inv[k] * r, t = g > 0 ? g * INV[k].ir : 0;
-    S.inv[k] = Math.max(0, S.inv[k] + g - t);
-    rep.yields += g - t; rep.tax += t;
+    const g = S.inv[k] * r;
+    S.inv[k] = Math.max(0, S.inv[k] + g);
+    rep.yields += g; if (g < 0) rep.notes.push(INV[k].n + ' caiu este mês (' + short(g) + '). Renda variável oscila; renda fixa e cofrinhos nunca caem.');
   }
-  S.stats.taxes += rep.tax; S.stats.invGain += rep.yields;
   // resgates agendados caem agora; o que foi aplicado no mes destrava
+  (S.boxes || []).forEach(function (b) { const g = b.bal * S.rates[b.bank] / 100; b.bal += g; b.earned = (b.earned || 0) + g; rep.yields += g; });
   for (const k in S.invOut) {
     const v = Math.min(S.invOut[k] || 0, S.inv[k]);
-    if (v > 0) { S.inv[k] -= v; S.conta += v; rep.redeemed += v; log('Resgate de ' + INV[k].n + ' caiu na conta', v, 'bank'); }
+    if (v > 0) { const got = invTake(k, v); rep.redeemed += got; rep.tax += v - got; log('Resgate de ' + INV[k].n + ' caiu na conta' + (v - got > 0 ? ' (IR ' + short(v - got) + ' só sobre o lucro)' : ''), got, 'bank'); }
   }
+  (S.boxes || []).forEach(function (b) {
+    const v = Math.min(b.out || 0, b.bal);
+    if (v > 0) { const got = boxPay(b, v); rep.redeemed += got; rep.tax += v - got; log('Cofrinho "' + b.name + '" resgatado', got, 'bank'); }
+    b.out = 0; b.lock = 0;
+  });
   S.invOut = {}; S.invLock = {};
   // negócios
   S.lands.forEach(function (l) {
@@ -368,8 +397,10 @@ function endMonth() {
   // felicidade cai um pouco
   S.people.forEach(function (p) { if (!p.mesada && !p.salario) p.happy = Math.max(0, p.happy - 3); });
   // valorizacao / depreciacao
+  const av0 = assetsValue();
   S.assets.forEach(function (a) { const K = KINDS[a.kind]; if (K && K.dep) a.value = Math.max(a.paid * 0.05, a.value * (1 + K.dep)); });
   S.lands.forEach(function (l) { l.value *= 1.005; l.builds.forEach(function (b) { if (b.ready) b.value *= 1.002; }); });
+  rep.dep = assetsValue() - av0;
   // fiscalizacao de laranjas
   laranjas().forEach(function (x) {
     const o = x.o, v = regValue(x.t, o), who = person(o.reg);
@@ -397,6 +428,7 @@ function endMonth() {
   rep.nw = netWorth(); rep.delta = rep.nw - before;
   S.hist.push({ m: rep.m, nw: rep.nw, liq: liquid() });
   if (S.hist.length > 240) S.hist.shift();
+  S.stats.taxes += rep.tax; S.stats.invGain += rep.yields;
   S.lastMonth = rep; S._closing = false;
   log('Fechamento do mês ' + rep.m + ': rendeu ' + short(rep.yields + rep.inc), rep.yields + rep.inc, 'month');
   if (HOOKS.month) HOOKS.month(rep);
@@ -464,8 +496,10 @@ function resolveEvent(e, yes) {
 
 /* ---------- projecao (simulador) ---------- */
 function project(months, extraMonthly) {
-  const inv = Object.assign({}, S.inv);
-  let conta = S.conta + S.cash;
+  const inv = Object.assign({}, S.inv), rk = Object.assign({}, S.rates), irk = {};
+  for (const k in S.inv) irk[k] = irOf(k);
+  (S.boxes || []).forEach(function (b) { inv['b_' + b.id] = b.bal; rk['b_' + b.id] = S.rates[b.bank]; irk['b_' + b.id] = irOf('box'); });
+  let conta = S.conta + (S.conta2 || 0) + S.cash;
   const assets = S.assets.filter(mine).map(function (a) { return { v: a.value, k: a.kind }; });
   let landV = S.lands.filter(function (l) { return !l.owner; }).reduce(function (s, l) { return s + landValue(l); }, 0);
   const inc = businessIncome(), rec = recurringOut() + (extraMonthly || 0);
@@ -473,7 +507,7 @@ function project(months, extraMonthly) {
   let totY = 0, totC = 0, broke = null;
   for (let m = 1; m <= months; m++) {
     let y = 0;
-    for (const k in inv) { const g = inv[k] * S.rates[k] / 100; const n = g - (g > 0 ? g * INV[k].ir : 0); inv[k] += n; y += n; }
+    for (const k in inv) { const g = inv[k] * rk[k] / 100; const n = g * (1 - irk[k]); inv[k] += n; y += n; }
     let costs = rec + landV * 0.001;
     assets.forEach(function (a) { costs += a.v * ((KINDS[a.k] || {}).cost || 0); });
     conta += inc - costs;
@@ -609,5 +643,111 @@ function seedOwnerFamily() {
   add('Juan', 'Primo', 'familia', { parent: juana.id, parent2: rod.id });
   ['Tayan', 'Foguinho', 'Pedro Sané'].forEach(function (n) { add(n, 'Melhor amigo', 'amigo'); });
   ['Iago', 'Yuri'].forEach(function (n) { add(n, 'Amigo', 'amigo'); });
+  autoLinkFamily();
   S.log = []; void maria; void ana;
+}
+
+/* ---------- investimentos: base de custo e IR so sobre o lucro, no resgate ---------- */
+// tira v do investimento k e coloca na conta; devolve o que caiu (ja sem IR)
+function invTake(k, v) {
+  v = Math.min(v, S.inv[k]); if (v <= 0) return 0;
+  const base = Math.min(S.invBase[k] || 0, S.inv[k]);
+  const profitShare = S.inv[k] > 0 ? Math.max(0, (S.inv[k] - base) / S.inv[k]) : 0;
+  const tax = v * profitShare * irOf(k);
+  S.invBase[k] = Math.max(0, base - v * (base / S.inv[k]));
+  S.inv[k] -= v; S.conta += v - tax; S.stats.taxes += tax;
+  return v - tax;
+}
+function invProfit(k) { return Math.max(0, S.inv[k] - Math.min(S.invBase[k] || 0, S.inv[k])); }
+
+/* ---------- dois bancos ---------- */
+const BANKS = {
+  roxo:  { n: 'Roxo Bank', short: 'Roxo', c: '#8a3ffc', c2: '#5b16c9', box: 'Caixinha', boxes: 'Caixinhas' },
+  verde: { n: 'VerdePay', short: 'VerdePay', c: '#16c784', c2: '#0a8f5c', box: 'Cofrinho', boxes: 'Cofrinhos' },
+};
+function bankBal(bank) { return bank === 'verde' ? S.conta2 : S.conta; }
+function bankAdd(bank, v) { if (bank === 'verde') S.conta2 += v; else S.conta += v; }
+function cdiPct(bank) { return Math.round(S.rates[bank] / S.rates.cdb * 100); }
+function transferBank(from, to, v) {
+  if (from === to) return R(false, 'Escolha bancos diferentes.');
+  if (!(v > 0) || bankBal(from) + 1e-6 < v) return R(false, 'Saldo insuficiente no ' + BANKS[from].n + '.');
+  bankAdd(from, -v); bankAdd(to, v);
+  log('Transferência ' + BANKS[from].short + ' → ' + BANKS[to].short, 0, 'bank');
+  return R(true, short(v) + ' transferido para o ' + BANKS[to].n + '. Na hora e sem taxa.');
+}
+/* cofrinhos / caixinhas: rendem todo mes, nunca caem. Mesma regra: guardou, fica travado ate o fechamento */
+function boxCreate(bank, name, goal, icon, color) {
+  const b = { id: uid(), bank: bank, name: name, goal: goal || 0, icon: icon || 'coin', color: color || BANKS[bank].c, bal: 0, base: 0, lock: 0, out: 0, earned: 0, day: S.day };
+  S.boxes.push(b); log(BANKS[bank].box + ' "' + name + '" criado', 0, 'bank'); return b;
+}
+function boxPut(id, v) {
+  const b = S.boxes.find(function (x) { return x.id === id; });
+  if (!b || !(v > 0)) return R(false, 'Valor inválido.');
+  if (bankBal(b.bank) + 1e-6 < v) return R(false, 'Saldo insuficiente no ' + BANKS[b.bank].n + '.');
+  bankAdd(b.bank, -v); b.bal += v; b.base += v; b.lock += v;
+  log('Guardou no ' + BANKS[b.bank].box.toLowerCase() + ' "' + b.name + '"', -v, 'bank');
+  return R(true, short(v) + ' guardado em "' + b.name + '". Rende ' + cdiPct(b.bank) + '% do CDI e fica travado até o fim do mês.');
+}
+function boxFree(b) { return Math.max(0, b.bal - (b.lock || 0) - (b.out || 0)); }
+function boxTake(id, v) {
+  const b = S.boxes.find(function (x) { return x.id === id; });
+  const av = b ? boxFree(b) : 0;
+  if (!(v > 0)) return R(false, 'Valor inválido.');
+  if (av <= 0) return R(false, b && b.lock ? 'O que você guardou este mês fica travado até o fechamento.' : 'Nada disponível para resgatar.');
+  v = Math.min(v, av); b.out = (b.out || 0) + v;
+  return R(true, 'Resgate de ' + short(v) + ' agendado. Cai no ' + BANKS[b.bank].n + ' no fim do mês (' + daysToClose() + ' dia' + (daysToClose() > 1 ? 's' : '') + ').');
+}
+function boxPay(b, v) {
+  v = Math.min(v, b.bal); if (v <= 0) return 0;
+  const profitShare = b.bal > 0 ? Math.max(0, (b.bal - Math.min(b.base, b.bal)) / b.bal) : 0;
+  const tax = v * profitShare * irOf('box');
+  b.base = Math.max(0, b.base - v * (Math.min(b.base, b.bal) / b.bal));
+  b.bal -= v; bankAdd(b.bank, v - tax); S.stats.taxes += tax;
+  return v - tax;
+}
+function boxDelete(id) {
+  const b = S.boxes.find(function (x) { return x.id === id; });
+  if (!b) return R(false, 'Ops.');
+  if (b.bal > 0.5) return R(false, 'Resgate tudo antes de apagar.');
+  S.boxes = S.boxes.filter(function (x) { return x !== b; });
+  return R(true, BANKS[b.bank].box + ' apagado.');
+}
+
+/* ---------- familia: liga sozinho avo -> mae/tios e mae -> irmaos ---------- */
+function autoLinkFamily() {
+  const F = S.people.filter(function (p) { return p.group === 'familia'; });
+  const elder = F.filter(function (p) { return (p.rel === 'Avó' || p.rel === 'Avô') && !p.noAuto; });
+  const g1 = F.filter(function (p) { return ['Mãe', 'Pai', 'Tia', 'Tio'].indexOf(p.rel) >= 0; });
+  if (elder.length) {
+    const a = elder[0], a2 = a.spouse && person(a.spouse) && elder.indexOf(person(a.spouse)) >= 0 ? a.spouse : (elder[1] && !elder[1].spouse ? null : null);
+    g1.forEach(function (p) {
+      if (p.parent || p.noAuto) return;
+      const sp = p.spouse && person(p.spouse);
+      if (sp && (sp.parent || g1.indexOf(sp) < g1.indexOf(p))) return; // quem casou com tio/tia nao vira filho da avo
+      p.parent = a.id; p.parent2 = a2 || null; p.gen = a.gen + 1;
+    });
+  }
+  const mom = F.find(function (p) { return p.rel === 'Mãe' || p.rel === 'Pai'; });
+  if (mom) {
+    const dad = mom.spouse && person(mom.spouse) ? mom.spouse : null;
+    F.forEach(function (p) { if ((p.rel === 'Irmão' || p.rel === 'Irmã') && !p.parent && !p.noAuto) { p.parent = mom.id; p.parent2 = dad; p.gen = mom.gen + 1; } });
+  }
+}
+
+/* ---------- rendimento offline ---------- */
+// cada 10 min fora = 1 dia do jogo (no maximo PREFS.offMax meses). Roda sem popups e devolve um resumo
+function offlineCatchUp(maxMonths, minPerDay) {
+  if (!S || !S.started || !S.lastSeen) return null;
+  const away = Date.now() - S.lastSeen;
+  const days = Math.min(Math.floor(away / ((minPerDay || 10) * 60000)), (maxMonths || 3) * S.cfg.monthDays);
+  if (days < 1) return null;
+  const h = { day: HOOKS.day, month: HOOKS.month, event: HOOKS.event, built: HOOKS.built };
+  HOOKS.day = HOOKS.month = HOOKS.event = HOOKS.built = null;
+  const ev = S.cfg.events; S.cfg.events = false;
+  const before = { nw: netWorth(), cash: cashFree(), inv: invested(), stats: Object.assign({}, S.stats) };
+  let months = 0, yields = 0, paid = 0;
+  for (let i = 0; i < days; i++) { const m0 = month(); endDay(); if (month() !== m0 && S.lastMonth) { months++; yields += S.lastMonth.yields + S.lastMonth.inc; paid += S.lastMonth.costs + S.lastMonth.out; } }
+  S.cfg.events = ev; Object.assign(HOOKS, h);
+  S.lastSeen = Date.now();
+  return { away: away, days: days, months: months, yields: yields, paid: paid, nw: netWorth() - before.nw, invNow: invested() };
 }

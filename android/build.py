@@ -1,7 +1,7 @@
 import struct, zipfile, os, sys
 
 A = 'http://schemas.android.com/apk/res/android'
-RID = {'theme': 0x01010000, 'label': 0x01010001, 'icon': 0x01010002, 'name': 0x01010003, 'exported': 0x01010010,
+RID = {'theme': 0x01010000, 'label': 0x01010001, 'icon': 0x01010002, 'name': 0x01010003, 'exported': 0x01010010, 'enabled': 0x0101000e, 'targetActivity': 0x01010202,
        'launchMode': 0x0101001d, 'screenOrientation': 0x0101001e, 'configChanges': 0x0101001f,
        'minSdkVersion': 0x0101020c, 'versionCode': 0x0101021b, 'versionName': 0x0101021c,
        'targetSdkVersion': 0x01010270, 'allowBackup': 0x01010280, 'hardwareAccelerated': 0x010102d3}
@@ -61,14 +61,18 @@ def axml(root):
     body = sp + rm + ns_start + b''.join(chunks) + ns_end
     return struct.pack('<HHI', 0x0003, 8, 8 + len(body)) + body
 
-def arsc(pkg, path):
-    gp = spool([path])
-    tp, kp = spool(['mipmap']), spool(['ic_launcher'])
-    spec = struct.pack('<HHIBBHI', 0x0202, 16, 20, 1, 0, 0, 1) + struct.pack('<I', 0)
+ICONS = ['moeda', 'trevo', 'mega', 'diamante', 'cofre', 'coroa']
+
+def arsc(pkg, paths, keys):
+    n = len(paths)
+    gp = spool(paths)
+    tp, kp = spool(['mipmap']), spool(keys)
+    spec = struct.pack('<HHIBBHI', 0x0202, 16, 16 + 4 * n, 1, 0, 0, n) + b'\0' * (4 * n)
     cfg = struct.pack('<I', 64) + b'\0' * 60
     hsz = 20 + 64
-    entry = struct.pack('<HHI', 8, 0, 0) + struct.pack('<HBBI', 8, 0, T_STR, 0)
-    typ = struct.pack('<HHIBBHII', 0x0201, hsz, hsz + 4 + len(entry), 1, 0, 0, 1, hsz + 4) + cfg + struct.pack('<I', 0) + entry
+    offs = b''.join(struct.pack('<I', 16 * i) for i in range(n))
+    entries = b''.join(struct.pack('<HHI', 8, 0, i) + struct.pack('<HBBI', 8, 0, T_STR, i) for i in range(n))
+    typ = struct.pack('<HHIBBHII', 0x0201, hsz, hsz + len(offs) + len(entries), 1, 0, 0, n, hsz + len(offs)) + cfg + offs + entries
     name = pkg.encode('utf-16-le').ljust(256, b'\0')
     phdr = 288
     pbody_after = tp + kp + spec + typ
@@ -78,24 +82,32 @@ def arsc(pkg, path):
     return struct.pack('<HHII', 0x0002, 12, 12 + len(body), 1) + body
 
 S, D, H, B = T_STR, T_DEC, T_HEX, T_BOOL
-man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 3), ('versionName', S, '1.2.0')], [
+man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 4), ('versionName', S, '1.3.0')], [
     ('uses-sdk', [('minSdkVersion', D, 24), ('targetSdkVersion', D, 34)], []),
     ('uses-permission', [('name', S, 'android.permission.VIBRATE')], []),
+    ('uses-permission', [('name', S, 'android.permission.POST_NOTIFICATIONS')], []),
     ('application', [('label', S, 'Bilhão'), ('icon', T_REF, 0x7f010000), ('theme', T_REF, 0x0103000a),
                      ('hardwareAccelerated', B, -1), ('allowBackup', B, -1)], [
         ('activity', [('name', S, 'com.flowlabs.bilhao.Main'), ('exported', B, -1), ('launchMode', D, 2),
-                      ('screenOrientation', D, 1), ('configChanges', H, 0x80 | 0x20 | 0x400 | 0x100 | 0x200 | 0x800)], [
+                      ('screenOrientation', D, 1), ('configChanges', H, 0x80 | 0x20 | 0x400 | 0x100 | 0x200 | 0x800)], []),
+        ('receiver', [('name', S, 'com.flowlabs.bilhao.Notif'), ('exported', B, 0)], []),
+    ] + [
+        ('activity-alias', [('name', S, 'com.flowlabs.bilhao.I_' + ic), ('targetActivity', S, 'com.flowlabs.bilhao.Main'),
+                            ('enabled', B, -1 if ic == 'moeda' else 0), ('exported', B, -1), ('icon', T_REF, 0x7f010000 + i),
+                            ('label', S, 'Bilhão')], [
             ('intent-filter', [], [
                 ('action', [('name', S, 'android.intent.action.MAIN')], []),
                 ('category', [('name', S, 'android.intent.category.LAUNCHER')], []),
             ]),
-        ]),
+        ]) for i, ic in enumerate(ICONS)
     ]),
 ])
 
 www, out = sys.argv[1], sys.argv[2]
-files = [('AndroidManifest.xml', axml(man)), ('resources.arsc', arsc('com.flowlabs.bilhao', 'res/mipmap/ic_launcher.png')),
-         ('classes.dex', open('classes.dex', 'rb').read()), ('res/mipmap/ic_launcher.png', open(os.path.join(www, 'icon.png'), 'rb').read())]
+files = [('AndroidManifest.xml', axml(man)),
+         ('resources.arsc', arsc('com.flowlabs.bilhao', ['res/mipmap/ic_' + ic + '.png' for ic in ICONS], ['ic_' + ic for ic in ICONS])),
+         ('classes.dex', open('classes.dex', 'rb').read())]
+files += [('res/mipmap/ic_' + ic + '.png', open(os.path.join(www, 'icons', ic + '.png'), 'rb').read()) for ic in ICONS]
 for r, _, fs in os.walk(www):
     for f in sorted(fs):
         p = os.path.join(r, f)

@@ -266,6 +266,7 @@ function addPersonFlow(group, parent) {
   w.querySelector('[data-ok]').onclick = function () {
     const name = w.querySelector('#pn').value.trim() || st.rel;
     const p = addPerson({ name: name, rel: st.rel, group: st.group });
+    autoLinkFamily();
     closeSheet(w); toast(name + ' adicionado(a)!'); SFX.play('success');
     refreshPeople();
     void p;
@@ -349,7 +350,7 @@ function openPerson(id) {
     const b = e.target.closest('[data-a]'); if (!b) return;
     SFX.play('tap');
     const a = b.dataset.a;
-    if (a === 'pix') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [1000, 10000, 100000, 1000000], extra: '<p class="mute small center">Acima de R$ 100 mil incide ITCMD de ' + S.cfg.itcmd + '% (doação).</p>', okLabel: 'Enviar Pix',
+    if (a === 'pix') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [1000, 10000, 100000, 1000000], extra: '<p class="mute small center">Acima de R$ 100 mil incide ITCMD de ' + S.cfg.itcmd + '% (doação).</p>', okLabel: 'Enviar Pix', secure: true,
       ok: function (v) { const ok = res(pix(id, v, 'conta')); if (ok) { render(); refreshPeople(); } return ok; } });
     if (a === 'mesada') askAmount({ title: 'Pix mensal para ' + esc(p.name), sub: 'Cai todo fim de mês', icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], secondary: p.mesada ? 'Cancelar Pix' : null, okLabel: 'Salvar',
       ok: function (v) { setMesada(id, v); toast(v ? 'Pix mensal de ' + short(v) + ' agendado!' : 'Pix mensal cancelado.'); render(); refreshPeople(); },
@@ -428,6 +429,7 @@ function editPerson(id, after) {
     p.name = w.querySelector('#en').value.trim() || p.name;
     const nr = w.querySelector('#er').value.trim() || p.rel;
     if (nr !== p.rel) { p.rel = nr; if (!st.p1 && p.group === 'familia' && REL_GEN[nr] != null) p.gen = REL_GEN[nr]; else if (!st.p1 && p.group === 'familia') p.gen = 0; }
+    p.noAuto = !st.p1;
     setParents(id, st.p1, st.p2);
     if (st.sp !== p.spouse) setSpouse(id, st.sp);
     if (st.sp && person(st.sp)) person(st.sp).gen = p.gen;

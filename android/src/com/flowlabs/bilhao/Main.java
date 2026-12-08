@@ -1,6 +1,14 @@
 package com.flowlabs.bilhao;
 
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.webkit.JavascriptInterface;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -56,6 +64,7 @@ public class Main extends Activity {
         web.setHorizontalScrollBarEnabled(false);
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
         hideBars();
         web.loadUrl("file:///android_asset/www/index.html");
@@ -76,6 +85,82 @@ public class Main extends Activity {
         super.onResume();
         hideBars();
         web.onResume();
+    }
+
+    static final String[] ICONS = {"moeda", "trevo", "mega", "diamante", "cofre", "coroa"};
+
+    public class Bridge {
+        @JavascriptInterface
+        public void setIcon(String id) {
+            boolean known = false;
+            for (String i : ICONS) if (i.equals(id)) known = true;
+            if (!known) return;
+            PackageManager pm = getPackageManager();
+            // primeiro liga o novo, depois desliga os outros (nunca fica sem icone)
+            pm.setComponentEnabledSetting(new ComponentName(Main.this, "com.flowlabs.bilhao.I_" + id),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            for (String i : ICONS) {
+                if (i.equals(id)) continue;
+                pm.setComponentEnabledSetting(new ComponentName(Main.this, "com.flowlabs.bilhao.I_" + i),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            }
+        }
+
+        @JavascriptInterface
+        public void askNotif() {
+            if (Build.VERSION.SDK_INT >= 33) {
+                runOnUiThread(new Runnable() { public void run() {
+                    try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7); } catch (Throwable t) { }
+                }});
+            }
+        }
+
+        @JavascriptInterface
+        public void notify(String title, String msg) {
+            Notif.show(Main.this, title, msg);
+        }
+
+        @JavascriptInterface
+        public void setReminder(boolean on, int minutes, String title, String msg) {
+            prefs().edit().putBoolean("on", on).putInt("min", Math.max(15, minutes))
+                .putString("t", title).putString("m", msg).apply();
+        }
+
+        @JavascriptInterface
+        public void setBg(final String color) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    int c = Color.parseColor(color);
+                    web.setBackgroundColor(c);
+                    getWindow().getDecorView().setBackgroundColor(c);
+                } catch (Throwable t) { }
+            }});
+        }
+    }
+
+    private SharedPreferences prefs() { return getSharedPreferences("lembrete", Context.MODE_PRIVATE); }
+
+    private PendingIntent alarmIntent() {
+        Intent i = new Intent(this, Notif.class);
+        return PendingIntent.getBroadcast(this, 1, i, 0x04000000 | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try { ((AlarmManager) getSystemService(Context.ALARM_SERVICE)).cancel(alarmIntent()); } catch (Throwable t) { }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            SharedPreferences p = prefs();
+            if (p.getBoolean("on", false)) {
+                long at = System.currentTimeMillis() + p.getInt("min", 120) * 60000L;
+                ((AlarmManager) getSystemService(Context.ALARM_SERVICE)).set(AlarmManager.RTC_WAKEUP, at, alarmIntent());
+            }
+        } catch (Throwable t) { }
     }
 
     @Override
