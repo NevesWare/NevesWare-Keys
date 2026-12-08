@@ -350,10 +350,10 @@ function openPerson(id) {
     const b = e.target.closest('[data-a]'); if (!b) return;
     SFX.play('tap');
     const a = b.dataset.a;
-    if (a === 'pix') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [1000, 10000, 100000, 1000000], extra: '<p class="mute small center">Acima de R$ 100 mil incide ITCMD de ' + S.cfg.itcmd + '% (doação).</p>', okLabel: 'Enviar Pix', secure: true,
-      ok: function (v) { const ok = res(pix(id, v, 'conta')); if (ok) { render(); refreshPeople(); } return ok; } });
-    if (a === 'mesada') askAmount({ title: 'Pix mensal para ' + esc(p.name), sub: 'Cai todo fim de mês', icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], secondary: p.mesada ? 'Cancelar Pix' : null, okLabel: 'Salvar',
-      ok: function (v) { setMesada(id, v); toast(v ? 'Pix mensal de ' + short(v) + ' agendado!' : 'Pix mensal cancelado.'); render(); refreshPeople(); },
+    if (a === 'pix') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', from: BANK_IDS.slice(), presets: [1000, 10000, 100000, 'Tudo'], extra: '<p class="mute small center">Acima de R$ 100 mil incide ITCMD de ' + S.cfg.itcmd + '% (doação).</p>', okLabel: 'Enviar Pix', secure: true,
+      ok: function (v, w0, src) { const ok = res(pix(id, v, src)); if (ok) { render(); refreshPeople(); } return ok; } });
+    if (a === 'mesada') askAmount({ title: 'Pix automático para ' + esc(p.name), sub: 'Sai sozinho todo fechamento de mês', allowOver: true, from: BANK_IDS.slice(), src: p.payBank || 'roxo', fromLabel: 'Sai de qual banco', icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], secondary: p.mesada ? 'Cancelar Pix' : null, okLabel: 'Salvar',
+      ok: function (v, w0, src) { setMesada(id, v); p.payBank = src; toast(v ? 'Pix mensal de ' + short(v) + ' agendado!' : 'Pix mensal cancelado.'); render(); refreshPeople(); },
       onSecondary: function () { setMesada(id, 0); toast('Pix mensal cancelado.', 'info'); render(); refreshPeople(); } });
     if (a === 'salary') askAmount({ title: 'Salário de ' + esc(p.name), sub: p.role, icon: 'briefcase', value: p.salario, presets: [p.salario / 2, p.salario, p.salario * 2], okLabel: 'Salvar',
       ok: function (v) { p.salario = v; G.save(); render(); refreshPeople(); } });

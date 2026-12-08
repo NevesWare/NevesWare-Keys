@@ -3,6 +3,10 @@
 const APPS = [
   { id: 'roxo', n: 'Roxo Bank', i: 'bank', c: '#8a3ffc' },
   { id: 'verde', n: 'VerdePay', i: 'wallet', c: '#16c784' },
+  { id: 'ipe', n: 'Banco Ipê', i: 'landmark', c: '#f5c400' },
+  { id: 'invest', n: 'Investimentos', i: 'pie', c: '#7cc4ff' },
+  { id: 'extrato', n: 'Extrato', i: 'list', c: '#6ee7a8' },
+  { id: 'subs', n: 'Assinaturas', i: 'repeat', c: '#a78bfa' },
   { id: 'pix', n: 'Pix', i: 'pix', c: '#32bcad' },
   { id: 'shop', n: 'Shopping', i: 'cart', c: '#ff7ab6' },
   { id: 'inv', n: 'Inventário', i: 'layers', c: '#a78bfa' },
@@ -72,8 +76,7 @@ function phoneGo(app) {
     scr.innerHTML = '<div class="ph-wall">' +
       '<div class="ph-time"><b>' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '</b><small>Mês ' + month() + ' · Dia ' + dayOfMonth() + ' de ' + S.cfg.monthDays + '</small></div>' +
       '<div class="ph-widgets">' +
-        '<button class="ph-wd" data-app="roxo" style="--c:#8a3ffc"><small>' + ic('bank') + 'Roxo Bank</small><b class="hv">' + short(S.conta) + '</b><span>+ ' + short(boxesTotal('roxo') + invTotal()) + ' guardado</span></button>' +
-        '<button class="ph-wd" data-app="verde" style="--c:#16c784"><small>' + ic('wallet') + 'VerdePay</small><b class="hv">' + short(S.conta2) + '</b><span>+ ' + short(boxesTotal('verde')) + ' em cofrinhos</span></button>' +
+        BANK_IDS.map(function (k) { const B = BANKS[k]; return '<button class="ph-wd" data-app="' + k + '" style="--c:' + B.c + '"><small>' + ic(B.ic) + B.short + '</small><b class="hv">' + short(bankBal(k)) + '</b><span>+ ' + short(boxesTotal(k) + invTotal(k)) + ' guardado</span></button>'; }).join('') +
       '</div>' +
       '<div class="ph-grid">' + APPS.map(function (a) {
         const badge = a.id === 'msgs' && S.events.length ? S.events.length : a.id === 'notif' && unread ? unread : a.id === 'shop' && cartCount() ? cartCount() : 0;
@@ -86,40 +89,18 @@ function phoneGo(app) {
   if (app === 'inv') { closePhone(); return openInventory(); }
   if (app === 'ajustes') { closePhone(); return openSettings(); }
   const A = APPS.find(function (a) { return a.id === app; });
-  const custom = app === 'roxo' || app === 'verde';
+  const custom = app === 'roxo' || app === 'verde' || app === 'ipe';
   scr.innerHTML = (custom ? '' : '<div class="ph-app-head" style="--c:' + A.c + '"><button class="icbtn sm" id="ph-back" aria-label="Voltar">' + ic('chevL') + '</button><b>' + A.n + '</b><i>' + ic(A.i) + '</i></div>') +
     '<div class="ph-body' + (custom ? ' bank-body' : '') + '" id="ph-body"></div>';
   scr.onclick = null;
   const back = scr.querySelector('#ph-back'); if (back) back.onclick = function () { SFX.play('tap'); phoneGo('home'); };
   const body = scr.querySelector('#ph-body');
-  ({ roxo: appRoxo, verde: appVerde, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, notif: appNotif })[app](body);
+  ({ roxo: appRoxo, verde: appVerde, ipe: appIpe, invest: appInvest, extrato: appExtrato, subs: appSubs, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, notif: appNotif })[app](body);
 }
 function phoneRefresh() { if (PH) { const sc = PH.querySelector('#ph-body'), y = sc ? sc.scrollTop : 0; phoneGo(PH.app); const s2 = PH.querySelector('#ph-body'); if (s2) s2.scrollTop = y; } drawHud(); if (UI.view === 'home') drawHome(); G.save(); }
 function appBanco(b) { appRoxo(b); }
 
 function pa(id, l, i) { return '<button class="pa" data-pa="' + id + '"><i>' + ic(i) + '</i><span>' + l + '</span></button>'; }
-function pickInv(cb) {
-  const w = sheet({ title: 'Onde investir?', icon: 'trend', color: '#7cc4ff', cls: 'dlg', pause: true,
-    body: Object.keys(INV).map(function (k) { return '<button class="row-item btnish" data-k="' + k + '" style="--c:' + INV[k].c + '"><i class="dot big"></i><span>' + INV[k].n + '<small>' + INV[k].d + '</small></span><b>' + String(S.rates[k]).replace('.', ',') + '%</b></button>'; }).join('') });
-  w.body.onclick = function (e) { const b = e.target.closest('[data-k]'); if (b) { closeSheet(w); cb(b.dataset.k); } };
-}
-function invChoice(k) {
-  const L = S.invLock[k] || 0, O = S.invOut[k] || 0, av = redeemable(k), dc = daysToClose();
-  const w = sheet({ title: INV[k].n, sub: INV[k].d, icon: 'trend', color: INV[k].c, cls: 'dlg', pause: true,
-    body: '<div class="ev-amt">' + money(S.inv[k]) + '</div><p class="mute center small">Rende ~' + short(S.inv[k] * S.rates[k] / 100) + ' por mês (bruto)</p>' +
-      '<div class="stat-grid two"><div class="st glass"><small>' + ic('lock') + 'Travado (aplicado este mês)</small><b>' + short(L) + '</b></div><div class="st glass"><small>Pode agendar resgate</small><b>' + short(av) + '</b></div></div>' +
-      (O ? '<div class="info">' + ic('calendar') + 'Resgate de <b>' + short(O) + '</b> cai na conta no fechamento (' + dc + ' dia' + (dc > 1 ? 's' : '') + ').</div>' : '') +
-      '<p class="mute small center">Não dá pra tirar no meio do mês: o resgate é agendado e cai na conta no fim do mês, já com o rendimento.</p>',
-    foot: (O ? '<button class="btn glass" data-c>Cancelar resgate</button>' : '<button class="btn glass" data-r' + (av > 0 ? '' : ' disabled') + '>Agendar resgate</button>') + '<button class="btn primary" data-a>Aplicar</button>' });
-  const r = w.querySelector('[data-r]'); if (r) r.onclick = function () { closeSheet(w); invDialog(k, false); };
-  const c = w.querySelector('[data-c]'); if (c) c.onclick = function () { res(cancelRedeem(k)); closeSheet(w); phoneRefresh(); };
-  w.querySelector('[data-a]').onclick = function () { closeSheet(w); invDialog(k, true); };
-}
-function invDialog(k, apply) {
-  askAmount({ title: (apply ? 'Aplicar em ' : 'Agendar resgate de ') + INV[k].n, sub: apply ? 'Fica travado até o fim do mês' : 'Cai na conta no fechamento do mês', icon: apply ? 'trend' : 'lock', color: INV[k].c, max: apply ? S.conta : redeemable(k),
-    okLabel: apply ? 'Aplicar e travar' : 'Agendar resgate',
-    ok: function (v) { const r = apply ? invest(k, v) : redeem(k, v); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok) { SFX.play(apply ? 'coin' : 'tap'); phoneRefresh(); } return r.ok; } });
-}
 function extrato(types) {
   const L = S.log.filter(function (l) { return !types || types.indexOf(l.ty) >= 0; }).slice(0, 120);
   sheet({ title: 'Extrato', sub: L.length + ' lançamentos', icon: 'file', color: '#7cc4ff', cls: 'tall',
@@ -144,8 +125,8 @@ function appPix(b) {
     if (!S.people.length) return toast('Adicione contatos em Pessoas primeiro.', 'err');
     pickPerson(t === 'send' ? 'Enviar Pix para' : 'Pix mensal para', function (pid) {
       const p = person(pid);
-      if (t === 'send') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', max: S.conta, presets: [500, 5000, 50000, 500000], okLabel: 'Enviar', secure: true, ok: function (v) { const ok = res(pix(pid, v, 'conta')); if (ok) phoneRefresh(); return ok; } });
-      else askAmount({ title: 'Pix mensal para ' + esc(p.name), icon: 'calendar', color: '#7cc4ff', value: p.mesada, allowZero: true, presets: [1500, 5000, 20000, 100000], ok: function (v) { setMesada(pid, v); toast('Pix mensal salvo!'); phoneRefresh(); } });
+      if (t === 'send') askAmount({ title: 'Pix para ' + esc(p.name), icon: 'pix', color: '#6ee7a8', from: BANK_IDS.slice(), presets: [500, 5000, 50000, 'Tudo'], okLabel: 'Enviar', secure: true, ok: function (v, w0, src) { const ok = res(pix(pid, v, src)); if (ok) phoneRefresh(); return ok; } });
+      else askAmount({ title: 'Pix automático para ' + esc(p.name), sub: 'Sai sozinho todo fechamento de mês', icon: 'repeat', color: '#7cc4ff', value: p.mesada, allowZero: true, allowOver: true, from: BANK_IDS.slice(), src: p.payBank || 'roxo', fromLabel: 'Sai de qual banco', presets: [1500, 5000, 20000, 100000], ok: function (v, w0, src) { setMesada(pid, v); p.payBank = src; toast('Pix mensal salvo!'); phoneRefresh(); } });
     });
   };
 }
@@ -244,7 +225,7 @@ function openCart(after) {
     }).join('') +
       '<div class="cart-sum"><span>Subtotal (' + cartCount() + ' itens)</span><b>' + money(total) + '</b></div>' +
       (veh && !st.to ? '<div class="info' + (vehicles().length + veh > garageCap() ? ' err' : '') + '">' + ic('garage') + 'Veículos na sacola: ' + veh + ' · vagas livres: ' + Math.max(0, garageCap() - vehicles().length) + '</div>' : '') +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-pay="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
+      '<div class="lbl">Pagar com</div>' + payChips(st.pay, 'pay') +
       (S.people.length ? '<div class="lbl">Entregar para</div><div class="chips scroll">' + personChips(st.to, 'to', true, 'Pra mim') + '</div>' : '') +
       (st.to ? '<div class="info">' + ic('gift') + 'Vai como presente para ' + esc(pname(st.to)) + ' (bens pagam ITCMD de ' + S.cfg.itcmd + '%).</div>' : ''));
     const ok = w.querySelector('[data-ok]'); ok.disabled = false;

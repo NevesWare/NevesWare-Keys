@@ -153,29 +153,84 @@ function askText(o) {
   return w;
 }
 
+/* valor em dinheiro com o tecladinho do proprio banco (nao abre o teclado do celular).
+   o.from: de onde pode sair (['roxo','verde','ipe','cash']); checa o saldo da origem escolhida.
+   o.ok(valor, janela, origem) */
+function srcChip(k, on, attr) {
+  const B = BANKS[k], c = B ? B.c : '#9aa3b5';
+  return '<button class="src' + (on ? ' on' : '') + '" data-' + (attr || 'src') + '="' + k + '" style="--c:' + c + '"><i>' + ic(B ? B.ic : 'cash') + '</i><span><small>' + (B ? B.short : 'Na mão') + '</small><b class="hv">' + short(bankBal(k)) + '</b></span></button>';
+}
+function payChips(cur, attr) {
+  const v = { conta: 'roxo', conta2: 'verde', conta3: 'ipe', cash: 'cash' };
+  return '<div class="src-row">' + Object.keys(v).map(function (k) { return srcChip(v[k], cur === k, attr).replace('class="src', 'class="chip src').replace('data-' + (attr || 'src') + '="' + v[k] + '"', 'data-' + attr + '="' + k + '"'); }).join('') + '</div>';
+}
 function askAmount(o) {
-  const presets = o.presets || (o.max != null ? ['10%', '25%', '50%', 'Tudo'] : [1000, 10000, 100000, 1000000]);
-  const w = sheet({ title: o.title, sub: o.sub, icon: o.icon || 'coin', color: o.color || '#ffc94d', cls: 'dlg', pause: true,
-    body: (o.top || '') + '<div class="amt"><span>R$</span><input id="amt-in" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (o.value ? fmtInt(o.value) : '') + '"></div>' +
-      (o.max != null ? '<div class="amt-max">Disponível: ' + money(o.max) + '</div>' : '') +
-      '<div class="chips center">' + presets.map(function (p) { return '<button class="chip" data-p="' + p + '">' + (typeof p === 'number' ? short(p) : p) + '</button>'; }).join('') + '</div>' + (o.extra || ''),
+  const st = { v: o.value ? Math.floor(o.value) : 0, src: o.src || (o.from ? o.from[0] : null), fresh: !!o.value };
+  if (o.from && st.src && !(bankBal(st.src) > 0)) { const rich = o.from.filter(function (k) { return bankBal(k) > 0; }).sort(function (x, y) { return bankBal(y) - bankBal(x); })[0]; if (rich) st.src = rich; }
+  const presets = o.presets || (o.max != null || o.from ? ['10%', '25%', '50%', 'Tudo'] : [1000, 10000, 100000, 1000000]);
+  function max() { return st.src ? bankBal(st.src) : o.max; }
+  const w = sheet({ title: o.title, sub: o.sub, icon: o.icon || 'coin', color: o.color || '#ffc94d', cls: 'dlg kp-dlg', pause: true,
+    body: '<div id="kp-top">' + (o.top || '') + '</div>' +
+      (o.from ? '<div class="lbl">' + (o.fromLabel || 'Tirar de') + '</div><div class="src-row" id="kp-src"></div>' : '') +
+      '<div class="kp-disp"><span>R$</span><b id="kp-v">0</b></div><div class="kp-info" id="kp-info"></div>' +
+      '<div class="chips center kp-pre">' + presets.map(function (p) { return '<button class="chip" data-p="' + p + '">' + (typeof p === 'number' ? short(p) : p) + '</button>'; }).join('') + '</div>' +
+      '<div id="kp-extra">' + (o.extra || '') + '</div>' +
+      '<div class="kp">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'].map(function (k) { return '<button data-k="' + k + '"' + (k === 'del' ? ' aria-label="Apagar"' : '') + '>' + (k === 'del' ? ic('chevL') : k) + '</button>'; }).join('') + '</div>',
     foot: (o.secondary ? '<button class="btn glass" data-sec>' + o.secondary + '</button>' : '') + '<button class="btn primary" data-ok>' + (o.okLabel || 'Confirmar') + '</button>' });
-  const inp = w.querySelector('#amt-in');
-  inp.oninput = function () { const v = parseAmt(inp.value); inp.value = v ? fmtInt(v) : ''; };
-  w.querySelectorAll('[data-p]').forEach(function (b) {
-    b.onclick = function () {
-      const p = b.dataset.p; let v;
-      if (p === 'Tudo') v = o.max; else if (p.slice(-1) === '%') v = o.max * parseFloat(p) / 100; else v = +p;
-      inp.value = fmtInt(Math.floor(v)); SFX.play('tap');
-    };
+  const vEl = w.querySelector('#kp-v'), info = w.querySelector('#kp-info'), okb = w.querySelector('[data-ok]');
+  function draw() {
+    vEl.textContent = st.v ? fmtInt(st.v) : '0';
+    vEl.parentNode.classList.toggle('zero', !st.v);
+    const m = max();
+    let h = '', bad = false;
+    if (m != null) {
+      if (st.v > m + 1e-6) { bad = true; h = ic('alert') + 'Saldo insuficiente' + (st.src ? ' em ' + srcName(st.src) : '') + ' · você tem ' + money(m); }
+      else h = 'Disponível' + (st.src ? ' em ' + srcName(st.src) : '') + ': <b class="hv">' + money(m) + '</b>';
+    }
+    if (o.hint) { const t = o.hint(st.v, st.src); if (t) h += (h ? '<br>' : '') + t; }
+    info.innerHTML = h; info.classList.toggle('err', bad);
+    okb.disabled = bad && !o.allowOver;
+    const sr = w.querySelector('#kp-src');
+    if (sr) sr.innerHTML = o.from.map(function (k) { return srcChip(k, k === st.src); }).join('');
+  }
+  w.st = st; w.redraw = draw;
+  function key(k) {
+    if (k === 'del') st.v = Math.floor(st.v / 10);
+    else { if (st.fresh) { st.v = 0; } const n = String(st.v || '') + k; if (n.replace(/^0+/, '').length <= 13) st.v = parseInt(n, 10) || 0; }
+    st.fresh = false; SFX.play('tick'); buzz(5); draw();
+  }
+  w.querySelector('.kp').onclick = function (e) { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k); };
+  let lp = null;
+  const del = w.querySelector('[data-k=del]');
+  del.onpointerdown = function () { lp = setTimeout(function () { st.v = 0; draw(); buzz(20); }, 550); };
+  del.onpointerup = del.onpointerleave = function () { clearTimeout(lp); };
+  w.body.addEventListener('click', function (e) {
+    const p = e.target.closest('[data-p]'), sc = e.target.closest('#kp-src [data-src]');
+    if (p) {
+      const t = p.dataset.p, m = max();
+      st.v = Math.floor(t === 'Tudo' ? m : t.slice(-1) === '%' ? m * parseFloat(t) / 100 : +t);
+      st.fresh = true; SFX.play('tap'); draw();
+    }
+    if (sc) { st.src = sc.dataset.src; SFX.play('tap'); if (o.onSrc) o.onSrc(st.src, w); draw(); }
   });
-  w.querySelector('[data-ok]').onclick = function () {
-    const v = parseAmt(inp.value);
-    if (!v && !o.allowZero) { shake(inp.parentNode); return; }
-    if (o.secure && typeof needPin === 'function' && needPin(v)) { pinConfirm(v, function () { if (o.ok(v, w) !== false) closeSheet(w); }); return; }
-    if (o.ok(v, w) !== false) closeSheet(w);
+  function onKey(e) {
+    if (w._closed || $$('#layer .sheet-wrap').filter(function (x) { return !x._closed; }).pop() !== w) return;
+    if (/^[0-9]$/.test(e.key)) { key(e.key); e.preventDefault(); }
+    else if (e.key === 'Backspace') { key('del'); e.preventDefault(); }
+    else if (e.key === 'Enter') { okb.click(); e.preventDefault(); }
+  }
+  document.addEventListener('keydown', onKey);
+  w.onclose = function () { document.removeEventListener('keydown', onKey); };
+  okb.onclick = function () {
+    const v = st.v;
+    if (!v && !o.allowZero) { shake(vEl.parentNode); return; }
+    if (max() != null && v > max() + 1e-6 && !o.allowOver) { shake(info); return; }
+    const go = function () { if (o.ok(v, w, st.src) !== false) closeSheet(w); };
+    if (o.secure && typeof needPin === 'function' && needPin(v)) { pinConfirm(v, go); return; }
+    go();
   };
   if (o.secondary) w.querySelector('[data-sec]').onclick = function () { if (o.onSecondary(w) !== false) closeSheet(w); };
+  draw();
   return w;
 }
 function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); buzz(30); SFX.play('err'); }
@@ -403,7 +458,11 @@ function enterProfile(s) {
   if (!S.started) screenLottery(); else startGame();
 }
 function logout() {
-  G.save(); stopGame(); AUTH.set(null); S = null; screenLogin();
+  G.save(); stopGame();
+  if (typeof closeAllSheets === 'function') closeAllSheets();
+  if (typeof PH !== 'undefined' && PH) { PH.remove(); PH = null; }
+  $$('#layer > *').forEach(function (el) { el.remove(); });
+  AUTH.set(null); S = null; screenLogin();
 }
 
 /* ---------- LOTERIA ---------- */

@@ -104,7 +104,7 @@ def adaptive(i):
     ]))
 
 S, D, H, B = T_STR, T_DEC, T_HEX, T_BOOL
-man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 5), ('versionName', S, '1.4.0')], [
+man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 6), ('versionName', S, '1.5.0')], [
     ('uses-sdk', [('minSdkVersion', D, 21), ('targetSdkVersion', D, 34)], []),
     ('uses-permission', [('name', S, 'android.permission.VIBRATE')], []),
     ('uses-permission', [('name', S, 'android.permission.POST_NOTIFICATIONS')], []),

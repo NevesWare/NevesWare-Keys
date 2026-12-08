@@ -25,9 +25,10 @@ const APP_ICONS = [
   { id: 'verde', n: 'Verde' }, { id: 'azul', n: 'Azul' }, { id: 'rosa', n: 'Rosa' }, { id: 'mono', n: 'Preto e branco' },
 ];
 Object.assign(PREFS, Object.assign({ theme: 'escuro', accent: null, icon: 'escuro', wall: 'aurora', zoom: 1, reduceMotion: false, contrast: false, cb: false, bigTouch: false,
-  hideVals: false, compat: true, volume: 0.9, offline: true, offMax: 3, offMin: 10, pin: null, pinBig: 100000, lockLeave: false, monthPopup: true,
+  hideVals: false, compat: true, volume: 0.9, offline: true, offMax: 3, offMin: 10, pin: null, pinBig: 100000, lockLeave: false, monthPopup: false,
   notif: { month: true, yield: true, build: true, goal: true, deal: true, native: false, nativeMin: 120 } }, PREFS));
 if (!APP_ICONS.some(function (a) { return a.id === PREFS.icon; })) PREFS.icon = 'escuro'; // icones da v1.3.0 viraram cores da moeda
+if ((PREFS.pv || 0) < 15) { PREFS.monthPopup = false; PREFS.pv = 15; } // v1.5: fechamento do mes so nos avisos
 PREFS.notif = Object.assign({ month: true, yield: true, build: true, goal: true, deal: true, native: false, nativeMin: 120 }, PREFS.notif || {});
 
 function applyLook() {
@@ -91,7 +92,7 @@ function notify(cat, title, msg, opt) {
   if (!S) return;
   if (PREFS.notif[cat] === false) return;
   S.notes = S.notes || [];
-  S.notes.unshift({ cat: cat, t: title, m: msg, mo: month(), d: dayOfMonth(), read: false });
+  S.notes.unshift({ cat: cat, t: title, m: msg, mo: month(), d: dayOfMonth(), read: false, ref: opt && opt.ref || null, rep: opt && opt.rep ? JSON.parse(JSON.stringify(opt.rep)) : null });
   if (S.notes.length > 80) S.notes.length = 80;
   if (!(opt && opt.silent)) toast(title + (msg ? ': ' + msg : ''), 'info');
   drawHud();
@@ -237,14 +238,14 @@ function openSettings(tab) {
       card('Papel de parede do celular', '<div class="wall-row">' + Object.keys(WALLS).map(function (k) { return '<button class="wall' + (PREFS.wall === k ? ' on' : '') + '" data-wall="' + k + '" style="background:' + WALLS[k] + '"></button>'; }).join('') + '</div>') +
       card('Gráficos', '<div class="set-row static">' + ic('layers') + '<span>Qualidade</span></div>' + seg('quality', [['baixo', 'Baixo'], ['medio', 'Médio'], ['alto', 'Alto']], PREFS.quality) +
         sw('particles', PREFS.particles, 'Partículas no fundo', null, 'sparkle') + sw('tilt', PREFS.tilt, 'Movimento 3D', 'Árvores inclinam e flutuam', 'focus') + sw('fps', PREFS.fps, 'Mostrar FPS', null, 'chart'));
-    if (t === 'game') return inGame() ? card('Tempo', vr('monthDays', 'Dias por mês', S.cfg.monthDays, 'calendar') + vr('daySecs', 'Segundos reais por dia', S.cfg.daySecs + 's', 'refresh') + sw('monthPopup', PREFS.monthPopup !== false, 'Resumo no fim do mês', null, 'calendar')) +
+    if (t === 'game') return inGame() ? card('Tempo', vr('monthDays', 'Dias por mês', S.cfg.monthDays, 'calendar') + vr('daySecs', 'Segundos reais por dia', S.cfg.daySecs + 's', 'refresh') + sw('monthPopup', PREFS.monthPopup === true, 'Mostrar resumo do mês na tela', 'Desligado: o fechamento fica só em Avisos e no Extrato', 'calendar')) +
       card('Rendimento offline', sw('offline', PREFS.offline !== false, 'Render com o app fechado', 'Seu dinheiro continua rendendo quando você sai', 'trend') +
         '<div class="set-row static">' + ic('refresh') + '<span>1 dia do jogo a cada<small>tempo real fora do app</small></span></div>' + seg('offMin', [[5, '5 min'], [10, '10 min'], [30, '30 min'], [60, '1 h']], PREFS.offMin) +
         '<div class="set-row static">' + ic('calendar') + '<span>Limite por vez</span></div>' + seg('offMax', [[1, '1 mês'], [3, '3 meses'], [6, '6 meses'], [12, '1 ano']], PREFS.offMax)) +
       card('Regras', vr('itcmd', 'ITCMD (imposto de doação)', S.cfg.itcmd + '%', 'file') + sw('events', S.cfg.events, 'Eventos aleatórios', 'Golpes do Pix e propostas de negócio (família não pede nada)', 'dice') + vr('prize', 'Valor do prêmio', short(S.prize), 'crown', 'Só muda num novo jogo')) : '<p class="empty">Entre num jogo para ver estas opções.</p>';
     if (t === 'bank') return inGame() ? card('Imposto de renda', sw('ir', S.cfg.ir !== false, 'Cobrar IR', 'Só no resgate e só sobre o lucro. Você nunca perde o que colocou', 'file') + (S.cfg.ir !== false ? seg('irRate', [[10, '10%'], [15, '15%'], [17.5, '17,5%'], [22.5, '22,5%']], S.cfg.irRate) : '') +
         '<p class="mute small">Ex.: guardou R$ 100 mil e rendeu R$ 1 mil. No resgate o IR de ' + (S.cfg.irRate || 15) + '% é só sobre os R$ 1 mil = ' + money(10 * (S.cfg.irRate || 15)) + '. Poupança é isenta.</p>') +
-      card('Bancos (% ao mês)', vr('rate_roxo', 'Caixinhas Roxo Bank', String(S.rates.roxo).replace('.', ',') + '%', 'bank', cdiPct('roxo') + '% do CDI') + vr('rate_verde', 'Cofrinhos VerdePay', String(S.rates.verde).replace('.', ',') + '%', 'wallet', cdiPct('verde') + '% do CDI')) +
+      card('Bancos (% ao mês)', vr('rate_roxo', 'Caixinhas Roxo Bank', String(S.rates.roxo).replace('.', ',') + '%', 'bank', cdiPct('roxo') + '% do CDI') + vr('rate_verde', 'Cofrinhos VerdePay', String(S.rates.verde).replace('.', ',') + '%', 'wallet', cdiPct('verde') + '% do CDI') + vr('rate_ipe', 'Reservas Banco Ipê', String(S.rates.ipe).replace('.', ',') + '%', 'landmark', cdiPct('ipe') + '% do CDI')) +
       card('Investimentos (% ao mês)', Object.keys(INV).map(function (k) { return vr('rate_' + k, INV[k].n, String(S.rates[k]).replace('.', ',') + '%', 'trend', INV[k].vol ? 'Oscila ±' + INV[k].vol + '% por mês' : 'Nunca cai'); }).join('')) : '<p class="empty">Entre num jogo para ver estas opções.</p>';
     if (t === 'sound') return card('Som', sw('sound', PREFS.sound, 'Efeitos sonoros', null, 'volume') + '<div class="set-row static">' + ic('volume') + '<span>Volume</span><b>' + Math.round(PREFS.volume * 100) + '%</b></div><input type="range" class="range" min="0" max="100" value="' + Math.round(PREFS.volume * 100) + '" data-range="volume">') +
       card('Toque', sw('haptics', PREFS.haptics, 'Vibração', 'Ao tocar e comprar', 'phone'));
@@ -296,7 +297,7 @@ function openSettings(tab) {
       const k = s.dataset.sw;
       if (k === 'events') S.cfg.events = !S.cfg.events;
       else if (k === 'ir') S.cfg.ir = S.cfg.ir === false;
-      else if (k === 'monthPopup') PREFS.monthPopup = PREFS.monthPopup === false;
+      else if (k === 'monthPopup') PREFS.monthPopup = PREFS.monthPopup !== true;
       else if (k === 'offline') { PREFS.offline = PREFS.offline === false; if (S) S.lastSeen = Date.now(); }
       else if (k.indexOf('n_') === 0) { const c = k.slice(2); PREFS.notif[c] = PREFS.notif[c] === false || (c === 'native' && !PREFS.notif.native); if (c === 'native' && PREFS.notif.native) NATIVE.call('askNotif'); }
       else PREFS[k] = !PREFS[k];

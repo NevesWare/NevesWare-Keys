@@ -35,7 +35,7 @@ function startGame() {
   HOOKS.day = function () { drawHud(); if (UI.view === 'home') drawHome(); if (UI.view === 'map') drawMapSoft(); };
   HOOKS.month = function (rep) {
     SFX.play('month');
-    notify('month', 'Mês ' + rep.m + ' fechado', 'Rendeu +' + short(rep.yields + rep.inc) + ' · pagou ' + short(rep.costs + rep.out), { silent: true });
+    notify('month', 'Mês ' + rep.m + ' fechado', 'Rendeu +' + short(rep.yields + rep.inc) + ' · pagou ' + short(rep.costs + rep.out + (rep.subs || 0)) + (rep.auto ? ' · saque automático +' + short(rep.auto) : ''), { silent: true, ref: rep.m, rep: rep });
     if (rep.redeemed) notify('yield', 'Resgate caiu na conta', '+' + short(rep.redeemed) + (rep.tax ? ' (IR ' + short(rep.tax) + ' só sobre o lucro)' : ''), { silent: true });
     S.boxes.forEach(function (b) { if (b.goal && b.bal >= b.goal && !b.hit) { b.hit = true; notify('goal', 'Meta batida! ' + b.name, short(b.bal) + ' guardados'); } });
     rep.notes.forEach(function (n) { if (/Negócio|golpe|Receita/.test(n)) notify('deal', 'Aviso', n, { silent: true }); });
@@ -77,7 +77,7 @@ function drawHud() {
   sp.innerHTML = S.cfg.speed ? ic(S.cfg.speed > 1 ? 'fast' : 'play') + '<b>' + S.cfg.speed + 'x</b>' : ic('pause') + '<b>||</b>';
   sp.classList.toggle('paused', !S.cfg.speed);
   $('#mstrip').innerHTML =
-    '<div><small>' + ic('bank') + 'Bancos</small><b class="hv">' + short(S.conta + S.conta2) + '</b></div>' +
+    '<div><small>' + ic('bank') + 'Bancos</small><b class="hv">' + short(banksTotal()) + '</b></div>' +
     '<div><small>' + ic('cash') + 'Na mão</small><b class="hv">' + short(S.cash) + '</b></div>' +
     '<div><small>' + ic('lock') + 'Guardado</small><b class="hv">' + short(invested()) + '</b></div>' +
     '<div><small>' + ic('car') + 'Vagas</small><b>' + vehicles().length + '/' + garageCap() + '</b></div>';
@@ -115,7 +115,7 @@ function drawHome() {
       '<section class="tiles three" id="h-tiles"></section>' +
       '<section class="glass chart-card"><div class="cc-head"><b>Evolução</b><div class="seg" id="h-seg"><button data-m="12" class="on">1 ano</button><button data-m="60">5 anos</button><button data-m="120">10 anos</button></div></div><canvas id="h-chart"></canvas><div class="cc-leg"><span><i class="l1"></i>Histórico</span><span><i class="l2"></i>Projeção</span><span id="h-broke"></span></div></section>' +
       '<section class="quick" id="h-quick">' +
-        qa('pix', 'Pix', 'pix', '#32bcad') + qa('tr', 'Transferir', 'swap', '#8a3ffc') + qa('box', 'Cofrinhos', 'coin', '#16c784') + qa('inv', 'Inventário', 'layers', '#a78bfa') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
+        qa('pix', 'Pix', 'pix', '#32bcad') + qa('tr', 'Transferir', 'swap', '#8a3ffc') + qa('invest', 'Investir', 'pie', '#7cc4ff') + qa('extrato', 'Extrato', 'list', '#6ee7a8') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
       '</section></div>';
     $('#h-bal', V).onclick = function (e) { const b = e.target.closest('[data-b]'); if (!b) return; S.cfg.bal = b.dataset.b; SFX.play('tap'); drawHome(); G.save(); };
     $('#h-eye', V).onclick = function () { PREFS.hideVals = !PREFS.hideVals; savePrefs(); SFX.play('tap'); drawHome(); drawHud(); };
@@ -128,7 +128,6 @@ function drawHome() {
       if (q === 'skip') return skipMonth();
       if (q === 'inv') return openInventory();
       if (q === 'tr') return openTransfer('roxo');
-      if (q === 'box') return openPhone('verde');
       openPhone(q);
     };
   }
@@ -140,8 +139,7 @@ function drawHome() {
   $('#h-sub', V).innerHTML = '<span>' + ic('lock') + (isT ? 'Inclui ' : 'Fora ') + '<b class="hv">' + short(invested()) + '</b> guardado</span><span>' + ic('crown') + 'Patrimônio <b class="hv">' + short(nw) + '</b></span>';
   $('#h-d', V).innerHTML = '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + '<b class="hv">' + short(Math.abs(d)) + '</b></span> no último mês · ' + LEVELS[level()].n;
   $('#h-banks', V).innerHTML =
-    '<button class="bmini roxo" data-bank="roxo"><i>' + ic('bank') + '</i><span><small>Roxo Bank</small><b class="hv">' + short(S.conta) + '</b><em>+' + short(boxesTotal('roxo') + invTotal()) + ' guardado</em></span></button>' +
-    '<button class="bmini verde" data-bank="verde"><i>' + ic('wallet') + '</i><span><small>VerdePay</small><b class="hv">' + short(S.conta2) + '</b><em>+' + short(boxesTotal('verde')) + ' em cofrinhos</em></span></button>';
+    BANK_IDS.map(function (k) { const B = BANKS[k]; return '<button class="bmini ' + k + '" data-bank="' + k + '"><i>' + ic(B.ic) + '</i><span><small>' + B.short + '</small><b class="hv">' + short(bankBal(k)) + '</b><em>+' + short(boxesTotal(k) + invTotal(k)) + '</em></span></button>'; }).join('');
   $('#h-tiles', V).innerHTML =
     tile('Entra/mês', '+' + short(pas), 'trend', '#6ee7a8', 'in') +
     tile('Sai/mês', '−' + short(fx), 'calendar', '#ff8f8f', 'out') +
@@ -154,13 +152,14 @@ function qa(q, label, icon, c) { return '<button class="qa" data-q="' + q + '" s
 // detalhe de quanto entra e quanto sai por mes
 function openMoneyBreak(focus) {
   const ins = [], outs = [];
-  for (const k in S.inv) if (S.inv[k] > 0) { const g = S.inv[k] * S.rates[k] / 100; ins.push([INV[k].n + ' · Roxo', g * (1 - irOf(k)), 'trend', INV[k].c, irOf(k) ? 'bruto ' + short(g) + ' · IR só no resgate, sobre o lucro' : 'isento de IR']); }
+  S.pos.forEach(function (p) { if (p.bal <= 0) return; const g = p.bal * posRate(p) / 100, k = p.prod; ins.push([prodName(p.bank, k) + ' · ' + BANKS[p.bank].short, g * (1 - irOf(k)), 'trend', INV[k].c, (irOf(k) ? 'bruto ' + short(g) + ' · IR só sobre o lucro' : 'isento de IR') + (p.mode === 'withdraw' ? ' · saca sozinho' : ' · reinveste')]); });
   S.boxes.forEach(function (b) { if (b.bal > 0) { const g = b.bal * S.rates[b.bank] / 100; ins.push([b.name + ' · ' + BANKS[b.bank].short, g * (1 - irOf('box')), b.icon, b.color, 'bruto ' + short(g) + ' · ' + cdiPct(b.bank) + '% do CDI · nunca cai']); } });
   S.lands.forEach(function (l) { if (l.owner) return; l.builds.forEach(function (b) { if (b.ready && BUILD[b.t].inc) ins.push([BUILD[b.t].n + ' · ' + l.city, BUILD[b.t].inc, BUILD[b.t].icon, '#ffc94d', 'média, varia todo mês']); }); });
   S.people.forEach(function (p) {
     if (p.mesada) outs.push(['Pix mensal · ' + p.name, p.mesada, 'pix', GROUP_C[p.group], p.rel]);
     if (p.salario) outs.push(['Salário · ' + p.name, p.salario, 'briefcase', '#ffc94d', p.role]);
   });
+  S.subs.forEach(function (x) { if (x.on) { const X = SUBS[x.sid]; outs.push([X.n, X.p, X.i, X.c, 'Assinatura · Pix automático ' + BANKS[x.bank].short]); } });
   const byKind = {};
   S.assets.forEach(function (a) { if (!mine(a)) return; const c = a.value * ((KINDS[a.kind] || {}).cost || 0); if (c > 0) { byKind[a.kind] = byKind[a.kind] || [0, 0]; byKind[a.kind][0] += c; byKind[a.kind][1]++; } });
   const why = { carro: 'IPVA, seguro, revisão', moto: 'IPVA, seguro, revisão', barco: 'marina, marinheiro', aero: 'hangar, piloto, manutenção', imovel: 'IPTU, condomínio', casaextra: 'manutenção', hobby: 'manutenção, cuidados' };
@@ -225,18 +224,20 @@ function skipMonth() {
 function showMonth(rep) {
   drawHud();
   if (UI.view === 'home') drawHome();
-  if (UI.blocking > 0 || !PREFS.monthPopup && PREFS.monthPopup !== undefined) { toast('Mês ' + rep.m + ' fechado: ' + (rep.delta >= 0 ? '+' : '') + short(rep.delta), rep.delta >= 0 ? 'ok' : 'err'); return; }
+  if (!(UI.forceMonth) && (UI.blocking > 0 || PREFS.monthPopup !== true)) return; // fica so em Avisos e no Extrato
   const w = sheet({ title: 'Fechamento do mês ' + rep.m, sub: 'Resumo do seu dinheiro', icon: 'calendar', color: '#7cc4ff', cls: 'dlg', pause: true,
     body: '<div class="rep">' +
       row('Rendeu (bancos e investimentos)', rep.yields, 'trend') + (rep.inc ? row('Lucro dos negócios', rep.inc, 'store') : '') +
       (rep.tax ? row('IR (só no resgate, só sobre o lucro)', -rep.tax, 'file') : '') +
-      row('IPVA, IPTU e manutenção', -rep.costs, 'car') + row('Pix mensais e salários', -rep.out, 'pix') +
+      row('IPVA, IPTU e manutenção', -rep.costs, 'car') + row('Pix automáticos e salários', -rep.out, 'repeat') + (rep.subs ? row('Assinaturas', -rep.subs, 'repeat') : '') +
+      (rep.auto ? '<div class="rep-row">' + ic('repeat') + '<span>Rendimento sacado automático</span><b class="up">+' + short(rep.auto) + '</b></div>' : '') +
       (rep.dep ? row(rep.dep >= 0 ? 'Valorização dos bens' : 'Desvalorização de carros e coisas', rep.dep, 'car') : '') +
       (rep.redeemed ? '<div class="rep-row">' + ic('unlock') + '<span>Resgates que caíram no banco</span><b>' + short(rep.redeemed) + '</b></div>' : '') +
       '<div class="rep-total"><span>Variação do patrimônio</span><b class="' + (rep.delta >= 0 ? 'up' : 'down') + '">' + (rep.delta >= 0 ? '+' : '') + money(rep.delta) + '</b></div>' +
       (rep.notes.length ? '<div class="notes">' + rep.notes.map(function (n) { return '<p>' + ic('alert') + esc(n) + '</p>'; }).join('') + '</div>' : '') + '</div>',
-    foot: '<button class="btn primary" data-ok>Continuar</button>' });
+    foot: '<button class="btn glass" data-st>' + ic('list') + 'Extrato</button><button class="btn primary" data-ok>Continuar</button>' });
   w.querySelector('[data-ok]').onclick = function () { closeSheet(w); };
+  w.querySelector('[data-st]').onclick = function () { closeSheet(w); if (PH) { PH.stmt = { m: rep.m, f: null }; phoneGo('extrato'); } else openStatement(rep.m); };
   function row(t, v, icn) { return '<div class="rep-row">' + ic(icn) + '<span>' + t + '</span><b class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + short(v) + '</b></div>'; }
 }
 
@@ -429,7 +430,7 @@ function buyDialog(id, after) {
     if (K.dep) info += '<div class="info">' + ic(K.dep > 0 ? 'trend' : 'chart') + (K.dep > 0 ? 'Valoriza ' : 'Desvaloriza ') + Math.abs(K.dep * 100).toFixed(1).replace('.', ',') + '% ao mês</div>';
     w.setBody('<div class="buy-hero" style="--c:' + NODE_COLOR(id) + '"><div class="buy-orb">' + ic(K.icon) + '</div><div class="buy-price">' + money(p) + '</div>' + (ownedCount(id) ? '<small>Você já tem ' + ownedCount(id) + '</small>' : '') + '</div>' +
       info +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-pay="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-pay="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-pay="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>' +
+      '<div class="lbl">Pagar com</div>' + payChips(st.pay, 'pay') +
       (S.people.length ? '<div class="lbl">Para quem?</div><div class="chips scroll">' + personChips(st.to, 'to', !K.giftOnly, K.charity ? 'Em meu nome' : 'Pra mim') + '</div>' : (K.giftOnly ? '<div class="info warn">' + ic('userplus') + 'Adicione pessoas na aba Pessoas para presentear.</div>' : '')) +
       (K.reg && !st.to && S.people.length ? '<div class="lbl">Registrar no nome de</div><div class="chips scroll">' + personChips(st.reg, 'reg', true, 'Meu nome') + '</div>' + (st.reg ? '<div class="info warn">' + ic('alert') + 'Laranja: você usa, mas fica no nome de outra pessoa. Risco de multa da Receita.</div>' : '') : '') +
       (tax ? '<div class="info">' + ic('file') + 'ITCMD (doação ' + S.cfg.itcmd + '%): ' + short(tax) + '</div>' : '') +
@@ -588,7 +589,7 @@ function openBuyLand() {
     w.setBody('<div class="lbl">Cidade · preço do m²</div><div class="chips wrap">' + CITIES.map(function (c, i) { return '<button class="chip' + (i === st.city ? ' on' : '') + '" data-c="' + i + '">' + c.n + ' · ' + money(c.m2) + '</button>'; }).join('') + '</div>' +
       '<div class="lbl">Tamanho</div><div class="chips wrap">' + LAND_SIZES.map(function (a) { return '<button class="chip' + (a === st.area ? ' on' : '') + '" data-a="' + a + '">' + (a >= 1e4 ? (a / 1e4) + ' ha' : fmtInt(a) + ' m²') + '</button>'; }).join('') + '<button class="chip" data-a="custom">' + ic('edit') + 'Outro</button></div>' +
       '<div class="land-prev"><div class="lp-iso"><i style="--s:' + (30 + 60 * Math.min(1, Math.log10(st.area / 200) / Math.log10(500))) + '%"></i></div><div><small>' + fmtInt(st.area) + ' m² em ' + CITIES[st.city].n + '</small><b>' + money(p) + '</b><small>Cabe: ' + Object.keys(BUILD).filter(function (k) { return BUILD[k].area <= st.area; }).length + ' tipos de construção</small></div></div>' +
-      '<div class="lbl">Pagar com</div><div class="chips"><button class="chip' + (st.pay === 'conta' ? ' on' : '') + '" data-p="conta">' + ic('bank') + 'Roxo · ' + short(S.conta) + '</button><button class="chip' + (st.pay === 'conta2' ? ' on' : '') + '" data-p="conta2">' + ic('wallet') + 'VerdePay · ' + short(S.conta2) + '</button><button class="chip' + (st.pay === 'cash' ? ' on' : '') + '" data-p="cash">' + ic('cash') + 'Na mão · ' + short(S.cash) + '</button></div>');
+      '<div class="lbl">Pagar com</div>' + payChips(st.pay, 'p'));
     w.querySelector('[data-ok]').textContent = 'Comprar · ' + short(p);
   }
   w.body.onclick = function (e) {

@@ -180,6 +180,33 @@ const INV = {
   cripto:  { n: 'Cripto (Bitcoin)', ir: 0.15, vol: 12, c: '#ffa45c', d: 'Montanha-russa: pode dobrar ou derreter.' },
 };
 
+/* assinaturas de sites e servicos (nomes ficticios, precos aproximados) -- pagas no Pix automatico */
+const SUB_CATS = { video: 'Filmes e séries', musica: 'Música', jogos: 'Jogos', apps: 'Apps e nuvem', vida: 'Vida e saúde', luxo: 'Luxo e exclusivos' };
+const SUBS = {
+  flix:     { n: 'FlixMax', d: 'Filmes e séries em 4K', p: 59.9, cat: 'video', c: '#e50914', i: 'play' },
+  maxi:     { n: 'Maxi+', d: 'Séries premiadas e esportes', p: 49.9, cat: 'video', c: '#3b5bff', i: 'play' },
+  animu:    { n: 'Animu', d: 'Animes sem anúncio', p: 29.9, cat: 'video', c: '#ff8a3d', i: 'play' },
+  esporte:  { n: 'Arena Sports', d: 'Futebol ao vivo, todos os jogos', p: 99.9, cat: 'video', c: '#16c784', i: 'trophy' },
+  sonora:   { n: 'Sonora Music', d: 'Músicas e podcasts sem anúncio', p: 21.9, cat: 'musica', c: '#1ed760', i: 'music' },
+  sonoraf:  { n: 'Sonora Família', d: 'Até 6 contas', p: 40.9, cat: 'musica', c: '#1ed760', i: 'music' },
+  gpass:    { n: 'GamePass Ultra', d: 'Centenas de jogos no console e PC', p: 59.9, cat: 'jogos', c: '#7cc61f', i: 'gamepad' },
+  pstation: { n: 'PlayZone Plus', d: 'Online e jogos do mês', p: 49.9, cat: 'jogos', c: '#2f6bff', i: 'gamepad' },
+  nuvem:    { n: 'Nuvem 2 TB', d: 'Backup de fotos e arquivos', p: 34.9, cat: 'apps', c: '#7cc4ff', i: 'cloud' },
+  ia:       { n: 'IA Pro', d: 'Assistente de inteligência artificial', p: 110, cat: 'apps', c: '#a78bfa', i: 'sparkle' },
+  design:   { n: 'Estúdio Criativo', d: 'Edição de foto e vídeo', p: 89, cat: 'apps', c: '#ff7ab6', i: 'edit' },
+  frete:    { n: 'Entrega Já+', d: 'Frete grátis e cupons', p: 14.9, cat: 'apps', c: '#ff8a3d', i: 'box' },
+  academia: { n: 'Academia Black', d: 'Todas as unidades do país', p: 159.9, cat: 'vida', c: '#ffc94d', i: 'heart' },
+  saude:    { n: 'Plano de Saúde Top', d: 'Quarto privativo, nacional', p: 2900, cat: 'vida', c: '#2fc3e0', i: 'shield' },
+  personal: { n: 'Personal Trainer', d: '3x por semana em casa', p: 2400, cat: 'vida', c: '#6ee7a8', i: 'user' },
+  chef:     { n: 'Chef Particular', d: 'Refeições todo dia em casa', p: 18000, cat: 'luxo', c: '#ffc94d', i: 'star' },
+  seguranca:{ n: 'Segurança Particular', d: 'Equipe 24h com escolta', p: 85000, cat: 'luxo', c: '#9aa3b5', i: 'shield' },
+  jato:     { n: 'Jato Compartilhado', d: 'Cota de 50 horas de voo por ano', p: 420000, cat: 'luxo', c: '#7cc4ff', i: 'plane' },
+  heli:     { n: 'Helicóptero Plano Mensal', d: '20 horas de voo por mês', p: 180000, cat: 'luxo', c: '#ff8a3d', i: 'plane' },
+  concierge:{ n: 'Concierge 24h', d: 'Reservas, viagens e pedidos impossíveis', p: 25000, cat: 'luxo', c: '#a78bfa', i: 'crown' },
+  vinhos:   { n: 'Clube de Vinhos Raros', d: '6 garrafas premiadas por mês', p: 9000, cat: 'luxo', c: '#c0392b', i: 'gift' },
+  iate:     { n: 'Marina e Iate Clube', d: 'Vaga, marinheiro e manutenção', p: 60000, cat: 'luxo', c: '#2fc3e0', i: 'anchor' },
+};
+
 /* ---------- Monta itens e a arvore ---------- */
 const ITEMS = {};
 function slug(s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
