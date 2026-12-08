@@ -1,0 +1,12 @@
+{
+  "name": "Bilhão: E agora?",
+  "package": "com.flowlabs.bilhao",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "type": "web",
+  "entry": "index.html",
+  "icon": "icon.png",
+  "orientation": "portrait",
+  "fullscreen": true,
+  "studio": "FlowLabs Studio"
+}

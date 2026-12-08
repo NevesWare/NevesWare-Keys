@@ -1,0 +1,461 @@
+'use strict';
+/* Base de interface: preferencias, som, toasts, folhas (sheets), intro, login, cadastro, loteria. */
+const $ = function (s, r) { return (r || document).querySelector(s); };
+const $$ = function (s, r) { return Array.from((r || document).querySelectorAll(s)); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmtInt(v) { return Math.round(v).toLocaleString('pt-BR'); }
+function parseAmt(s) { const d = String(s).replace(/\D/g, ''); return d ? parseInt(d, 10) : 0; }
+function initials(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); }
+
+const PREFS = window.PREFS = (function () {
+  const d = { quality: 'alto', fps: false, particles: true, tilt: true, sound: true, haptics: true };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem('bilhao_prefs') || '{}')); } catch (e) { return d; }
+})();
+function savePrefs() { localStorage.setItem('bilhao_prefs', JSON.stringify(PREFS)); applyPrefs(); }
+function applyPrefs() {
+  const b = document.body;
+  b.classList.remove('q-alto', 'q-medio', 'q-baixo');
+  b.classList.add('q-' + PREFS.quality);
+  b.classList.toggle('no-particles', !PREFS.particles || PREFS.quality === 'baixo');
+  $('#fps').hidden = !PREFS.fps;
+}
+
+const UI = { blocking: 0, view: 'home', giftTo: null, shopPath: [], tree: null };
+
+/* ---------- som ---------- */
+const SFX = {
+  ctx: null,
+  play: function (type) {
+    if (!PREFS.sound) return;
+    try {
+      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const c = this.ctx;
+      const N = { tap: [[700, 0.035]], open: [[520, 0.05], [780, 0.06]], buy: [[880, 0.07], [1175, 0.07], [1760, 0.14]], err: [[200, 0.14]], win: [[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.35]], ball: [[1200, 0.05]], month: [[659, 0.08], [988, 0.12]] }[type] || [[600, 0.04]];
+      let t = c.currentTime;
+      N.forEach(function (n) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = type === 'err' ? 'triangle' : 'sine'; o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + n[1] + 0.03); t += n[1] * 0.85;
+      });
+    } catch (e) {}
+  },
+};
+function buzz(ms) { if (PREFS.haptics && navigator.vibrate) try { navigator.vibrate(ms || 10); } catch (e) {} }
+
+/* ---------- toast ---------- */
+function toast(msg, type) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || 'ok');
+  el.innerHTML = ic(type === 'err' ? 'alert' : type === 'info' ? 'info' : 'check') + '<span>' + esc(msg) + '</span>';
+  $('#toasts').appendChild(el);
+  requestAnimationFrame(function () { el.classList.add('in'); });
+  setTimeout(function () { el.classList.remove('in'); setTimeout(function () { el.remove(); }, 400); }, type === 'err' ? 3400 : 2600);
+  const all = $$('#toasts .toast'); if (all.length > 3) all[0].remove();
+  if (type === 'err') SFX.play('err');
+}
+function res(r) { toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok) SFX.play('buy'); return r.ok; }
+
+/* ---------- folhas / modais ---------- */
+function sheet(o) {
+  const w = document.createElement('div');
+  w.className = 'sheet-wrap ' + (o.cls || '');
+  w.innerHTML = '<div class="scrim"></div><div class="sheet glass">' + (o.cls && o.cls.indexOf('dlg') >= 0 ? '' : '<div class="grab"></div>') +
+    '<div class="sheet-head">' + (o.icon ? '<div class="sh-ic" style="--c:' + (o.color || '#ffc94d') + '">' + ic(o.icon) + '</div>' : '') +
+    '<div class="sh-t"><b>' + o.title + '</b>' + (o.sub ? '<small>' + o.sub + '</small>' : '') + '</div>' +
+    (o.noclose ? '' : '<button class="icbtn sm" data-close>' + ic('x') + '</button>') + '</div>' +
+    '<div class="sheet-body">' + (o.body || '') + '</div>' + (o.foot ? '<div class="sheet-foot">' + o.foot + '</div>' : '') + '</div>';
+  $('#layer').appendChild(w);
+  w._pause = !!o.pause; if (w._pause) UI.blocking++;
+  requestAnimationFrame(function () { requestAnimationFrame(function () { w.classList.add('in'); }); });
+  if (!o.noclose) { w.querySelector('.scrim').onclick = function () { closeSheet(w); }; w.querySelector('[data-close]').onclick = function () { closeSheet(w); }; }
+  w.close = function () { closeSheet(w); };
+  w.body = w.querySelector('.sheet-body');
+  w.foot = w.querySelector('.sheet-foot');
+  w.setBody = function (h) { w.body.innerHTML = h; };
+  SFX.play('open');
+  return w;
+}
+function closeSheet(w) {
+  if (!w || w._closed) return;
+  w._closed = true; w.classList.remove('in');
+  if (w._pause) UI.blocking--;
+  if (w.onclose) w.onclose();
+  setTimeout(function () { w.remove(); }, 320);
+}
+function closeAllSheets() { $$('#layer .sheet-wrap').forEach(closeSheet); }
+
+function confirmBox(o) {
+  const w = sheet({ title: o.title, icon: o.icon || 'info', color: o.color || (o.danger ? '#ff6b6b' : '#ffc94d'), cls: 'dlg', pause: true,
+    body: '<p class="txt">' + o.text + '</p>',
+    foot: '<button class="btn glass" data-no>' + (o.noLabel || 'Cancelar') + '</button><button class="btn ' + (o.danger ? 'danger' : 'primary') + '" data-yes>' + (o.okLabel || 'Confirmar') + '</button>' });
+  w.querySelector('[data-no]').onclick = function () { closeSheet(w); o.onNo && o.onNo(); };
+  w.querySelector('[data-yes]').onclick = function () { closeSheet(w); o.onOk && o.onOk(); };
+  return w;
+}
+
+function askText(o) {
+  const w = sheet({ title: o.title, sub: o.sub, icon: o.icon || 'edit', color: o.color, cls: 'dlg', pause: true,
+    body: '<label class="field">' + ic(o.fieldIcon || 'user') + '<input id="ask-t" maxlength="' + (o.max || 24) + '" placeholder="' + esc(o.placeholder || '') + '" value="' + esc(o.value || '') + '"></label>' + (o.extra || ''),
+    foot: '<button class="btn primary" data-ok>' + (o.okLabel || 'Salvar') + '</button>' });
+  const inp = w.querySelector('#ask-t');
+  setTimeout(function () { inp.focus(); }, 300);
+  function go() { const v = inp.value.trim(); if (!v && !o.allowEmpty) { shake(inp.parentNode); return; } if (o.ok(v, w) !== false) closeSheet(w); }
+  w.querySelector('[data-ok]').onclick = go;
+  inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+  return w;
+}
+
+function askAmount(o) {
+  const presets = o.presets || (o.max != null ? ['10%', '25%', '50%', 'Tudo'] : [1000, 10000, 100000, 1000000]);
+  const w = sheet({ title: o.title, sub: o.sub, icon: o.icon || 'coin', color: o.color || '#ffc94d', cls: 'dlg', pause: true,
+    body: (o.top || '') + '<div class="amt"><span>R$</span><input id="amt-in" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (o.value ? fmtInt(o.value) : '') + '"></div>' +
+      (o.max != null ? '<div class="amt-max">Disponivel: ' + money(o.max) + '</div>' : '') +
+      '<div class="chips center">' + presets.map(function (p) { return '<button class="chip" data-p="' + p + '">' + (typeof p === 'number' ? short(p) : p) + '</button>'; }).join('') + '</div>' + (o.extra || ''),
+    foot: (o.secondary ? '<button class="btn glass" data-sec>' + o.secondary + '</button>' : '') + '<button class="btn primary" data-ok>' + (o.okLabel || 'Confirmar') + '</button>' });
+  const inp = w.querySelector('#amt-in');
+  inp.oninput = function () { const v = parseAmt(inp.value); inp.value = v ? fmtInt(v) : ''; };
+  w.querySelectorAll('[data-p]').forEach(function (b) {
+    b.onclick = function () {
+      const p = b.dataset.p; let v;
+      if (p === 'Tudo') v = o.max; else if (p.slice(-1) === '%') v = o.max * parseFloat(p) / 100; else v = +p;
+      inp.value = fmtInt(Math.floor(v)); SFX.play('tap');
+    };
+  });
+  w.querySelector('[data-ok]').onclick = function () {
+    const v = parseAmt(inp.value);
+    if (!v && !o.allowZero) { shake(inp.parentNode); return; }
+    if (o.ok(v, w) !== false) closeSheet(w);
+  };
+  if (o.secondary) w.querySelector('[data-sec]').onclick = function () { if (o.onSecondary(w) !== false) closeSheet(w); };
+  return w;
+}
+function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); buzz(30); SFX.play('err'); }
+
+/* ---------- navegacao de telas ---------- */
+let CUR = null;
+function mount(html, cls) {
+  const app = $('#screens');
+  const old = app.firstElementChild;
+  const el = document.createElement('div');
+  el.className = 'screen ' + (cls || '');
+  el.innerHTML = html;
+  app.appendChild(el);
+  requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('in'); }); });
+  if (old) { old.classList.add('out'); old.classList.remove('in'); setTimeout(function () { old.remove(); }, 450); }
+  CUR = cls;
+  closeAllSheets();
+  return el;
+}
+
+/* ---------- INTRO ---------- */
+function screenIntro() {
+  const letters = 'FlowLabs Studio'.split('').map(function (c, i) { return '<span style="animation-delay:' + (0.55 + i * 0.045) + 's">' + (c === ' ' ? '&nbsp;' : c) + '</span>'; }).join('');
+  const el = mount(
+    '<div class="intro-rays"></div>' +
+    '<div class="intro-a">' +
+      '<div class="logo3d"><div class="logo-face"><img src="icon.png" alt=""></div><div class="logo-shine"></div></div>' +
+      '<div class="intro-name">' + letters + '</div>' +
+      '<div class="intro-sub">apresenta</div>' +
+    '</div>' +
+    '<div class="intro-b">' +
+      '<div class="coin3d big">' + coinHTML() + '</div>' +
+      '<div class="game-title">Bilhão<span>E agora?</span></div>' +
+    '</div>' +
+    '<div class="intro-bar"><i></i></div>' +
+    '<div class="intro-copy">© ' + new Date().getFullYear() + ' FlowLabs Studio. Todos os direitos reservados.<br>Versão ' + VERSION + ' · toque para pular</div>', 'intro');
+  let done = false;
+  function next() { if (done) return; done = true; afterIntro(); }
+  el.addEventListener('click', next);
+  setTimeout(function () { el.classList.add('phase-b'); }, 2500);
+  setTimeout(next, 5000);
+}
+function coinHTML() {
+  let s = '';
+  for (let i = 0; i < 10; i++) s += '<i class="coin-edge" style="transform:translateZ(' + (i - 4.5) * 1.1 + 'px)"></i>';
+  return '<div class="coin-body">' + s + '<b class="coin-face f">R$</b><b class="coin-face b">1bi</b></div>';
+}
+
+/* ---------- AUTH ---------- */
+const AUTH = {
+  acc: function () { try { return JSON.parse(localStorage.getItem('bilhao_accounts') || '{}'); } catch (e) { return {}; } },
+  saveAcc: function (a) { localStorage.setItem('bilhao_accounts', JSON.stringify(a)); },
+  hash: function (s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length; },
+  session: function () { try { return JSON.parse(localStorage.getItem('bilhao_session') || sessionStorage.getItem('bilhao_session') || 'null'); } catch (e) { return null; } },
+  set: function (s, remember) { localStorage.removeItem('bilhao_session'); sessionStorage.removeItem('bilhao_session'); if (s) (remember === false ? sessionStorage : localStorage).setItem('bilhao_session', JSON.stringify(s)); },
+};
+
+function afterIntro() {
+  const s = AUTH.session();
+  if (s) return enterProfile(s);
+  screenLogin();
+}
+
+function authShell(inner, cls) {
+  return '<div class="auth-top"><img src="icon.png" class="logo-sm" alt=""><div class="auth-brand"><b>Bilhão</b><span>E agora?</span></div><span class="ver-pill">v' + VERSION + '</span></div>' +
+    '<div class="auth-hero"><div class="hero-orbit"><div class="coin3d">' + coinHTML() + '</div><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div></div>' +
+    '<div class="glass auth-card ' + (cls || '') + '">' + inner + '</div>' +
+    '<div class="auth-links"><button class="link-pill" data-soon="Discord">' + ic('discord') + 'Discord<em>em breve</em></button><button class="link-pill" data-soon="Site FlowLabs">' + ic('globe') + 'Site FlowLabs<em>em breve</em></button></div>' +
+    '<div class="copy">© ' + new Date().getFullYear() + ' FlowLabs Studio · Todos os direitos reservados</div>';
+}
+function bindSoon(el) { $$('[data-soon]', el).forEach(function (b) { b.onclick = function () { toast(b.dataset.soon + ': em breve!', 'info'); SFX.play('tap'); }; }); }
+function eyeToggle(el) {
+  $$('[data-eye]', el).forEach(function (b) { b.onclick = function () { const i = b.parentNode.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); }; });
+}
+
+function screenLogin() {
+  const el = mount(authShell(
+    '<h2>Entrar</h2><p class="mute">Sua fortuna te espera.</p>' +
+    '<label class="field">' + ic('mail') + '<input id="lg-email" type="email" autocomplete="email" placeholder="E-mail"></label>' +
+    '<label class="field">' + ic('key') + '<input id="lg-pass" type="password" autocomplete="current-password" placeholder="Senha"><button type="button" class="eye" data-eye>' + ic('eye') + '</button></label>' +
+    '<div class="row between"><label class="check"><input type="checkbox" id="lg-rem" checked><i></i>Lembrar de mim</label><button class="link" id="go-forgot">Esqueci a senha</button></div>' +
+    '<button class="btn primary" id="do-login">Entrar</button>' +
+    '<button class="btn glass" data-soon="Entrar com Google"><b class="g">G</b>Entrar com Google<em class="soon">em breve</em></button>' +
+    '<button class="btn ghost" id="do-anon">' + ic('user') + 'Jogar como anônimo</button>' +
+    '<div class="center small mute">Não tem conta? <button class="link" id="go-signup">Cadastrar</button></div>'), 'auth');
+  bindSoon(el); eyeToggle(el);
+  $('#go-signup', el).onclick = screenSignup;
+  $('#go-forgot', el).onclick = screenForgot;
+  $('#do-anon', el).onclick = anonFlow;
+  $('#lg-pass', el).onkeydown = function (e) { if (e.key === 'Enter') $('#do-login', el).click(); };
+  $('#do-login', el).onclick = function () {
+    const em = $('#lg-email', el).value.trim().toLowerCase(), pw = $('#lg-pass', el).value;
+    const A = AUTH.acc();
+    if (!em || !pw) { toast('Preencha e-mail e senha.', 'err'); return; }
+    if (!A[em]) { shake($('#lg-email', el).parentNode); toast('Conta não encontrada. Cadastre-se!', 'err'); return; }
+    if (A[em].h !== AUTH.hash(pw)) { shake($('#lg-pass', el).parentNode); toast('Senha incorreta.', 'err'); return; }
+    const s = { type: 'acc', key: em, name: A[em].name, email: em };
+    AUTH.set(s, $('#lg-rem', el).checked);
+    toast('Bem-vindo(a), ' + A[em].name + '!');
+    enterProfile(s);
+  };
+}
+
+function screenSignup() {
+  const el = mount(authShell(
+    '<div class="row"><button class="icbtn sm" id="back">' + ic('chevL') + '</button><h2>Criar conta</h2></div>' +
+    '<label class="field">' + ic('user') + '<input id="su-name" maxlength="24" placeholder="Seu nome"></label>' +
+    '<label class="field">' + ic('mail') + '<input id="su-email" type="email" placeholder="E-mail"></label>' +
+    '<label class="field">' + ic('key') + '<input id="su-pass" type="password" placeholder="Senha (mín. 6)"><button type="button" class="eye" data-eye>' + ic('eye') + '</button></label>' +
+    '<label class="field">' + ic('key') + '<input id="su-pass2" type="password" placeholder="Confirmar senha"></label>' +
+    '<label class="check"><input type="checkbox" id="su-terms"><i></i>Aceito os termos de uso</label>' +
+    '<button class="btn primary" id="do-signup">Criar conta</button>' +
+    '<button class="btn glass" data-soon="Cadastro com Google"><b class="g">G</b>Cadastrar com Google<em class="soon">em breve</em></button>' +
+    '<div class="center small mute">Já tem conta? <button class="link" id="go-login">Entrar</button></div>', 'signup'), 'auth');
+  bindSoon(el); eyeToggle(el);
+  $('#back', el).onclick = screenLogin; $('#go-login', el).onclick = screenLogin;
+  $('#do-signup', el).onclick = function () {
+    const n = $('#su-name', el).value.trim(), em = $('#su-email', el).value.trim().toLowerCase(), p = $('#su-pass', el).value, p2 = $('#su-pass2', el).value;
+    if (!n) return shake($('#su-name', el).parentNode);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('E-mail inválido.', 'err'); return shake($('#su-email', el).parentNode); }
+    if (p.length < 6) { toast('A senha precisa de 6 caracteres ou mais.', 'err'); return shake($('#su-pass', el).parentNode); }
+    if (p !== p2) { toast('As senhas não conferem.', 'err'); return shake($('#su-pass2', el).parentNode); }
+    if (!$('#su-terms', el).checked) { toast('Aceite os termos para continuar.', 'err'); return; }
+    const A = AUTH.acc();
+    if (A[em]) { toast('Esse e-mail já tem conta. Entre!', 'err'); return; }
+    A[em] = { name: n, h: AUTH.hash(p), at: Date.now() }; AUTH.saveAcc(A);
+    const s = { type: 'acc', key: em, name: n, email: em };
+    AUTH.set(s, true);
+    toast('Conta criada! Boa sorte, ' + n + '.');
+    enterProfile(s);
+  };
+}
+
+function screenForgot() {
+  let step = 1, code = null, em = '';
+  const el = mount(authShell('<div id="fg"></div>', 'forgot'), 'auth');
+  bindSoon(el);
+  function draw() {
+    const box = $('#fg', el);
+    if (step === 1) {
+      box.innerHTML = '<div class="row"><button class="icbtn sm" id="back">' + ic('chevL') + '</button><h2>Esqueci a senha</h2></div>' +
+        '<p class="mute">Digite o e-mail da conta. Vamos enviar um código de 6 dígitos.</p>' +
+        '<label class="field">' + ic('mail') + '<input id="fg-email" type="email" placeholder="E-mail"></label>' +
+        '<button class="btn primary" id="fg-send">Enviar código</button>';
+      $('#back', el).onclick = screenLogin;
+      $('#fg-send', el).onclick = function () {
+        em = $('#fg-email', el).value.trim().toLowerCase();
+        if (!AUTH.acc()[em]) { toast('Não achamos esse e-mail.', 'err'); return shake($('#fg-email', el).parentNode); }
+        code = String(Math.floor(100000 + Math.random() * 900000));
+        step = 2; draw();
+        setTimeout(function () { toast('Código (modo offline): ' + code, 'info'); }, 400);
+      };
+    } else {
+      box.innerHTML = '<div class="row"><button class="icbtn sm" id="back">' + ic('chevL') + '</button><h2>Nova senha</h2></div>' +
+        '<p class="mute">Código enviado para <b>' + esc(em) + '</b>. Sem internet, ele aparece na notificação.</p>' +
+        '<div class="otp">' + [0, 1, 2, 3, 4, 5].map(function (i) { return '<input maxlength="1" inputmode="numeric" data-i="' + i + '">'; }).join('') + '</div>' +
+        '<label class="field">' + ic('key') + '<input id="fg-p" type="password" placeholder="Nova senha (mín. 6)"><button type="button" class="eye" data-eye>' + ic('eye') + '</button></label>' +
+        '<button class="btn primary" id="fg-ok">Redefinir senha</button><button class="btn ghost" id="fg-re">Reenviar código</button>';
+      eyeToggle(el);
+      const ins = $$('.otp input', el);
+      ins.forEach(function (inp, i) {
+        inp.oninput = function () { inp.value = inp.value.replace(/\D/g, '').slice(-1); if (inp.value && ins[i + 1]) ins[i + 1].focus(); };
+        inp.onkeydown = function (e) { if (e.key === 'Backspace' && !inp.value && ins[i - 1]) ins[i - 1].focus(); };
+      });
+      $('#back', el).onclick = function () { step = 1; draw(); };
+      $('#fg-re', el).onclick = function () { code = String(Math.floor(100000 + Math.random() * 900000)); toast('Novo código: ' + code, 'info'); };
+      $('#fg-ok', el).onclick = function () {
+        const c = ins.map(function (i) { return i.value; }).join(''), p = $('#fg-p', el).value;
+        if (c !== code) { toast('Código incorreto.', 'err'); return shake($('.otp', el)); }
+        if (p.length < 6) { toast('Senha muito curta.', 'err'); return shake($('#fg-p', el).parentNode); }
+        const A = AUTH.acc(); A[em].h = AUTH.hash(p); AUTH.saveAcc(A);
+        toast('Senha redefinida! Faça login.'); screenLogin();
+      };
+    }
+  }
+  draw();
+}
+
+function anonFlow() {
+  let prev = '';
+  try { const s = JSON.parse(localStorage.getItem('bilhao_save_anon') || 'null'); if (s) prev = s.player.name; } catch (e) {}
+  askText({ title: 'Jogar como anônimo', sub: 'Como quer ser chamado(a)?', icon: 'user', placeholder: 'Seu nome no jogo', value: prev, okLabel: 'Começar',
+    extra: '<p class="mute small">Seu progresso fica salvo só neste aparelho.</p>',
+    ok: function (v) {
+      const s = { type: 'anon', key: 'anon', name: v };
+      AUTH.set(s, true);
+      G.load('anon');
+      if (S) { S.player.name = v; G.save(); }
+      enterProfile(s);
+    } });
+}
+
+function enterProfile(s) {
+  G.load(s.key);
+  if (!S) G.fresh({ name: s.name, email: s.email || null, anon: s.type === 'anon' }, 1e9);
+  if (s.type === 'acc') S.player.name = s.name;
+  if (!S.started) screenLottery(); else startGame();
+}
+function logout() {
+  G.save(); stopGame(); AUTH.set(null); S = null; screenLogin();
+}
+
+/* ---------- LOTERIA ---------- */
+function screenLottery() {
+  const picked = [];
+  let cells = '';
+  for (let i = 1; i <= 60; i++) cells += '<button class="num" data-n="' + i + '">' + String(i).padStart(2, '0') + '</button>';
+  const el = mount(
+    '<div class="lot-head"><div><small>Olá, ' + esc(S.player.name) + '</small><h1>Faça seu jogo</h1><p class="mute">Escolha 6 dezenas. Hoje é seu dia.</p></div>' +
+    '<button class="prize-pill" id="lot-prize">' + ic('edit') + '<span>Prêmio<br><b>' + short(S.prize) + '</b></span></button></div>' +
+    '<div class="glass lot-card"><div class="grid60">' + cells + '</div>' +
+    '<div class="lot-row"><div class="picked" id="picked">' + '<i></i>'.repeat(6) + '</div><button class="chip" id="surp">' + ic('dice') + 'Surpresinha</button><button class="chip" id="clr">' + ic('trash') + '</button></div></div>' +
+    '<div class="lot-foot"><button class="btn primary big" id="lot-go" disabled>Apostar R$ 6,00</button><button class="link small" id="lot-out">Sair</button></div>', 'lottery');
+  function draw() {
+    $$('.num', el).forEach(function (b) { b.classList.toggle('on', picked.indexOf(+b.dataset.n) >= 0); });
+    const sorted = picked.slice().sort(function (a, b) { return a - b; });
+    $('#picked', el).innerHTML = [0, 1, 2, 3, 4, 5].map(function (i) { return sorted[i] ? '<i class="on">' + String(sorted[i]).padStart(2, '0') + '</i>' : '<i></i>'; }).join('');
+    $('#lot-go', el).disabled = picked.length !== 6;
+  }
+  $('.grid60', el).onclick = function (e) {
+    const b = e.target.closest('.num'); if (!b) return;
+    const n = +b.dataset.n, i = picked.indexOf(n);
+    if (i >= 0) picked.splice(i, 1); else if (picked.length < 6) picked.push(n); else { shake($('#picked', el)); return; }
+    SFX.play('tap'); buzz(8); draw();
+  };
+  $('#surp', el).onclick = function () { picked.length = 0; while (picked.length < 6) { const n = 1 + Math.floor(Math.random() * 60); if (picked.indexOf(n) < 0) picked.push(n); } SFX.play('ball'); draw(); };
+  $('#clr', el).onclick = function () { picked.length = 0; draw(); };
+  $('#lot-out', el).onclick = logout;
+  $('#lot-prize', el).onclick = function () {
+    askAmount({ title: 'Valor do prêmio', sub: 'Simule qualquer valor', icon: 'crown', value: S.prize, presets: [100e6, 500e6, 1e9, 5e9],
+      ok: function (v) { S.prize = Math.max(1e6, v); G.save(); $('#lot-prize b', el).textContent = short(S.prize); } });
+  };
+  $('#lot-go', el).onclick = function () { lotteryDraw(picked.slice().sort(function (a, b) { return a - b; })); };
+  draw();
+}
+
+function lotteryDraw(nums) {
+  const el = mount(
+    '<div class="draw-top"><small>Concurso especial</small><h1>Sorteio ao vivo</h1></div>' +
+    '<div class="globe"><div class="globe-glass"></div><div class="globe-balls" id="gb"></div><div class="globe-shine"></div></div>' +
+    '<div class="tray" id="tray">' + nums.map(function () { return '<div class="ball slot"><span>?</span></div>'; }).join('') + '</div>' +
+    '<div class="draw-status" id="dstat">Girando o globo...</div>' +
+    '<div class="win" id="win"><div class="win-tag">SENA!</div><div class="win-title">Você acertou as 6 dezenas!</div><div class="win-amt" id="wamt">R$ 0</div><p class="mute">O prêmio já caiu na sua conta. E agora, o que você vai fazer?</p><button class="btn primary big" id="start">Começar a gastar</button></div>' +
+    '<canvas id="confetti"></canvas>', 'draw');
+  // bolinhas pulando no globo
+  const gb = $('#gb', el), balls = [];
+  for (let i = 0; i < 26; i++) {
+    const b = document.createElement('i'); b.className = 'gball'; b.textContent = String(1 + Math.floor(Math.random() * 60)).padStart(2, '0');
+    gb.appendChild(b);
+    balls.push({ el: b, x: Math.random() * 140 + 20, y: Math.random() * 140 + 20, vx: rnd(-3, 3), vy: rnd(-3, 3) });
+  }
+  let alive = true, spin = 1;
+  (function anim() {
+    if (!alive) return;
+    balls.forEach(function (b) {
+      b.vy += 0.25; b.x += b.vx * spin; b.y += b.vy * spin;
+      const cx = b.x - 90, cy = b.y - 90, d = Math.hypot(cx, cy);
+      if (d > 72) { const nx = cx / d, ny = cy / d, dot = b.vx * nx + b.vy * ny; b.vx -= 2.1 * dot * nx; b.vy -= 2.1 * dot * ny; b.vx += rnd(-1.5, 1.5); b.vy -= rnd(0, 2.5); b.x = 90 + nx * 72; b.y = 90 + ny * 72; }
+      b.el.style.transform = 'translate(' + b.x.toFixed(1) + 'px,' + b.y.toFixed(1) + 'px)';
+    });
+    requestAnimationFrame(anim);
+  })();
+  const slots = $$('#tray .ball', el);
+  nums.forEach(function (n, i) {
+    setTimeout(function () {
+      const s = slots[i];
+      s.classList.remove('slot'); s.classList.add('pop');
+      s.innerHTML = '<span>' + String(n).padStart(2, '0') + '</span>';
+      $('#dstat', el).innerHTML = (i + 1) + 'ª dezena: <b>' + String(n).padStart(2, '0') + '</b> ' + ic('check');
+      SFX.play('ball'); buzz(20);
+      if (balls[i]) balls[i].el.remove();
+    }, 1400 + i * 1050);
+  });
+  setTimeout(function () {
+    alive = false;
+    S.numbers = nums; S.started = true; S.conta = S.prize;
+    log('Prêmio da Mega-Sena!', S.prize, 'win');
+    G.save();
+    el.classList.add('won');
+    SFX.play('win'); buzz(200);
+    confetti($('#confetti', el));
+    const amt = $('#wamt', el), t0 = performance.now();
+    (function count(t) { const k = Math.min(1, (t - t0) / 2200), e = 1 - Math.pow(1 - k, 3); amt.textContent = money(S.prize * e); if (k < 1) requestAnimationFrame(count); })(t0);
+  }, 1400 + 6 * 1050 + 500);
+  $('#start', el).onclick = function () { startGame(); };
+}
+
+function confetti(cv) {
+  const ctx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = cv.width = cv.clientWidth * dpr, H = cv.height = cv.clientHeight * dpr;
+  const cols = ['#ffc94d', '#7cc4ff', '#6ee7a8', '#ff7ab6', '#a78bfa', '#ffffff'];
+  const P = [];
+  const n = PREFS.quality === 'baixo' ? 60 : 180;
+  for (let i = 0; i < n; i++) P.push({ x: W / 2 + rnd(-40, 40) * dpr, y: H * 0.35, vx: rnd(-9, 9) * dpr, vy: rnd(-16, -4) * dpr, s: rnd(4, 9) * dpr, r: rnd(0, 6), vr: rnd(-0.3, 0.3), c: pick(cols) });
+  let f = 0;
+  (function go() {
+    ctx.clearRect(0, 0, W, H);
+    P.forEach(function (p) { p.vy += 0.35 * dpr; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); });
+    if (++f < 260 && cv.isConnected) requestAnimationFrame(go); else ctx.clearRect(0, 0, W, H);
+  })();
+}
+
+/* ---------- fundo com particulas + FPS ---------- */
+const BG = {
+  init: function () {
+    const cv = $('#bg'), ctx = cv.getContext('2d');
+    const P = [];
+    function size() { const d = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; BG.d = d; }
+    size(); addEventListener('resize', size);
+    for (let i = 0; i < 38; i++) P.push({ x: Math.random(), y: Math.random(), r: rnd(0.6, 2.6), v: rnd(0.00002, 0.00008), a: rnd(0.1, 0.5), h: pick(['255,201,77', '124,196,255', '255,255,255', '167,139,250']) });
+    let last = performance.now(), frames = 0, acc = 0;
+    function loop(t) {
+      const dt = t - last; last = t; frames++; acc += dt;
+      if (acc >= 500) { const f = Math.round(frames * 1000 / acc); if (PREFS.fps) $('#fps').textContent = f + ' FPS'; frames = 0; acc = 0; }
+      if (!document.body.classList.contains('no-particles')) {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        const n = PREFS.quality === 'alto' ? P.length : 18;
+        for (let i = 0; i < n; i++) {
+          const p = P[i]; p.y -= p.v * dt; if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+          const x = (p.x + Math.sin(t / 4000 + i) * 0.01) * cv.width, y = p.y * cv.height;
+          ctx.beginPath(); ctx.fillStyle = 'rgba(' + p.h + ',' + (p.a * (0.6 + 0.4 * Math.sin(t / 900 + i))) + ')';
+          ctx.arc(x, y, p.r * BG.d, 0, 7); ctx.fill();
+        }
+      } else if (!BG.cleared) { ctx.clearRect(0, 0, cv.width, cv.height); }
+      BG.cleared = document.body.classList.contains('no-particles');
+      if (window.gameTick) window.gameTick(dt);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  },
+};
