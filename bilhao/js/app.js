@@ -8,3 +8,16 @@
   window.addEventListener('pagehide', function () { G.save(); });
   screenIntro();
 })();
+
+/* Botao voltar do Android (chamado pelo app nativo): fecha o que estiver aberto. */
+window.androidBack = function () {
+  if (typeof PH !== 'undefined' && PH) { closePhone(); return true; }
+  const s = $$('#layer .sheet-wrap').filter(function (w) { return !w._closed; });
+  if (s.length) {
+    const top = s[s.length - 1];
+    if (!top.classList.contains('ev') && !top.classList.contains('coach')) closeSheet(top);
+    return true;
+  }
+  if (CUR === 'game' && UI.view !== 'home') { setView('home'); return true; }
+  return false;
+};
