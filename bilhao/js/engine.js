@@ -1,6 +1,6 @@
 'use strict';
 /* Motor do jogo: estado, economia, tempo, eventos. Sem DOM aqui. */
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 let S = null; // estado do jogo atual
 
 const _fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -629,22 +629,22 @@ function moveGift(assetId, toId) {
   log(a.name + ' agora é de ' + to.name, 0, 'gift');
   return R(true, a.name + ' agora é de ' + to.name + '!');
 }
-/* familia do dono do app */
+/* familia do dono do app: vem do pacote decifrado no login (fica so no aparelho do dono) */
 function seedOwnerFamily() {
   S.people = [];
-  const add = function (name, rel, group, x) { return addPerson(Object.assign({ name: name, rel: rel, group: group }, x || {})); };
-  const maria = add('Maria', 'Avó', 'familia');
-  const ana = add('Ana Paula', 'Mãe', 'familia');
-  add('Heitor', 'Irmão', 'familia'); add('Anne', 'Irmã', 'familia'); add('Mariana', 'Irmã', 'familia');
-  const juana = add('Juana', 'Tia', 'familia');
-  const rod = add('Rodrigo', 'Tio', 'familia', { spouse: juana.id });
-  add('Jorge', 'Tio', 'familia');
-  add('Duda', 'Prima', 'familia', { parent: juana.id, parent2: rod.id });
-  add('Juan', 'Primo', 'familia', { parent: juana.id, parent2: rod.id });
-  ['Tayan', 'Foguinho', 'Pedro Sané'].forEach(function (n) { add(n, 'Melhor amigo', 'amigo'); });
-  ['Iago', 'Yuri'].forEach(function (n) { add(n, 'Amigo', 'amigo'); });
+  let fam = null;
+  try { fam = JSON.parse(localStorage.getItem('bilhao_ownfam') || 'null'); } catch (e) { fam = null; }
+  if (!Array.isArray(fam)) return;
+  const made = [];
+  fam.forEach(function (f) {
+    const x = { name: f[0], rel: f[1], group: f[2] === 'a' ? 'amigo' : 'familia' };
+    if (f[3] >= 0 && made[f[3]]) x.spouse = made[f[3]].id;
+    if (f[4] >= 0 && made[f[4]]) x.parent = made[f[4]].id;
+    if (f[5] >= 0 && made[f[5]]) x.parent2 = made[f[5]].id;
+    made.push(addPerson(x));
+  });
   autoLinkFamily();
-  S.log = []; void maria; void ana;
+  S.log = [];
 }
 
 /* ---------- investimentos: base de custo e IR so sobre o lucro, no resgate ---------- */

@@ -21,21 +21,22 @@ const THEMES = {
 };
 const ACCENTS = [null, '#ffc94d', '#7cc4ff', '#6ee7a8', '#ff7ab6', '#a78bfa', '#ff8a3d', '#2fc3e0', '#ff6b6b'];
 const APP_ICONS = [
-  { id: 'moeda', n: 'Moeda de ouro' }, { id: 'trevo', n: 'Trevo da sorte' }, { id: 'mega', n: 'Bolas da Mega' },
-  { id: 'diamante', n: 'Diamante' }, { id: 'cofre', n: 'Cofre' }, { id: 'coroa', n: 'Coroa' },
+  { id: 'escuro', n: 'Escuro' }, { id: 'claro', n: 'Claro' }, { id: 'ouro', n: 'Ouro' }, { id: 'roxo', n: 'Roxo' },
+  { id: 'verde', n: 'Verde' }, { id: 'azul', n: 'Azul' }, { id: 'rosa', n: 'Rosa' }, { id: 'mono', n: 'Preto e branco' },
 ];
-Object.assign(PREFS, Object.assign({ theme: 'escuro', accent: null, icon: 'moeda', wall: 'aurora', zoom: 1, reduceMotion: false, contrast: false, cb: false, bigTouch: false,
-  hideVals: false, volume: 0.9, offline: true, offMax: 3, offMin: 10, pin: null, pinBig: 100000, lockLeave: false, monthPopup: true,
+Object.assign(PREFS, Object.assign({ theme: 'escuro', accent: null, icon: 'escuro', wall: 'aurora', zoom: 1, reduceMotion: false, contrast: false, cb: false, bigTouch: false,
+  hideVals: false, compat: true, volume: 0.9, offline: true, offMax: 3, offMin: 10, pin: null, pinBig: 100000, lockLeave: false, monthPopup: true,
   notif: { month: true, yield: true, build: true, goal: true, deal: true, native: false, nativeMin: 120 } }, PREFS));
+if (!APP_ICONS.some(function (a) { return a.id === PREFS.icon; })) PREFS.icon = 'escuro'; // icones da v1.3.0 viraram cores da moeda
 PREFS.notif = Object.assign({ month: true, yield: true, build: true, goal: true, deal: true, native: false, nativeMin: 120 }, PREFS.notif || {});
 
 function applyLook() {
   const h = document.documentElement, b = document.body, T = THEMES[PREFS.theme] || THEMES.escuro;
-  h.dataset.theme = PREFS.theme;
+  h.dataset.skin = PREFS.theme;
   h.classList.toggle('light', !!T.light);
   if (PREFS.accent) h.style.setProperty('--acc', PREFS.accent); else h.style.removeProperty('--acc');
   h.classList.toggle('has-acc', !!PREFS.accent);
-  b.style.zoom = PREFS.zoom && PREFS.zoom !== 1 ? PREFS.zoom : '';
+  fitScreen();
   b.classList.toggle('reduce-motion', !!PREFS.reduceMotion);
   b.classList.toggle('hi-contrast', !!PREFS.contrast);
   b.classList.toggle('cb', !!PREFS.cb);
@@ -45,6 +46,36 @@ function applyLook() {
   if (SFX.out) SFX.out.gain.value = PREFS.volume;
   NATIVE.call('setBg', T.bg);
 }
+/* ---------- modo compatibilidade: tamanho de tela e Androids antigos ---------- */
+const DEV = (function () {
+  const m = /Chrome\/(\d+)/.exec(navigator.userAgent), cv = m ? +m[1] : 0;
+  const sup = function (p, v) { try { return window.CSS && CSS.supports(p, v); } catch (e) { return false; } };
+  return { chrome: cv, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
+    blur: sup('backdrop-filter', 'blur(2px)') || sup('-webkit-backdrop-filter', 'blur(2px)'), mix: sup('color', 'color-mix(in srgb, red 50%, blue)') };
+})();
+function fitScreen() {
+  const h = document.documentElement, b = document.body, meta = document.querySelector('meta[name=viewport]');
+  const z = PREFS.zoom || 1, on = PREFS.compat !== false;
+  const dw = Math.min(screen.width, screen.height) || innerWidth, dh = Math.max(screen.width, screen.height) || innerHeight;
+  let vw = 0;
+  if (on) {
+    if (dw >= 600) vw = Math.max(480, Math.min(560, dw * 860 / dh)); // tablet: o jogo inteiro aumenta e ocupa a tela
+    else if (dw < 350) vw = 360; // celular pequeno: encolhe um pouco pra caber
+  }
+  if (z !== 1) vw = (vw || dw) / z;
+  DEV.fit = vw ? Math.round(dw / vw * 100) / 100 : 1;
+  if (DEV.touch && meta) {
+    meta.content = (vw ? 'width=' + Math.round(vw) : 'width=device-width,initial-scale=1,maximum-scale=1') + ',user-scalable=no,viewport-fit=cover';
+    b.style.zoom = '';
+  } else b.style.zoom = z !== 1 ? z : '';
+  const old = on && DEV.chrome && DEV.chrome < 90;
+  h.classList.toggle('no-blur', !DEV.blur || (on && old));
+  h.classList.toggle('old-wv', old);
+  h.classList.toggle('tablet', on && dw >= 600);
+  if (old) b.classList.add('no-particles');
+}
+addEventListener('orientationchange', function () { setTimeout(fitScreen, 300); });
+
 (function () { const old = applyPrefs; window.applyPrefs = applyPrefs = function () { old(); applyLook(); }; })();
 
 /* ---------- avisos (notificacoes do jogo) ---------- */
@@ -77,6 +108,28 @@ function sha256(str) {
   words[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
   words[((l + 8) >> 6 << 4) + 15] = l * 8;
   for (let j = 0; j < words.length; j += 16) {
+    const w = [], h = H.slice(0);
+    for (let k = 0; k < 16; k++) w[k] = words[j + k] | 0;
+    for (let i = 0; i < 64; i++) {
+      if (i >= 16) { const a = w[i - 15], b = w[i - 2]; w[i] = (w[i - 16] + (r(7, a) ^ r(18, a) ^ (a >>> 3)) + w[i - 7] + (r(17, b) ^ r(19, b) ^ (b >>> 10))) | 0; }
+      const t1 = (h[7] + (r(6, h[4]) ^ r(11, h[4]) ^ r(25, h[4])) + ((h[4] & h[5]) ^ (~h[4] & h[6])) + K[i] + (w[i] | 0)) | 0;
+      const t2 = ((r(2, h[0]) ^ r(13, h[0]) ^ r(22, h[0])) + ((h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]))) | 0;
+      h.unshift((t1 + t2) | 0); h[4] = (h[4] + t1) | 0; h.pop();
+    }
+    for (let i = 0; i < 8; i++) H[i] = (H[i] + h[i]) | 0;
+  }
+  return H.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+}
+function sha256old(str) { // versao antiga (com bug), so pra conferir PIN criado na v1.3
+  function r(n, x) { return (x >>> n) | (x << (32 - n)); }
+  const K = [], H = [];
+  let p = 0;
+  for (let c = 2; p < 64; c++) { let isP = true; for (let d = 2; d * d <= c; d++) if (c % d === 0) { isP = false; break; } if (isP) { if (p < 8) H[p] = (Math.pow(c, 0.5) % 1) * 4294967296 | 0; K[p++] = (Math.pow(c, 1 / 3) % 1) * 4294967296 | 0; } }
+  const bytes = unescape(encodeURIComponent(str)), l = bytes.length, words = [];
+  for (let i = 0; i < l; i++) words[i >> 2] |= bytes.charCodeAt(i) << (24 - (i % 4) * 8);
+  words[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+  words[((l + 8) >> 6 << 4) + 15] = l * 8;
+  for (let j = 0; j < words.length; j += 16) {
     const w = words.slice(j, j + 16), h = H.slice(0);
     for (let i = 0; i < 64; i++) {
       if (i >= 16) { const a = w[i - 15], b = w[i - 2]; w[i] = (w[i - 16] + (r(7, a) ^ r(18, a) ^ (a >>> 3)) + w[i - 7] + (r(17, b) ^ r(19, b) ^ (b >>> 10))) | 0; }
@@ -89,6 +142,12 @@ function sha256(str) {
   return H.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
 }
 function pinHash(pin) { return sha256('bilhao-pin:' + pin); }
+// confere o PIN; se foi criado na v1.3 (hash antigo), atualiza pro novo
+function pinOk(pin) {
+  if (pinHash(pin) === PREFS.pin) return true;
+  if (sha256old('bilhao-pin:' + pin) === PREFS.pin) { PREFS.pin = pinHash(pin); savePrefs(); return true; }
+  return false;
+}
 /* teclado de PIN em tela cheia */
 function pinPad(o) {
   const w = document.createElement('div');
@@ -121,13 +180,13 @@ function pinPad(o) {
 }
 function pinGate(cb) {
   if (!PREFS.pin) return cb();
-  pinPad({ title: 'Digite seu PIN', sub: 'Bilhão protegido', cancel: false, done: function (v) { if (pinHash(v) !== PREFS.pin) return false; SFX.play('success'); cb(); },
+  pinPad({ title: 'Digite seu PIN', sub: 'Bilhão protegido', cancel: false, done: function (v) { if (!pinOk(v)) return false; SFX.play('success'); cb(); },
     forgot: function () { confirmBox({ title: 'Esqueceu o PIN?', text: 'O PIN será removido e você volta para a tela de login. Seu progresso continua salvo.', okLabel: 'Remover PIN', onOk: function () { PREFS.pin = null; savePrefs(); AUTH.set(null); screenLogin(); } }); } });
 }
 function needPin(v) { return PREFS.pin && PREFS.pinBig != null && v >= PREFS.pinBig; }
 function pinConfirm(v, cb) {
   if (!needPin(v)) return cb();
-  pinPad({ title: 'Confirme com seu PIN', sub: 'Valor de ' + short(v), done: function (x) { if (pinHash(x) !== PREFS.pin) return false; cb(); } });
+  pinPad({ title: 'Confirme com seu PIN', sub: 'Valor de ' + short(v), done: function (x) { if (!pinOk(x)) return false; cb(); } });
 }
 // bloqueio ao voltar para o app
 let _hiddenAt = 0;
@@ -189,7 +248,8 @@ function openSettings(tab) {
       card('Investimentos (% ao mês)', Object.keys(INV).map(function (k) { return vr('rate_' + k, INV[k].n, String(S.rates[k]).replace('.', ',') + '%', 'trend', INV[k].vol ? 'Oscila ±' + INV[k].vol + '% por mês' : 'Nunca cai'); }).join('')) : '<p class="empty">Entre num jogo para ver estas opções.</p>';
     if (t === 'sound') return card('Som', sw('sound', PREFS.sound, 'Efeitos sonoros', null, 'volume') + '<div class="set-row static">' + ic('volume') + '<span>Volume</span><b>' + Math.round(PREFS.volume * 100) + '%</b></div><input type="range" class="range" min="0" max="100" value="' + Math.round(PREFS.volume * 100) + '" data-range="volume">') +
       card('Toque', sw('haptics', PREFS.haptics, 'Vibração', 'Ao tocar e comprar', 'phone'));
-    if (t === 'a11y') return card('Leitura', '<div class="set-row static">' + ic('search') + '<span>Tamanho da tela e do texto</span><b>' + Math.round(PREFS.zoom * 100) + '%</b></div>' + seg('zoom', [[0.9, 'P'], [1, 'Normal'], [1.1, 'G'], [1.2, 'GG']], PREFS.zoom) +
+    if (t === 'a11y') return card('Compatibilidade', sw('compat', PREFS.compat !== false, 'Modo compatibilidade', 'Ajusta o jogo ao tamanho da tela (celular pequeno, tablet) e deixa leve em Android antigo', 'phone') +
+        '<p class="mute small">Tela ' + Math.min(screen.width, screen.height) + '×' + Math.max(screen.width, screen.height) + (DEV.chrome ? ' · WebView ' + DEV.chrome : '') + ' · escala ' + String(DEV.fit || 1).replace('.', ',') + 'x' + (DEV.blur ? '' : ' · sem desfoque') + '</p>') + card('Leitura', '<div class="set-row static">' + ic('search') + '<span>Tamanho da tela e do texto</span><b>' + Math.round(PREFS.zoom * 100) + '%</b></div>' + seg('zoom', [[0.9, 'P'], [1, 'Normal'], [1.1, 'G'], [1.2, 'GG']], PREFS.zoom) +
         sw('contrast', PREFS.contrast, 'Alto contraste', 'Textos e bordas mais fortes', 'eye') + sw('cb', PREFS.cb, 'Modo daltônico', 'Ganho em azul e perda em laranja', 'sliders')) +
       card('Movimento e toque', sw('reduceMotion', PREFS.reduceMotion, 'Reduzir animações', 'Menos movimento na tela', 'pause') + sw('bigTouch', PREFS.bigTouch, 'Botões maiores', 'Áreas de toque mais fáceis', 'hand') + sw('tilt', PREFS.tilt, 'Movimento 3D', null, 'focus'));
     if (t === 'notif') return card('Avisos no jogo', Object.keys(NOTIF_CAT).filter(function (k) { return k !== 'geral'; }).map(function (k) { return sw('n_' + k, PREFS.notif[k] !== false, NOTIF_CAT[k].n, null, NOTIF_CAT[k].i); }).join('') +
@@ -220,8 +280,9 @@ function openSettings(tab) {
   tabsEl.onclick = function (e) { const t = e.target.closest('[data-tab]'); if (!t) return; st.tab = t.dataset.tab; SFX.play('tap'); w.body.scrollTop = 0; render(); t.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); };
   function after() { savePrefs(); if (S) G.save(); render(); drawHud && S && drawHud(); if (S && UI.view === 'home') drawHome(); syncNative(); }
   w.body.onclick = function (e) {
-    const th = e.target.closest('[data-theme]'), ac = e.target.closest('[data-acc]'), icn = e.target.closest('[data-icon]'), wl = e.target.closest('[data-wall]'),
-      sg = e.target.closest('[data-seg] [data-o]'), s = e.target.closest('[data-sw]'), v = e.target.closest('[data-v]'), x = e.target.closest('[data-x]');
+    function cl(sel) { const el = e.target.closest(sel); return el && w.body.contains(el) ? el : null; }
+    const th = cl('[data-theme]'), ac = cl('[data-acc]'), icn = cl('[data-icon]'), wl = cl('[data-wall]'),
+      sg = cl('[data-seg] [data-o]'), s = cl('[data-sw]'), v = cl('[data-v]'), x = cl('[data-x]');
     if (th) { PREFS.theme = th.dataset.theme; SFX.play('tap'); return after(); }
     if (ac) { PREFS.accent = ac.dataset.acc || null; SFX.play('tap'); return after(); }
     if (wl) { PREFS.wall = wl.dataset.wall; SFX.play('tap'); return after(); }
@@ -256,7 +317,7 @@ function openSettings(tab) {
       if (k === 'inbox') { closeSheet(w); openPhone('notif'); }
       if (k === 'ntest') { NATIVE.call('askNotif'); NATIVE.call('notify', 'Bilhão: E agora?', 'Notificações ligadas! Vamos te avisar quando o dinheiro render.'); }
       if (k === 'pinOn') newPin();
-      if (k === 'pinOff') pinPad({ title: 'PIN atual', sub: 'Para remover', done: function (p) { if (pinHash(p) !== PREFS.pin) return false; PREFS.pin = null; after(); toast('PIN removido.'); } });
+      if (k === 'pinOff') pinPad({ title: 'PIN atual', sub: 'Para remover', done: function (p) { if (!pinOk(p)) return false; PREFS.pin = null; after(); toast('PIN removido.'); } });
       if (k === 'logout') confirmBox({ title: 'Sair?', text: 'Seu progresso fica salvo.', okLabel: 'Sair', onOk: function () { closeSheet(w); logout(); } });
       if (k === 'reset') confirmBox({ title: 'Começar um novo jogo?', text: 'Todo o progresso será apagado.', danger: true, okLabel: 'Apagar e recomeçar', onOk: function () {
         const pl = S.player, pz = S.prize; stopGame(); if (pl.owner) ownerFresh(pl, pz); else G.fresh(pl, pz); closeSheet(w); screenLottery(); } });

@@ -59,15 +59,40 @@ public class Main extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setTextZoom(100);
+        // deixa o jogo controlar a largura (modo compatibilidade: tablet e tela pequena)
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "Android");
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(web);
+        keyboardFix();
         hideBars();
         web.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    // tela cheia ignora o adjustResize: encolhe o WebView na mao quando o teclado abre
+    private int lastH = -1;
+    private void keyboardFix() {
+        final View root = getWindow().getDecorView();
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            public void onGlobalLayout() {
+                android.graphics.Rect r = new android.graphics.Rect();
+                root.getWindowVisibleDisplayFrame(r);
+                int full = root.getHeight();
+                int vis = r.bottom;
+                int h = (full - vis > full / 5) ? vis : android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+                if (h != lastH) {
+                    lastH = h;
+                    android.view.ViewGroup.LayoutParams lp = web.getLayoutParams();
+                    if (lp != null) { lp.height = h; web.setLayoutParams(lp); }
+                }
+            }
+        });
     }
 
     private void hideBars() {
@@ -87,7 +112,7 @@ public class Main extends Activity {
         web.onResume();
     }
 
-    static final String[] ICONS = {"moeda", "trevo", "mega", "diamante", "cofre", "coroa"};
+    static final String[] ICONS = {"escuro", "claro", "ouro", "roxo", "verde", "azul", "rosa", "mono"};
 
     public class Bridge {
         @JavascriptInterface

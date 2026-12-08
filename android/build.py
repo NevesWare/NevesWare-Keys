@@ -1,7 +1,7 @@
 import struct, zipfile, os, sys
 
 A = 'http://schemas.android.com/apk/res/android'
-RID = {'theme': 0x01010000, 'label': 0x01010001, 'icon': 0x01010002, 'name': 0x01010003, 'exported': 0x01010010, 'enabled': 0x0101000e, 'targetActivity': 0x01010202,
+RID = {'theme': 0x01010000, 'label': 0x01010001, 'icon': 0x01010002, 'name': 0x01010003, 'exported': 0x01010010, 'enabled': 0x0101000e, 'targetActivity': 0x01010202, 'drawable': 0x01010199,
        'launchMode': 0x0101001d, 'screenOrientation': 0x0101001e, 'configChanges': 0x0101001f,
        'minSdkVersion': 0x0101020c, 'versionCode': 0x0101021b, 'versionName': 0x0101021c,
        'targetSdkVersion': 0x01010270, 'allowBackup': 0x01010280, 'hardwareAccelerated': 0x010102d3}
@@ -61,29 +61,51 @@ def axml(root):
     body = sp + rm + ns_start + b''.join(chunks) + ns_end
     return struct.pack('<HHI', 0x0003, 8, 8 + len(body)) + body
 
-ICONS = ['moeda', 'trevo', 'mega', 'diamante', 'cofre', 'coroa']
+ICONS = ['escuro', 'claro', 'ouro', 'roxo', 'verde', 'azul', 'rosa', 'mono']
+N = len(ICONS)
+# mipmap: ic_* (0..N-1), fg_* (N..2N-1), bg_* (2N..3N-1)
+KEYS = ['ic_' + i for i in ICONS] + ['fg_' + i for i in ICONS] + ['bg_' + i for i in ICONS]
+PATHS = ['res/mipmap/ic_' + i + '.png' for i in ICONS] + ['res/mipmap/fg_' + i + '.png' for i in ICONS] + \
+        ['res/mipmap/bg_' + i + '.png' for i in ICONS] + ['res/mipmap-anydpi-v26/ic_' + i + '.xml' for i in ICONS]
 
-def arsc(pkg, paths, keys):
-    n = len(paths)
-    gp = spool(paths)
-    tp, kp = spool(['mipmap']), spool(keys)
-    spec = struct.pack('<HHIBBHI', 0x0202, 16, 16 + 4 * n, 1, 0, 0, n) + b'\0' * (4 * n)
-    cfg = struct.pack('<I', 64) + b'\0' * 60
+def cfg_bytes(density=0, sdk=0):
+    c = bytearray(64); struct.pack_into('<I', c, 0, 64)
+    struct.pack_into('<H', c, 14, density); struct.pack_into('<H', c, 24, sdk)
+    return bytes(c)
+
+def type_chunk(cfg, vals):
     hsz = 20 + 64
-    offs = b''.join(struct.pack('<I', 16 * i) for i in range(n))
-    entries = b''.join(struct.pack('<HHI', 8, 0, i) + struct.pack('<HBBI', 8, 0, T_STR, i) for i in range(n))
-    typ = struct.pack('<HHIBBHII', 0x0201, hsz, hsz + len(offs) + len(entries), 1, 0, 0, n, hsz + len(offs)) + cfg + offs + entries
+    offs, entries = b'', b''
+    for k, v in enumerate(vals):
+        if v is None: offs += struct.pack('<I', 0xffffffff); continue
+        offs += struct.pack('<I', len(entries))
+        entries += struct.pack('<HHI', 8, 0, k) + struct.pack('<HBBI', 8, 0, T_STR, v)
+    return struct.pack('<HHIBBHII', 0x0201, hsz, hsz + len(offs) + len(entries), 1, 0, 0, len(vals), hsz + len(offs)) + cfg + offs + entries
+
+def arsc(pkg):
+    n = len(KEYS)
+    gp = spool(PATHS)
+    tp, kp = spool(['mipmap']), spool(KEYS)
+    flags = [0x0500 if k < N else 0x0100 for k in range(n)]
+    spec = struct.pack('<HHIBBHI', 0x0202, 16, 16 + 4 * n, 1, 0, 0, n) + b''.join(struct.pack('<I', f) for f in flags)
+    t1 = type_chunk(cfg_bytes(0xffff), list(range(3 * N)))
+    t2 = type_chunk(cfg_bytes(0xfffe, 26), [3 * N + i for i in range(N)] + [None] * (2 * N))
     name = pkg.encode('utf-16-le').ljust(256, b'\0')
     phdr = 288
-    pbody_after = tp + kp + spec + typ
+    pbody_after = tp + kp + spec + t1 + t2
     ph = struct.pack('<HHII', 0x0200, phdr, phdr + len(pbody_after), 0x7f) + name + struct.pack('<IIIII', phdr, 1, phdr + len(tp), 1, 0)
-    package = ph + pbody_after
-    body = gp + package
+    body = gp + ph + pbody_after
     return struct.pack('<HHII', 0x0002, 12, 12 + len(body), 1) + body
 
+def adaptive(i):
+    return axml(('adaptive-icon', [], [
+        ('background', [('drawable', T_REF, 0x7f010000 + 2 * N + i)], []),
+        ('foreground', [('drawable', T_REF, 0x7f010000 + N + i)], []),
+    ]))
+
 S, D, H, B = T_STR, T_DEC, T_HEX, T_BOOL
-man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 4), ('versionName', S, '1.3.0')], [
-    ('uses-sdk', [('minSdkVersion', D, 24), ('targetSdkVersion', D, 34)], []),
+man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 5), ('versionName', S, '1.4.0')], [
+    ('uses-sdk', [('minSdkVersion', D, 21), ('targetSdkVersion', D, 34)], []),
     ('uses-permission', [('name', S, 'android.permission.VIBRATE')], []),
     ('uses-permission', [('name', S, 'android.permission.POST_NOTIFICATIONS')], []),
     ('application', [('label', S, 'Bilhão'), ('icon', T_REF, 0x7f010000), ('theme', T_REF, 0x0103000a),
@@ -93,7 +115,7 @@ man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 4)
         ('receiver', [('name', S, 'com.flowlabs.bilhao.Notif'), ('exported', B, 0)], []),
     ] + [
         ('activity-alias', [('name', S, 'com.flowlabs.bilhao.I_' + ic), ('targetActivity', S, 'com.flowlabs.bilhao.Main'),
-                            ('enabled', B, -1 if ic == 'moeda' else 0), ('exported', B, -1), ('icon', T_REF, 0x7f010000 + i),
+                            ('enabled', B, -1 if ic == 'escuro' else 0), ('exported', B, -1), ('icon', T_REF, 0x7f010000 + i),
                             ('label', S, 'Bilhão')], [
             ('intent-filter', [], [
                 ('action', [('name', S, 'android.intent.action.MAIN')], []),
@@ -104,10 +126,14 @@ man = ('manifest', [('package', S, 'com.flowlabs.bilhao'), ('versionCode', D, 4)
 ])
 
 www, out = sys.argv[1], sys.argv[2]
-files = [('AndroidManifest.xml', axml(man)),
-         ('resources.arsc', arsc('com.flowlabs.bilhao', ['res/mipmap/ic_' + ic + '.png' for ic in ICONS], ['ic_' + ic for ic in ICONS])),
+files = [('AndroidManifest.xml', axml(man)), ('resources.arsc', arsc('com.flowlabs.bilhao')),
          ('classes.dex', open('classes.dex', 'rb').read())]
-files += [('res/mipmap/ic_' + ic + '.png', open(os.path.join(www, 'icons', ic + '.png'), 'rb').read()) for ic in ICONS]
+AD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'adaptive')
+for i, ic in enumerate(ICONS):
+    files.append(('res/mipmap/ic_' + ic + '.png', open(os.path.join(www, 'icons', ic + '.png'), 'rb').read()))
+    files.append(('res/mipmap/fg_' + ic + '.png', open(os.path.join(AD, 'fg_' + ic + '.png'), 'rb').read()))
+    files.append(('res/mipmap/bg_' + ic + '.png', open(os.path.join(AD, 'bg_' + ic + '.png'), 'rb').read()))
+    files.append(('res/mipmap-anydpi-v26/ic_' + ic + '.xml', adaptive(i)))
 for r, _, fs in os.walk(www):
     for f in sorted(fs):
         p = os.path.join(r, f)

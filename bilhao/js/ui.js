@@ -237,7 +237,9 @@ const AUTH = {
 };
 
 function afterIntro() {
-  const s = AUTH.session();
+  let s = AUTH.session();
+  if (s && (s.type === 'anon' && (s.owner || s.key === 'dono') || s.type === 'acc' && !s.owner)) { AUTH.set(null); s = null; }
+  if (s && s.owner && !localStorage.getItem('bilhao_ownfam') && !localStorage.getItem('bilhao_save_dono')) { AUTH.set(null); s = null; }
   if (s) return pinGate(function () { enterProfile(s); });
   screenLogin();
 }
@@ -257,30 +259,46 @@ function eyeToggle(el) {
 function screenLogin() {
   const el = mount(authShell(
     '<h2>Entrar</h2><p class="mute">Sua fortuna te espera.</p>' +
-    '<label class="field">' + ic('mail') + '<input id="lg-email" type="email" autocomplete="email" placeholder="E-mail"></label>' +
+    '<label class="field">' + ic('user') + '<input id="lg-nick" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="Nick"></label>' +
     '<label class="field">' + ic('key') + '<input id="lg-pass" type="password" autocomplete="current-password" placeholder="Senha"><button type="button" class="eye" data-eye>' + ic('eye') + '</button></label>' +
-    '<div class="row between"><label class="check"><input type="checkbox" id="lg-rem" checked><i></i>Lembrar de mim</label><button class="link" id="go-forgot">Esqueci a senha</button></div>' +
+    '<div class="row between"><label class="check"><input type="checkbox" id="lg-rem" checked><i></i>Lembrar de mim</label><button class="link" data-soon="Recuperar senha">Esqueci a senha</button></div>' +
     '<button class="btn primary" id="do-login">Entrar</button>' +
-    '<button class="btn glass" data-soon="Entrar com Google"><b class="g">G</b>Entrar com Google<em class="soon">em breve</em></button>' +
-    '<button class="btn ghost" id="do-anon">' + ic('user') + 'Jogar como anônimo</button>' +
-    '<div class="center small mute">Não tem conta? <button class="link" id="go-signup">Cadastrar</button></div>'), 'auth');
+    '<div class="or"><i></i><span>ou</span><i></i></div>' +
+    '<button class="btn glass" id="do-anon">' + ic('play') + 'Jogar como convidado</button>' +
+    '<div class="center small mute">Não tem conta? <button class="link" data-soon="Cadastro">Cadastrar</button> <em class="soon">em breve</em></div>'), 'auth');
   bindSoon(el); eyeToggle(el);
-  $('#go-signup', el).onclick = screenSignup;
-  $('#go-forgot', el).onclick = screenForgot;
   $('#do-anon', el).onclick = anonFlow;
+  $('#lg-nick', el).onkeydown = function (e) { if (e.key === 'Enter') $('#lg-pass', el).focus(); };
   $('#lg-pass', el).onkeydown = function (e) { if (e.key === 'Enter') $('#do-login', el).click(); };
   $('#do-login', el).onclick = function () {
-    const em = $('#lg-email', el).value.trim().toLowerCase(), pw = $('#lg-pass', el).value;
-    const A = AUTH.acc();
-    if (!em || !pw) { toast('Preencha e-mail e senha.', 'err'); return; }
-    if (!A[em]) { shake($('#lg-email', el).parentNode); toast('Conta não encontrada. Cadastre-se!', 'err'); return; }
-    if (!AUTH.check(A[em], pw)) { shake($('#lg-pass', el).parentNode); toast('Senha incorreta.', 'err'); return; }
-    if (!A[em].h2) { Object.assign(A[em], AUTH.mk(pw)); delete A[em].h; AUTH.saveAcc(A); }
-    const s = { type: 'acc', key: em, name: A[em].name, email: em };
-    AUTH.set(s, $('#lg-rem', el).checked);
-    toast('Bem-vindo(a), ' + A[em].name + '!');
-    enterProfile(s);
+    const nick = $('#lg-nick', el).value.trim(), pw = $('#lg-pass', el).value;
+    if (!nick || !pw) { toast('Preencha nick e senha.', 'err'); return; }
+    const btn = $('#do-login', el); btn.disabled = true;
+    setTimeout(function () {
+      btn.disabled = false;
+      const fam = ownerUnlock(nick, pw);
+      if (!fam) { shake($('#lg-pass', el).parentNode); SFX.play('err'); toast('Nick ou senha incorretos.', 'err'); return; }
+      localStorage.setItem('bilhao_ownfam', JSON.stringify(fam));
+      const s = { type: 'acc', key: OWNER.key, name: OWNER.name, owner: true };
+      AUTH.set(s, $('#lg-rem', el).checked);
+      SFX.play('success'); toast('Bem-vindo de volta, ' + OWNER.name + '!');
+      enterProfile(s);
+    }, 30);
   };
+}
+
+/* conta do dono: confere a senha e decifra a familia (nada disso fica legivel no codigo) */
+const OWNER_ACC = {"n": "neves", "s": "cd1f17fa1f095bae", "c": "b84d11b56170a0ebb83ae54e1c4820798f55f8e34200d3065f322ad7bf621ef9", "d": "yxGvIRapiDy9BDTAgu3oYvf3kZM5Cr1lH8jWwE45biMrW0wQFQelaWuYqGbBaHv6ktHOGN7B5oG39aOOHZ9uiWwiujX5j97K04rmml/xNPDbrJ45KFR9okpo4acO+FQO52f0aaXvRt983N70VI0qyOpiu3VNrtwOWQSuKs8xU8GH28XxDAY8MEXCB71jesxlARpZILHq9J29rfO0SGYsWDW217zQptFJccQYEs892nDQYoefQ9rmvBaDbtnosDRe7b0MWMRA5denTFsnGfNogRhO3hYrHUAiurYFQWYENBqbzyEoWsthJi8AmU/Z684l2eLVvo5KiXvU5x89klnexEpJbFnMCWQq79tmUT8y4dalazausZoLVo3THKuVEuBhMMWPRiuH/+uRC4JBIoJj23KusWhb+xZHGbcHYsRgrGCPVSCMdHhOttSZTe4BEhIBa2BCLU+/eHIYSQ41JJiGbvEQjMUVwBCGQbZAmbQg1XpE5OzsQa+vE6paB/DZstJFBvMkUqnZfXJQplzFJm+IuzYCi+U5/Cd3NZNqWXEFiCJwYiYKS9en24wtfBLfqNiK0W7qTHsxFz9KK2dXgWLE6jNUkXZM4G8uDipr4Gq5Q2oVxCrGFvxYCX/GV5lY2pXJxoT52TEUBxE="};
+function ownerStretch(x) { for (let i = 0; i < 3000; i++) x = sha256(x + OWNER_ACC.s); return x; }
+function ownerUnlock(nick, pw) {
+  if (String(nick).trim().toLowerCase() !== OWNER_ACC.n) return null;
+  if (ownerStretch(sha256(OWNER_ACC.s + ':' + OWNER_ACC.n + ':' + pw)) !== OWNER_ACC.c) return null;
+  const key = ownerStretch(sha256('k:' + OWNER_ACC.s + ':' + pw));
+  const enc = atob(OWNER_ACC.d);
+  let ks = '', out = '';
+  for (let i = 0; ks.length < enc.length * 2; i++) ks += sha256(key + ':' + i);
+  for (let i = 0; i < enc.length; i++) out += String.fromCharCode(enc.charCodeAt(i) ^ parseInt(ks.substr(i * 2, 2), 16));
+  try { return JSON.parse(decodeURIComponent(escape(out))); } catch (e) { return null; }
 }
 
 function screenSignup() {
@@ -359,11 +377,16 @@ function screenForgot() {
 }
 
 /* "Jogar como anonimo" entra direto na conta do dono do app (com a familia ja cadastrada) */
-const OWNER = { key: 'dono', name: 'Neves', seed: '3' };
+const OWNER = { key: 'dono', name: 'Neves' };
+function guestKey(n) { return 'g_' + n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24); }
 function anonFlow() {
-  const s = { type: 'anon', key: OWNER.key, name: OWNER.name, owner: true };
-  AUTH.set(s, true);
-  enterProfile(s);
+  askText({ title: 'Como você se chama?', sub: 'Seu jogo fica salvo com esse nome neste aparelho', icon: 'user', color: '#ffc94d', placeholder: 'Seu nome', max: 20, okLabel: 'Jogar', ok: function (n) {
+    const name = n.replace(/\s+/g, ' ').trim();
+    if (name.length < 2) { toast('Digite pelo menos 2 letras.', 'err'); return false; }
+    const s = { type: 'anon', key: guestKey(name) || 'g_jogador', name: name };
+    AUTH.set(s, true);
+    setTimeout(function () { enterProfile(s); }, 200);
+  } });
 }
 function ownerFresh(pl, prize) {
   G.fresh(pl, prize || 1e9);
@@ -372,17 +395,11 @@ function ownerFresh(pl, prize) {
   G.save();
 }
 function enterProfile(s) {
-  if (s.owner && localStorage.getItem('bilhao_owner_seed') !== OWNER.seed) {
-    // reset unico do save do dono: comeca de novo, com a familia cadastrada
-    localStorage.removeItem('bilhao_save_' + s.key);
-    G.key = s.key; ownerFresh({ name: s.name, email: null, anon: true, owner: true }, 1e9);
-    localStorage.setItem('bilhao_owner_seed', OWNER.seed);
-  } else {
-    try { G.load(s.key); } catch (e) { S = null; }
-    if (!S && s.owner) ownerFresh({ name: s.name, email: null, anon: true, owner: true }, 1e9);
-    else if (!S) G.fresh({ name: s.name, email: s.email || null, anon: s.type === 'anon' }, 1e9);
-  }
-  if (s.type === 'acc') S.player.name = s.name;
+  try { G.load(s.key); } catch (e) { S = null; }
+  if (S && !s.owner && S.player && S.player.owner) S = null; // convidado nunca abre o jogo do dono
+  if (!S && s.owner) ownerFresh({ name: s.name, email: null, owner: true }, 1e9);
+  else if (!S) { G.fresh({ name: s.name, email: null, anon: s.type === 'anon' }, 1e9); S.people = []; }
+  S.player.name = s.name;
   if (!S.started) screenLottery(); else startGame();
 }
 function logout() {
