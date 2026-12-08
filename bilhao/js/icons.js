@@ -1,6 +1,8 @@
 'use strict';
 /* Icones em SVG (traco), desenhados para o jogo. */
 const ICONS = {
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
   car: '<path d="M3 16v-4l2.2-5.2A2 2 0 0 1 7 5.6h10a2 2 0 0 1 1.8 1.2L21 12v4"/><path d="M3 12h18M3 16h18v2H3z"/><circle cx="7" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/>',
   moto: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 10h5l4.5 6.5M14 10l-1.6-3.5H9.5M11 10l1.5 6.5h-7"/>',
   home: '<path d="M3 11 12 4l9 7"/><path d="M5 9.8V20h14V9.8"/><path d="M10 20v-6h4v6"/>',

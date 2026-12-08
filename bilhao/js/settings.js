@@ -86,6 +86,7 @@ const NOTIF_CAT = {
   build: { n: 'Obras prontas', i: 'crane', c: '#ffc94d' },
   goal:  { n: 'Metas dos cofrinhos', i: 'target', c: '#ff7ab6' },
   deal:  { n: 'Negócios e golpes', i: 'briefcase', c: '#ff8a3d' },
+  fam:   { n: 'O que a família fez (IA)', i: 'users', c: '#ff7ab6' },
   geral: { n: 'Geral', i: 'bell', c: '#9aa3b5' },
 };
 function notify(cat, title, msg, opt) {

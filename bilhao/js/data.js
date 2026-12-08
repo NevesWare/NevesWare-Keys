@@ -155,6 +155,7 @@ const CITIES = [
   { n: 'Florianópolis', m2: 3500 }, { n: 'Brasília', m2: 3000 }, { n: 'Curitiba', m2: 2200 },
   { n: 'Campinas', m2: 1800 }, { n: 'Belo Horizonte', m2: 2000 }, { n: 'Goiânia', m2: 1200 },
   { n: 'Interior', m2: 400 }, { n: 'Zona rural', m2: 25 },
+  { n: 'Búzios', m2: 5000 }, { n: 'Angra dos Reis', m2: 3200 }, { n: 'Litoral Norte (SP)', m2: 3800 }, { n: 'Campos do Jordão', m2: 2600 }, { n: 'Gramado', m2: 2800 }, { n: 'Lago de Furnas', m2: 900 },
 ];
 const LAND_SIZES = [250, 500, 1000, 2500, 5000, 20000, 100000];
 

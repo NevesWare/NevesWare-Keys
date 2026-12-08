@@ -1,6 +1,6 @@
 'use strict';
 /* Motor do jogo: estado, economia, tempo, eventos. Sem DOM aqui. */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 let S = null; // estado do jogo atual
 
 const _fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -30,7 +30,7 @@ function newState(player, prize) {
     assets: [], lands: [], people: [], deals: [], log: [], hist: [], events: [],
     stats: { spent: 0, given: 0, taxes: 0, income: 0, fines: 0, charity: 0, scams: 0, invGain: 0 },
     seq: 1, priceOverride: {}, custom: [], coach: true, lastMonth: null, cart: [], memories: [],
-    sv: 4,
+    sv: 5,
   };
 }
 
@@ -64,6 +64,11 @@ const G = {
         (S.boxes || []).forEach(function (b) { b.mode = b.mode || 'reinvest'; b.dest = b.dest || b.bank; });
         delete S.inv; delete S.invBase; delete S.invLock; delete S.invOut;
         S.sv = 4;
+      }
+      if (S.sv < 5) {
+        // v1.6: cada pessoa tem a propria carteira (rende, gasta e compra sozinha) e negocios
+        S.people.forEach(function (p) { if (p.wallet == null) { p.wallet = Math.round((p.received || 0) * 0.6); p.cashGiven = p.received || 0; } p.biz = p.biz || []; });
+        S.sv = 5;
       }
       S.lastSeen = S.lastSeen || Date.now();
       S.events = (S.events || []).filter(function (e) { return e.type !== 'ask' && e.type !== 'primo'; });
@@ -112,11 +117,6 @@ function vehicles() { return S.assets.filter(function (a) { return mine(a) && KI
 function hasHouse() {
   if (S.assets.some(function (a) { return mine(a) && a.kind === 'imovel'; })) return true;
   return S.lands.some(function (l) { return !l.owner && l.builds.some(function (b) { return b.ready && (b.t === 'casa' || b.t === 'mansao'); }); });
-}
-function businessIncome() {
-  let t = 0;
-  S.lands.forEach(function (l) { if (!l.owner) l.builds.forEach(function (b) { if (b.ready) t += BUILD[b.t].inc || 0; }); });
-  return t;
 }
 function recurringOut() { return S.people.reduce(function (s, p) { return s + (p.mesada || 0) + (p.salario || 0); }, 0); }
 function assetCosts() {
@@ -218,7 +218,7 @@ function sellAsset(id) {
 /* ---------- pessoas ---------- */
 function addPerson(o) {
   const p = { id: uid(), name: o.name, rel: o.rel, group: o.group, parent: o.parent || null, parent2: o.parent2 || null, spouse: o.spouse || null, sib: o.sib || null,
-    gen: 0, mesada: 0, salario: 0, role: null, received: 0, happy: 60, since: S.day, gifts: [] };
+    gen: 0, mesada: 0, salario: 0, role: null, received: 0, happy: 60, since: S.day, gifts: [], wallet: o.wallet || 0, biz: [] };
   p.gen = o.gen != null ? o.gen : personGen(p);
   if (p.spouse) { const sp = person(p.spouse); if (sp) sp.spouse = p.id; }
   S.people.push(p);
@@ -242,7 +242,7 @@ function pix(id, amt, from) {
   if (!p || !(amt > 0)) return R(false, 'Valor inválido.');
   const tax = amt >= 100e3 ? amt * S.cfg.itcmd / 100 : 0;
   if (!charge(amt + tax, from)) return R(false, 'Saldo insuficiente.');
-  p.received += amt; p.happy = Math.min(100, p.happy + happyGain(amt)); giftLog(p, 'Pix', amt);
+  p.received += amt; pGive(p, amt); p.happy = Math.min(100, p.happy + happyGain(amt)); giftLog(p, 'Pix', amt);
   S.stats.given += amt; S.stats.taxes += tax;
   log('Pix para ' + p.name + (tax ? ' (+ITCMD ' + short(tax) + ')' : ''), -(amt + tax), 'pix');
   return R(true, 'Pix de ' + short(amt) + ' enviado para ' + p.name + '!');
@@ -451,13 +451,8 @@ function endMonth() {
     if (v > 0) { const t0 = S.stats.taxes, got = boxPay(b, v); rep.redeemed += got; rep.tax += S.stats.taxes - t0; log(BANKS[b.bank].box + ' "' + b.name + '" resgatado', got, 'move'); }
     b.out = 0; b.lock = 0;
   });
-  // negócios
-  S.lands.forEach(function (l) {
-    if (l.owner) return;
-    l.builds.forEach(function (b) { if (b.ready && BUILD[b.t].inc) rep.inc += BUILD[b.t].inc * rnd(0.55, 1.45); });
-  });
-  S.conta += rep.inc; S.stats.income += rep.inc;
-  if (rep.inc > 0) log('Lucro dos seus negócios', rep.inc, 'income');
+  // negócios (cada um vende, paga equipe, contas e imposto: veja biz.js)
+  bizMonth(rep);
   // custos dos bens
   rep.costs = assetCosts();
   if (rep.costs > 0) {
@@ -477,12 +472,14 @@ function endMonth() {
     const v = (p.mesada || 0) + (p.salario || 0);
     if (!v) return;
     if (chargeAuto(v, p.payBank)) {
-      p.received += v; S.stats.given += v; rep.out += v;
+      p.received += v; S.stats.given += v; rep.out += v; pGive(p, v);
       p.happy = Math.min(100, p.happy + 4);
       if (p.mesada) { giftLog(p, 'Pix mensal', p.mesada); log('Pix automático para ' + p.name, -p.mesada, 'auto'); }
       if (p.salario) log('Salário de ' + p.name + ' (' + (p.role || 'funcionário') + ')', -p.salario, 'salary');
     } else { rep.notes.push('Sem saldo para pagar ' + p.name + '. Pagamentos cancelados.'); p.mesada = 0; p.salario = 0; p.role = null; p.happy = Math.max(0, p.happy - 30); }
   });
+  // cada pessoa: rende, paga a vida e decide compras sozinha (IA)
+  peopleMonth(rep);
   // felicidade cai um pouco
   S.people.forEach(function (p) { if (!p.mesada && !p.salario) p.happy = Math.max(0, p.happy - 3); });
   // valorizacao / depreciacao

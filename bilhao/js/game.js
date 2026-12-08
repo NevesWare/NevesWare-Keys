@@ -38,6 +38,7 @@ function startGame() {
     notify('month', 'Mês ' + rep.m + ' fechado', 'Rendeu +' + short(rep.yields + rep.inc) + ' · pagou ' + short(rep.costs + rep.out + (rep.subs || 0)) + (rep.auto ? ' · saque automático +' + short(rep.auto) : ''), { silent: true, ref: rep.m, rep: rep });
     if (rep.redeemed) notify('yield', 'Resgate caiu na conta', '+' + short(rep.redeemed) + (rep.tax ? ' (IR ' + short(rep.tax) + ' só sobre o lucro)' : ''), { silent: true });
     S.boxes.forEach(function (b) { if (b.goal && b.bal >= b.goal && !b.hit) { b.hit = true; notify('goal', 'Meta batida! ' + b.name, short(b.bal) + ' guardados'); } });
+    if (rep.fam && rep.fam.length) notify('fam', 'A família este mês', rep.fam.slice(0, 5).join(' · ') + (rep.fam.length > 5 ? ' e mais ' + (rep.fam.length - 5) : ''), { silent: true });
     rep.notes.forEach(function (n) { if (/Negócio|golpe|Receita/.test(n)) notify('deal', 'Aviso', n, { silent: true }); });
     showMonth(rep);
   };
@@ -227,7 +228,7 @@ function showMonth(rep) {
   if (!(UI.forceMonth) && (UI.blocking > 0 || PREFS.monthPopup !== true)) return; // fica so em Avisos e no Extrato
   const w = sheet({ title: 'Fechamento do mês ' + rep.m, sub: 'Resumo do seu dinheiro', icon: 'calendar', color: '#7cc4ff', cls: 'dlg', pause: true,
     body: '<div class="rep">' +
-      row('Rendeu (bancos e investimentos)', rep.yields, 'trend') + (rep.inc ? row('Lucro dos negócios', rep.inc, 'store') : '') +
+      row('Rendeu (bancos e investimentos)', rep.yields, 'trend') + (rep.inc ? row('Lucro dos negócios', rep.inc, 'store') : '') + (rep.share ? row('Sua parte nos negócios da família', rep.share, 'users') : '') + (rep.bizLoss ? row('Prejuízo de negócios', -rep.bizLoss, 'store') : '') +
       (rep.tax ? row('IR (só no resgate, só sobre o lucro)', -rep.tax, 'file') : '') +
       row('IPVA, IPTU e manutenção', -rep.costs, 'car') + row('Pix automáticos e salários', -rep.out, 'repeat') + (rep.subs ? row('Assinaturas', -rep.subs, 'repeat') : '') +
       (rep.auto ? '<div class="rep-row">' + ic('repeat') + '<span>Rendimento sacado automático</span><b class="up">+' + short(rep.auto) + '</b></div>' : '') +
@@ -492,104 +493,23 @@ function openProfile() {
 }
 
 /* ================= MAPA ================= */
-function mapItems() {
-  const houses = S.assets.filter(function (a) { return mine(a) && a.kind === 'imovel'; }).map(function (a) { return { t: 'house', o: a }; });
-  return houses.concat(S.lands.filter(function (l) { return !l.owner; }).map(function (l) { return { t: 'land', o: l }; }));
-}
-function drawMap() {
-  const V = $('#view');
-  UI.mapCam = UI.mapCam || { x: 0, y: 0, z: 0.72 };
-  V.innerHTML = '<div class="map-stage" id="mstage"><div class="map-cam" id="mcam"><div class="map-board" id="mboard"></div></div></div>' +
-    '<div class="map-top glass" id="mtop"></div>' +
-    '<div class="map-act"><button class="btn primary" id="buyland">' + ic('plus') + 'Comprar terreno</button></div>' +
-    '<div class="tree-hint">Toque num lote para construir</div>';
-  $('#buyland').onclick = openBuyLand;
-  renderBoard();
-  bindMapPan();
-}
-function drawMapSoft() { if ($('#mboard')) renderBoard(); }
-function renderBoard() {
-  const items = mapItems();
-  const cols = 3, cell = 170;
-  const n = Math.max(items.length, 1), rows = Math.ceil((n + 1) / cols);
-  const bw = cols * cell + 40, bh = Math.max(rows, 2) * cell + 40;
-  const B = $('#mboard');
-  B.style.width = bw + 'px'; B.style.height = bh + 'px';
-  B.style.marginLeft = (-bw / 2) + 'px'; B.style.marginTop = (-bh / 2) + 'px';
-  let h = '<div class="road h"></div>';
-  items.forEach(function (x, i) {
-    const cx = 20 + (i % cols) * cell, cy = 20 + Math.floor(i / cols) * cell;
-    if (x.t === 'house') {
-      const a = x.o, s = 120;
-      h += '<div class="lot house" data-house="' + a.id + '" style="left:' + (cx + (cell - s) / 2) + 'px;top:' + (cy + (cell - s) / 2) + 'px;width:' + s + 'px;height:' + s + 'px">' +
-        box(18, 22, 70, 60, /mans|ilha|fazenda|quinta/i.test(a.name) ? 40 : 30, '#eae6dc', 'roof') + (a.vagas ? box(88, 70, 26, 34, 12, '#9aa3b5') : '') + (a.reg ? '<i class="flag-warn"></i>' : '') +
-        '<div class="bill"><b>' + esc(a.name.replace(/\s*\(.*\)/, '')) + '</b><small>' + (a.vagas || 0) + ' vagas · ' + short(a.value) + '</small></div></div>';
-    } else {
-      const l = x.o;
-      const s = Math.round(70 + 80 * Math.min(1, Math.log10(l.area / 200) / Math.log10(500)));
-      const used = landUsed(l);
-      h += '<div class="lot land' + (l.reg ? ' laranja' : '') + '" data-land="' + l.id + '" style="left:' + (cx + (cell - s) / 2) + 'px;top:' + (cy + (cell - s) / 2) + 'px;width:' + s + 'px;height:' + s + 'px">';
-      const nb = l.builds.length, g = Math.ceil(Math.sqrt(Math.max(1, nb))), bs = (s - 16) / g;
-      l.builds.forEach(function (b, j) {
-        const B0 = BUILD[b.t];
-        const bx = 8 + (j % g) * bs, by = 8 + Math.floor(j / g) * bs, w = bs * 0.78;
-        const hh = Math.max(3, B0.h * (0.6 + 0.4 * Math.min(1.5, bs / 60)));
-        if (!b.ready) {
-          const prog = Math.min(1, (S.day - b.start) / Math.max(1, b.done - b.start));
-          h += box(bx, by, w, w, Math.max(3, hh * prog), B0.c, 'wip');
-        } else h += box(bx, by, w, w, hh, B0.c, B0.pool ? 'pool' : (B0.h > 40 ? 'tower' : ''));
-      });
-      h += '<div class="bill"><b>' + esc(l.city) + '</b><small>' + fmtInt(l.area) + ' m² · ' + fmtInt(used) + ' usados</small></div></div>';
-    }
-  });
-  const i = items.length, cx = 20 + (i % cols) * cell, cy = 20 + Math.floor(i / cols) * cell;
-  h += '<div class="lot ghost" data-new="1" style="left:' + (cx + 25) + 'px;top:' + (cy + 25) + 'px;width:120px;height:120px"><div class="bill"><b>+ Terreno</b><small>toque para comprar</small></div></div>';
-  B.innerHTML = h;
-  const tl = S.lands.filter(function (l) { return !l.owner; });
-  const area = tl.reduce(function (s, l) { return s + l.area; }, 0), inc = businessIncome();
-  $('#mtop').innerHTML = '<div><small>Imóveis</small><b>' + (items.length - tl.length) + '</b></div><div><small>Terrenos</small><b>' + tl.length + ' · ' + (area >= 1e4 ? (area / 1e4).toFixed(1).replace('.', ',') + ' ha' : fmtInt(area) + ' m²') + '</b></div><div><small>Lucro negócios</small><b>' + short(inc) + '/mês</b></div><div><small>Vagas</small><b>' + vehicles().length + '/' + garageCap() + '</b></div>';
-}
-function box(x, y, w, d, h, c, cls) {
-  return '<div class="box ' + (cls || '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + w.toFixed(1) + 'px;height:' + d.toFixed(1) + 'px;--c:' + c + ';--h:' + h.toFixed(1) + 'px">' +
-    '<i class="f top"></i><i class="f s1"></i><i class="f s2"></i><i class="f s3"></i><i class="f s4"></i></div>';
-}
-function bindMapPan() {
-  const st = $('#mstage'), cam = UI.mapCam, pts = new Map();
-  let down = null, moved = false, p0 = 0, z0 = 1;
-  function apply() { $('#mcam').style.transform = 'translate(' + cam.x + 'px,' + cam.y + 'px) scale(' + cam.z + ')'; }
-  apply();
-  st.onpointerdown = function (e) { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: e.target.closest('.lot') }; moved = false; } else { const a = Array.from(pts.values()); p0 = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); z0 = cam.z; moved = true; } st.setPointerCapture && st.setPointerCapture(e.pointerId); };
-  st.onpointermove = function (e) {
-    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2) { const a = Array.from(pts.values()); cam.z = Math.max(0.4, Math.min(2.2, z0 * Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) / (p0 || 1))); apply(); return; }
-    if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    if (Math.abs(dx) + Math.abs(dy) > 7) moved = true;
-    if (moved) { cam.x = down.cx + dx; cam.y = down.cy + dy; apply(); }
-  };
-  st.onpointerup = st.onpointercancel = function (e) {
-    pts.delete(e.pointerId);
-    if (!pts.size && down) {
-      if (!moved && down.t) {
-        const t = down.t;
-        UI.mapPend = function () { UI.mapPend = null; clearTimeout(UI.mapPt); if (t.dataset.land) openLand(t.dataset.land); else if (t.dataset.house) openAsset(t.dataset.house); else openBuyLand(); };
-        UI.mapPt = setTimeout(function () { if (UI.mapPend) UI.mapPend(); }, 380);
-      }
-      down = null;
-    }
-  };
-  st.onclick = function () { if (UI.mapPend) UI.mapPend(); };
-  st.onwheel = function (e) { e.preventDefault(); cam.z = Math.max(0.4, Math.min(2.2, cam.z * (e.deltaY > 0 ? 0.9 : 1.1))); apply(); };
-}
-
 function openBuyLand() {
   const st = { city: 0, area: 1000, pay: 'conta' };
-  const w = sheet({ title: 'Comprar terreno', sub: 'Escolha cidade e tamanho', icon: 'map', color: '#6ee7a8', cls: 'tall', pause: true, foot: '<button class="btn primary" data-ok></button>' });
+  const w = sheet({ title: 'Comprar terreno', sub: 'Escolha o lugar e o tamanho', icon: 'map', color: '#6ee7a8', cls: 'tall', pause: true,
+    body: '<div class="m3-stage in-sheet small"><canvas class="m3c"></canvas><div class="m3-tag" id="bl-tag"></div></div><div id="bl-body"></div>', foot: '<button class="btn primary" data-ok></button>' });
+  const sc = new Scene3D(w.querySelector('.m3c'), { spin: true });
   function draw() {
-    const p = landPrice(st.city, st.area);
-    w.setBody('<div class="lbl">Cidade · preço do m²</div><div class="chips wrap">' + CITIES.map(function (c, i) { return '<button class="chip' + (i === st.city ? ' on' : '') + '" data-c="' + i + '">' + c.n + ' · ' + money(c.m2) + '</button>'; }).join('') + '</div>' +
+    const p = landPrice(st.city, st.area), C = CITIES[st.city], E = ENV[envOfCity(C.n)] || ENV.city;
+    sc._first = true; sceneEmpty(sc, st.area, C.n);
+    w.querySelector('#bl-tag').innerHTML = ic(E.ic) + '<b>' + E.n + ' · ' + C.n + '</b><span>' + fmtInt(st.area) + ' m² · ' + money(p) + '</span>';
+    const groups = {};
+    CITIES.forEach(function (c, i) { const e = envOfCity(c.n); (groups[e] = groups[e] || []).push(i); });
+    w.querySelector('#bl-body').innerHTML = Object.keys(groups).map(function (e) {
+      return '<div class="lbl">' + ic((ENV[e] || ENV.city).ic) + (ENV[e] || ENV.city).n + '</div><div class="chips wrap">' + groups[e].map(function (i) { const c = CITIES[i]; return '<button class="chip' + (i === st.city ? ' on' : '') + '" data-c="' + i + '">' + c.n + ' · ' + money(c.m2) + '/m²</button>'; }).join('') + '</div>';
+    }).join('') +
       '<div class="lbl">Tamanho</div><div class="chips wrap">' + LAND_SIZES.map(function (a) { return '<button class="chip' + (a === st.area ? ' on' : '') + '" data-a="' + a + '">' + (a >= 1e4 ? (a / 1e4) + ' ha' : fmtInt(a) + ' m²') + '</button>'; }).join('') + '<button class="chip" data-a="custom">' + ic('edit') + 'Outro</button></div>' +
-      '<div class="land-prev"><div class="lp-iso"><i style="--s:' + (30 + 60 * Math.min(1, Math.log10(st.area / 200) / Math.log10(500))) + '%"></i></div><div><small>' + fmtInt(st.area) + ' m² em ' + CITIES[st.city].n + '</small><b>' + money(p) + '</b><small>Cabe: ' + Object.keys(BUILD).filter(function (k) { return BUILD[k].area <= st.area; }).length + ' tipos de construção</small></div></div>' +
-      '<div class="lbl">Pagar com</div>' + payChips(st.pay, 'p'));
+      '<p class="mute small">Cabe: ' + Object.keys(BUILD).filter(function (k) { return BUILD[k].area <= st.area; }).map(function (k) { return BUILD[k].n.replace(/\s*\(.*\)/, ''); }).join(', ') + '.</p>' +
+      '<div class="lbl">Pagar com</div>' + payChips(st.pay, 'p');
     w.querySelector('[data-ok]').textContent = 'Comprar · ' + short(p);
   }
   w.body.onclick = function (e) {
@@ -604,7 +524,7 @@ function openBuyLand() {
   };
   w.querySelector('[data-ok]').onclick = function () {
     const r = buyLand(st.city, st.area, st.pay);
-    if (res(r)) { closeSheet(w); refresh(); if (UI.view !== 'map') setView('map'); setTimeout(function () { openLand(r.land.id); }, 350); }
+    if (res(r)) { closeSheet(w); UI.mapSel = 'L:' + r.land.id; refresh(); if (UI.view !== 'map') setView('map'); else drawMap(); }
   };
   draw();
 }
@@ -619,10 +539,12 @@ function openLand(id) {
       (l.builds.length ? l.builds.map(function (b) {
         const B = BUILD[b.t];
         const status = b.ready ? (B.inc ? 'Lucro ~' + short(B.inc) + '/mês' : B.vagas ? B.vagas + ' vagas' : 'Pronto') : 'Em obra · ' + Math.max(0, b.done - S.day) + ' dia(s)';
+        if (b.ready && B.inc) { const e0 = bzExpect({ l: l, b: b }); return '<button class="row-item btnish" data-biz="' + b.id + '" style="--c:' + B.c + '">' + ic(B.icon) + '<span>' + bzDef({ l: l, b: b }).n + '<small>Gerenciar · lucro previsto ' + (e0 >= 0 ? '+' : '') + short(e0) + '/mês</small></span>' + ic('chevR') + '</button>'; }
         return '<div class="row-item' + (b.ready ? '' : ' wip') + '" style="--c:' + B.c + '">' + ic(b.ready ? B.icon : 'crane') + '<span>' + B.n + '<small>' + status + '</small></span><button class="mini" data-demo="' + b.id + '">' + ic('trash') + '</button></div>';
       }).join('') : '<p class="empty">Terreno vazio. Construa uma casa, garagem, loja, mercado, fábrica...</p>'));
   }
   w.body.onclick = function (e) {
+    const bz = e.target.closest('[data-biz]'); if (bz) { closeSheet(w); return openBiz('L:' + id + ':' + bz.dataset.biz); }
     const d = e.target.closest('[data-demo]'); if (!d) return;
     confirmBox({ title: 'Demolir?', text: 'Você não recupera o valor da obra.', danger: true, okLabel: 'Demolir', onOk: function () { if (res(demolish(id, d.dataset.demo))) { render(); refresh(); } } });
   };
@@ -642,7 +564,7 @@ function openBuild(l, after) {
     const B = BUILD[b.dataset.b];
     if (B.area > free) return toast('Não cabe: precisa de ' + fmtInt(B.area) + ' m².', 'err');
     confirmBox({ title: 'Construir ' + B.n + '?', text: 'Custo ' + money(B.cost) + ' · fica pronto em ' + B.days + ' dias' + (B.inc ? '. Lucro médio ~' + short(B.inc) + '/mês (varia).' : '.'), okLabel: 'Construir',
-      onOk: function () { if (res(build(l.id, b.dataset.b))) { closeSheet(w); after && after(); refresh(); } } });
+      onOk: function () { if (res(build(l.id, b.dataset.b))) { closeSheet(w); after && after(); refresh(); drawMapSoft(); } } });
   };
 }
 function openAsset(id) {

@@ -306,7 +306,8 @@ function openPerson(id) {
   function act(a, l, i, c) { return '<button class="act" data-a="' + a + '" style="--c:' + c + '"><i>' + ic(i) + '</i><span>' + l + '</span></button>'; }
   function chip(q, lab) { return '<button class="chip" data-open="' + q.id + '" style="--c:' + GROUP_C[q.group] + '"><i class="dot"></i>' + esc(q.name) + ' <small>' + lab + '</small></button>'; }
   function render() {
-    const bens = S.assets.filter(function (a) { return a.owner === id; });
+    const all = S.assets.filter(function (a) { return a.owner === id; }), bens = all.filter(function (a) { return !a.byAi; }), own = all.filter(function (a) { return a.byAi; });
+    const ps = pStats(p), P = ps.persona, pk = personaOf(p);
     const lands = S.lands.filter(function (l) { return l.owner === id; });
     const lar = laranjas().filter(function (x) { return x.o.reg === id; });
     const mem = S.memories.filter(function (m) { return m.to === id; });
@@ -320,19 +321,38 @@ function openPerson(id) {
     const giftTot = bens.reduce(function (s, a) { return s + a.value; }, 0) + lands.reduce(function (s, l) { return s + landValue(l); }, 0);
     w.setBody(
       '<div class="pp-hero" style="--c:' + GROUP_C[p.group] + '"><div class="pp-av"><b>' + esc(initials(p.name)) + '</b><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" pathLength="100" style="stroke-dasharray:' + p.happy.toFixed(0) + ' 100"/></svg></div>' +
-        '<div class="pp-stats"><div><small>Recebeu</small><b>' + short(p.received) + '</b></div><div><small>Felicidade</small><b>' + p.happy.toFixed(0) + '%</b></div><div><small>Bens dele(a)</small><b>' + short(giftTot) + '</b></div></div></div>' +
+        '<div class="pp-stats"><div><small>Tem agora</small><b class="hv">' + short(ps.wallet) + '</b></div><div><small>Patrimônio</small><b class="hv">' + short(ps.nw) + '</b></div><div><small>Felicidade</small><b>' + p.happy.toFixed(0) + '%</b></div></div></div>' +
+      '<section class="pp-money" style="--c:' + GROUP_C[p.group] + '">' +
+        '<div class="pp-mrow"><div><small>Lucra por mês</small><b class="' + (ps.monthNet >= 0 ? 'up' : 'down') + ' hv">' + (ps.monthNet >= 0 ? '+' : '−') + short(Math.abs(ps.monthNet)) + '</b></div><div><small>Lucro total (juros + negócios)</small><b class="up hv">+' + short(ps.earned) + '</b></div></div>' +
+        spark(p.hist, GROUP_C[p.group]) + '<small class="pp-sl">Patrimônio de ' + esc(p.name) + ' mês a mês</small>' +
+        '<div class="pp-grid">' +
+          '<div><small>' + ic('pix') + 'Você deu em dinheiro</small><b class="hv">' + short(ps.givenCash) + '</b></div>' +
+          '<div><small>' + ic('gift') + 'Bens que você deu</small><b class="hv">' + short(ps.givenGoods) + '</b></div>' +
+          '<div><small>' + ic('trend') + 'Juros rendidos</small><b class="up hv">+' + short(ps.earnY) + '</b><em>' + P.rate.toFixed(2).replace('.', ',') + '% ao mês · rende ' + short(ps.yieldM) + '</em></div>' +
+          '<div><small>' + ic('store') + 'Lucro dos negócios</small><b class="up hv">+' + short(ps.earnB) + '</b><em>' + short(ps.bizM) + '/mês</em></div>' +
+          '<div><small>' + ic('cart') + 'Comprou sozinho(a)</small><b class="hv">' + short(ps.spent) + '</b></div>' +
+          '<div><small>' + ic('home') + 'Custo de vida</small><b class="down hv">−' + short(ps.live) + '</b><em>por mês</em></div>' +
+        '</div>' +
+        '<button class="row-item btnish pp-ai" data-a="ai" style="--c:#a78bfa">' + ic('sparkle') + '<span>IA: ' + P.n + (p.ai === false ? ' · desligada' : '') + '<small>' + P.d + '</small></span><b>' + (p.ai === false ? 'Ligar' : 'Ajustar') + '</b>' + ic('chevR') + '</button>' +
+      '</section>' +
       '<div class="actions">' +
-        act('pix', 'Pix agora', 'pix', '#6ee7a8') + act('gift', 'Dar presente', 'gift', '#ff7ab6') + act('rel', 'Add parente', 'userplus', '#a78bfa') + act('edit', 'Editar', 'edit', '#ffc94d') +
+        act('pix', 'Pix agora', 'pix', '#6ee7a8') + act('gift', 'Dar presente', 'gift', '#ff7ab6') + act('biz', 'Abrir negócio', 'store', '#ffb36b') + act('rel', 'Add parente', 'userplus', '#a78bfa') + act('edit', 'Editar', 'edit', '#ffc94d') +
         (p.group !== 'familia' ? act('hire', p.role ? 'Demitir' : 'Contratar', 'briefcase', '#7cc4ff') : '') +
         act('del', 'Remover', 'trash', '#ff6b6b') +
       '</div>' +
       '<div class="lbl">Dinheiro todo mês</div>' +
       '<button class="row-item btnish" data-a="mesada" style="--c:#7cc4ff">' + ic('calendar') + '<span>Pix mensal<small>' + (p.mesada ? 'Cai todo fim de mês' : 'Nenhum agendado') + '</small></span><b>' + (p.mesada ? short(p.mesada) : 'Definir') + '</b>' + ic('chevR') + '</button>' +
       (p.role ? '<button class="row-item btnish" data-a="salary" style="--c:#ffc94d">' + ic('briefcase') + '<span>' + esc(p.role) + '<small>Salário mensal</small></span><b>' + short(p.salario) + '</b>' + ic('chevR') + '</button>' : '') +
+      ((p.biz || []).length || pLands(p).length ? '<div class="lbl">Negócios de ' + esc(p.name) + '</div>' + (p.biz || []).map(function (b) {
+        const P0 = PBIZ[b.t], e0 = bzExpect({ p: p, pb: b });
+        return '<button class="row-item btnish" data-biz="' + b.id + '" style="--c:' + P0.c + '">' + ic(P0.ic) + '<span>' + P0.n + (b.m && b.m.lv > 1 ? ' · nível ' + b.m.lv : '') + '<small>' + (b.byAi ? 'Abriu sozinho(a)' : 'Você deu') + ' · já lucrou ' + short(b.earned || 0) + (b.share ? ' · sua parte ' + b.share + '%' : '') + '</small></span><b class="' + (e0 >= 0 ? 'up' : 'down') + '">' + (e0 >= 0 ? '+' : '') + short(e0) + '/mês</b>' + ic('chevR') + '</button>';
+      }).join('') + pLands(p).map(function (l) { return l.builds.filter(function (b) { return b.ready && BUILD[b.t].inc; }).map(function (b) { const e0 = bzExpect({ l: l, b: b }); return '<button class="row-item btnish" data-lbiz="' + l.id + ':' + b.id + '" style="--c:' + BUILD[b.t].c + '">' + ic(BUILD[b.t].icon) + '<span>' + BUILD[b.t].n + '<small>No terreno em ' + esc(l.city) + '</small></span><b class="up">+' + short(e0) + '/mês</b>' + ic('chevR') + '</button>'; }).join(''); }).join('') : '') +
+      (own.length ? '<div class="lbl">O que ' + esc(p.name) + ' comprou sozinho(a)</div>' + own.map(function (a) { return '<button class="row-item btnish" data-own="' + a.id + '" style="--c:' + NODE_COLOR(a.item) + '">' + ic(KINDS[a.kind].icon) + '<span>' + esc(a.name) + '<small>' + KINDS[a.kind].label + (a.kind === 'imovel' ? ' · toque para ver em 3D' : '') + '</small></span><b>' + short(a.value) + '</b>' + (a.kind === 'imovel' ? ic('cube') : '') + '</button>'; }).join('') : '') +
+      ((p.feed || []).length ? '<div class="lbl">O que ' + esc(p.name) + ' fez (IA)</div>' + p.feed.slice(0, 15).map(function (g) { return '<div class="row-item small">' + ic(g.i || 'sparkle') + '<span>' + esc(g.t) + '<small>Mês ' + g.m + '</small></span>' + (g.v ? '<b class="' + (g.v < 0 ? 'down' : 'up') + '">' + (g.v < 0 ? '−' : '+') + short(Math.abs(g.v)) + '</b>' : '') + '</div>'; }).join('') : '') +
       (rels.length ? '<div class="lbl">Parentes na árvore</div><div class="chips wrap">' + rels.join('') + '</div>' : '') +
       '<div class="lbl">O que você deu para ' + esc(p.name) + ' · toque para controlar</div>' +
       (bens.length || lands.length || lar.length || mem.length ?
-        bens.map(function (a) { return '<button class="row-item btnish" data-gift="' + a.id + '" style="--c:' + NODE_COLOR(a.item) + '">' + ic(KINDS[a.kind].icon) + '<span>' + esc(a.name) + '<small>Presente · é dele(a)</small></span><b>' + short(a.value) + '</b>' + ic('chevR') + '</button>'; }).join('') +
+        bens.map(function (a) { return '<button class="row-item btnish" data-gift="' + a.id + '" style="--c:' + NODE_COLOR(a.item) + '">' + ic(KINDS[a.kind].icon) + '<span>' + esc(a.name) + '<small>Presente · é dele(a)' + (a.kind === 'imovel' ? ' · tem visão 3D' : '') + '</small></span><b>' + short(a.value) + '</b>' + ic('chevR') + '</button>'; }).join('') +
         lands.map(function (l) { return '<div class="row-item" style="--c:#6ee7a8">' + ic('map') + '<span>Terreno em ' + esc(l.city) + '<small>Doado no cartório</small></span><b>' + short(landValue(l)) + '</b></div>'; }).join('') +
         lar.map(function (x) { return '<button class="row-item btnish warn" data-lar="' + x.t + ':' + x.o.id + '">' + ic('alert') + '<span>' + esc(x.o.name || 'Terreno em ' + x.o.city) + '<small>Laranja · seu, no nome dele(a)</small></span><b>' + short(regValue(x.t, x.o)) + '</b>' + ic('chevR') + '</button>'; }).join('') +
         mem.map(function (m) { return '<div class="row-item" style="--c:' + NODE_COLOR(m.item) + '">' + ic(KINDS[m.kind].icon) + '<span>' + esc(m.name) + '<small>' + KINDS[m.kind].label + ' · mês ' + m.m + '</small></span><b>' + short(m.value) + '</b></div>'; }).join('')
@@ -341,6 +361,9 @@ function openPerson(id) {
   }
   w.body.onclick = function (e) {
     const o = e.target.closest('[data-open]'); if (o) { closeSheet(w); return openPerson(o.dataset.open); }
+    const bz = e.target.closest('[data-biz]'); if (bz) { SFX.play('tap'); return openBiz('P:' + id + ':' + bz.dataset.biz); }
+    const lb = e.target.closest('[data-lbiz]'); if (lb) { SFX.play('tap'); return openBiz('L:' + lb.dataset.lbiz.replace(':', ':')); }
+    const ow = e.target.closest('[data-own]'); if (ow) { const a0 = S.assets.find(function (x) { return x.id === ow.dataset.own; }); if (a0 && a0.kind === 'imovel') return openHome3D(a0, p); return toast(esc(a0.name) + ': ' + short(a0.value), 'info'); }
     const g = e.target.closest('[data-gift]'); if (g) { SFX.play('tap'); return giftMenu(g.dataset.gift, function () { render(); refreshPeople(); }); }
     const l = e.target.closest('[data-lar]');
     if (l) {
@@ -357,6 +380,8 @@ function openPerson(id) {
       onSecondary: function () { setMesada(id, 0); toast('Pix mensal cancelado.', 'info'); render(); refreshPeople(); } });
     if (a === 'salary') askAmount({ title: 'Salário de ' + esc(p.name), sub: p.role, icon: 'briefcase', value: p.salario, presets: [p.salario / 2, p.salario, p.salario * 2], okLabel: 'Salvar',
       ok: function (v) { p.salario = v; G.save(); render(); refreshPeople(); } });
+    if (a === 'biz') return openBizCatalog(id, function () { render(); });
+    if (a === 'ai') return aiSheet(p, function () { render(); refreshPeople(); });
     if (a === 'gift') { UI.giftTo = id; closeSheet(w); setView('shop'); drawShop(); toast('Escolha um presente para ' + p.name + ' na árvore', 'info'); }
     if (a === 'rel') { closeSheet(w); addRelativeFlow(id); }
     if (a === 'edit') editPerson(id, function () { closeSheet(w); refreshPeople(); openPerson(id); });
@@ -435,6 +460,27 @@ function editPerson(id, after) {
     if (st.sp && person(st.sp)) person(st.sp).gen = p.gen;
     G.save(); closeSheet(w); toast('Salvo!'); SFX.play('success');
     after();
+  };
+  draw();
+}
+
+function openHome3D(a, p) {
+  open3D(esc(a.name), (p ? 'De ' + esc(p.name) + ' · ' : '') + short(a.value), function (sc, info) {
+    const r = sceneHome(sc, a), E = ENV[r.env] || ENV.city;
+    info.innerHTML = '<div class="stat-grid three"><div class="st glass"><small>Tipo</small><b>' + HOME_T[r.t] + '</b></div><div class="st glass"><small>Onde</small><b>' + E.n + '</b></div><div class="st glass"><small>Vagas</small><b>' + (a.vagas || 0) + '</b></div></div>' +
+      (a.byAi ? '<p class="mute small center">' + esc(p ? p.name : '') + ' comprou com o próprio dinheiro.</p>' : '');
+  });
+}
+function aiSheet(p, after) {
+  const w = sheet({ title: 'IA de ' + esc(p.name), sub: 'Como ' + esc(p.name) + ' cuida do próprio dinheiro', icon: 'sparkle', color: '#a78bfa', cls: 'dlg', pause: true, body: '' });
+  function draw() {
+    const cur = personaOf(p);
+    w.setBody('<button class="set-row" data-on>' + ic('sparkle') + '<span>Decide sozinho(a)<small>Compra casa, carro, viaja, investe e abre negócio com o dinheiro dele(a)</small></span><i class="switch' + (p.ai === false ? '' : ' on') + '"></i></button>' +
+      '<div class="lbl">Jeito de ser</div>' + Object.keys(PERSONA).filter(function (k) { return k !== 'tio'; }).map(function (k) { const P = PERSONA[k]; return '<button class="row-item btnish' + (k === cur ? ' on' : '') + '" data-pe="' + k + '" style="--c:#a78bfa">' + ic(k === cur ? 'check' : 'user') + '<span>' + P.n + ' · ' + { avo: 'avó/avô', pais: 'pais', irmao: 'irmãos/primos', filho: 'filhos/sobrinhos', conj: 'casal', amigo: 'amigos' }[k] + '<small>' + P.d + ' Rende ' + P.rate.toFixed(2).replace('.', ',') + '%/mês.</small></span></button>'; }).join(''));
+  }
+  w.body.onclick = function (e) {
+    if (e.target.closest('[data-on]')) { p.ai = p.ai === false ? true : false; SFX.play('tap'); draw(); G.save(); after(); }
+    const pe = e.target.closest('[data-pe]'); if (pe) { p.persona = pe.dataset.pe; SFX.play('tap'); draw(); G.save(); after(); }
   };
   draw();
 }
