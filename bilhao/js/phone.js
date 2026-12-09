@@ -5,6 +5,7 @@ const APPS = [
   { id: 'verde', n: 'VerdePay', i: 'wallet', c: '#16c784' },
   { id: 'ipe', n: 'Banco Ipê', i: 'landmark', c: '#f5c400' },
   { id: 'invest', n: 'Investimentos', i: 'pie', c: '#7cc4ff' },
+  { id: 'empresas', n: 'Empresas', i: 'building2', c: '#ffc94d' },
   { id: 'extrato', n: 'Extrato', i: 'list', c: '#6ee7a8' },
   { id: 'subs', n: 'Assinaturas', i: 'repeat', c: '#a78bfa' },
   { id: 'pix', n: 'Pix', i: 'pix', c: '#32bcad' },
@@ -13,6 +14,11 @@ const APPS = [
   { id: 'cartorio', n: 'Cartório', i: 'stamp', c: '#e0a526' },
   { id: 'sim', n: 'Simulador', i: 'chart', c: '#6c8cff' },
   { id: 'garagem', n: 'Garagem', i: 'garage', c: '#ff8a3d' },
+  { id: 'oficina', n: 'Oficina', i: 'brush', c: '#ff8a3d' },
+  { id: 'leilao', n: 'Leilão', i: 'gavel', c: '#ffb020' },
+  { id: 'viagens', n: 'Viagens', i: 'suitcase', c: '#5ec8ff' },
+  { id: 'festas', n: 'Festas', i: 'party', c: '#a78bfa' },
+  { id: 'cassino', n: 'Cassino', i: 'dice', c: '#6ee7a8' },
   { id: 'contatos', n: 'Contatos', i: 'users', c: '#ff6b81' },
   { id: 'msgs', n: 'Mensagens', i: 'chat', c: '#2fc3e0' },
   { id: 'notif', n: 'Avisos', i: 'bell', c: '#ffb020' },
@@ -88,14 +94,14 @@ function phoneGo(app) {
   }
   if (app === 'inv') { closePhone(); return openInventory(); }
   if (app === 'ajustes') { closePhone(); return openSettings(); }
-  const A = APPS.find(function (a) { return a.id === app; });
+  const A = APPS.find(function (a) { return a.id === app; }); if (!A) return phoneGo('home');
   const custom = app === 'roxo' || app === 'verde' || app === 'ipe';
   scr.innerHTML = (custom ? '' : '<div class="ph-app-head" style="--c:' + A.c + '"><button class="icbtn sm" id="ph-back" aria-label="Voltar">' + ic('chevL') + '</button><b>' + A.n + '</b><i>' + ic(A.i) + '</i></div>') +
     '<div class="ph-body' + (custom ? ' bank-body' : '') + '" id="ph-body"></div>';
   scr.onclick = null;
   const back = scr.querySelector('#ph-back'); if (back) back.onclick = function () { SFX.play('tap'); phoneGo('home'); };
   const body = scr.querySelector('#ph-body');
-  ({ roxo: appRoxo, verde: appVerde, ipe: appIpe, invest: appInvest, extrato: appExtrato, subs: appSubs, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, notif: appNotif })[app](body);
+  ({ roxo: appRoxo, verde: appVerde, ipe: appIpe, invest: appInvest, extrato: appExtrato, subs: appSubs, pix: appPix, cartorio: appCartorio, shop: appShop, sim: appSim, msgs: appMsgs, garagem: appGaragem, contatos: appContatos, notif: appNotif, empresas: appEmpresas, leilao: appLeilao, oficina: appOficina, viagens: appViagens, festas: appFestas, cassino: appCassino })[app](body);
 }
 function phoneRefresh() { if (PH) { const sc = PH.querySelector('#ph-body'), y = sc ? sc.scrollTop : 0; phoneGo(PH.app); const s2 = PH.querySelector('#ph-body'); if (s2) s2.scrollTop = y; } drawHud(); if (UI.view === 'home') drawHome(); G.save(); }
 function appBanco(b) { appRoxo(b); }

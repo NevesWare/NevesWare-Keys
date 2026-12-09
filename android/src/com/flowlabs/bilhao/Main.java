@@ -161,6 +161,32 @@ public class Main extends Activity {
                 } catch (Throwable t) { }
             }});
         }
+
+        /* copia de seguranca do save em arquivo do app (sobrevive a atualizacoes e a limpeza do WebView) */
+        @JavascriptInterface
+        public boolean backupWrite(String data) {
+            try {
+                java.io.File dir = getFilesDir(), tmp = new java.io.File(dir, "backup.tmp"), out = new java.io.File(dir, "backup.json");
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
+                fo.write(data.getBytes("UTF-8")); fo.getFD().sync(); fo.close();
+                if (out.exists()) { java.io.File old = new java.io.File(dir, "backup.old"); old.delete(); out.renameTo(old); }
+                return tmp.renameTo(out);
+            } catch (Throwable t) { return false; }
+        }
+
+        @JavascriptInterface
+        public String backupRead() {
+            try {
+                java.io.File f = new java.io.File(getFilesDir(), "backup.json");
+                if (!f.exists()) f = new java.io.File(getFilesDir(), "backup.old");
+                if (!f.exists()) return "";
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                byte[] b = new byte[(int) f.length()]; int n = 0;
+                while (n < b.length) { int r = in.read(b, n, b.length - n); if (r < 0) break; n += r; }
+                in.close();
+                return new String(b, 0, n, "UTF-8");
+            } catch (Throwable t) { return ""; }
+        }
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("lembrete", Context.MODE_PRIVATE); }

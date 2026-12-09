@@ -6,6 +6,7 @@
   document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   window.addEventListener('pagehide', function () { G.save(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { G.save(); _bkT = 0; backupSoon(); } });
   screenIntro();
 })();
 

@@ -117,7 +117,8 @@ function drawHome() {
       '<section class="glass chart-card"><div class="cc-head"><b>Evolução</b><div class="seg" id="h-seg"><button data-m="12" class="on">1 ano</button><button data-m="60">5 anos</button><button data-m="120">10 anos</button></div></div><canvas id="h-chart"></canvas><div class="cc-leg"><span><i class="l1"></i>Histórico</span><span><i class="l2"></i>Projeção</span><span id="h-broke"></span></div></section>' +
       '<section class="quick" id="h-quick">' +
         qa('pix', 'Pix', 'pix', '#32bcad') + qa('tr', 'Transferir', 'swap', '#8a3ffc') + qa('invest', 'Investir', 'pie', '#7cc4ff') + qa('extrato', 'Extrato', 'list', '#6ee7a8') + qa('skip', 'Pular mês', 'skip', '#ff7ab6') +
-      '</section></div>';
+      '</section>' + spendHubHTML() + '</div>';
+    $('.sp-hub', V).onclick = function (e) { const b = e.target.closest('[data-sp]'); if (!b) return; SFX.play('tap'); openPhone(b.dataset.sp); };
     $('#h-bal', V).onclick = function (e) { const b = e.target.closest('[data-b]'); if (!b) return; S.cfg.bal = b.dataset.b; SFX.play('tap'); drawHome(); G.save(); };
     $('#h-eye', V).onclick = function () { PREFS.hideVals = !PREFS.hideVals; savePrefs(); SFX.play('tap'); drawHome(); drawHud(); };
     $('#h-banks', V).onclick = function (e) { const b = e.target.closest('[data-bank]'); if (!b) return; SFX.play('tap'); openPhone(b.dataset.bank); };
@@ -242,15 +243,6 @@ function showMonth(rep) {
   function row(t, v, icn) { return '<div class="rep-row">' + ic(icn) + '<span>' + t + '</span><b class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + short(v) + '</b></div>'; }
 }
 
-function showEvent(e) {
-  if (!e || !S.events.find(function (x) { return x.id === e.id; })) return;
-  if ($('.sheet-wrap.ev')) return;
-  const w = sheet({ title: e.title, icon: e.icon, color: e.type === 'golpe' ? '#ff6b6b' : '#ffc94d', cls: 'dlg ev', pause: true, noclose: true,
-    body: '<p class="txt big">' + esc(e.text) + '</p>' + (e.amt ? '<div class="ev-amt">' + money(e.amt) + '</div>' : ''),
-    foot: '<button class="btn glass" data-no>' + (e.type === 'golpe' ? 'Bloquear' : 'Recusar') + '</button><button class="btn primary" data-yes>' + (e.type === 'deal' ? 'Investir' : e.type === 'golpe' ? 'Fazer Pix' : 'Ajudar') + '</button>' });
-  w.querySelector('[data-no]').onclick = function () { closeSheet(w); const r = resolveEvent(e, false); toast(r.msg, 'info'); refresh(); };
-  w.querySelector('[data-yes]').onclick = function () { closeSheet(w); res(resolveEvent(e, true)); refresh(); };
-}
 
 function coach() {
   const steps = [

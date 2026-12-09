@@ -266,7 +266,10 @@ function openSettings(tab) {
         '<p class="mute small">Seus dados ficam só neste aparelho. Senhas são guardadas com SHA-256 e sal; o jogo não usa internet.</p>');
     if (t === 'acc') return card('Conta', (inGame() ? vr('name', 'Nome no jogo', esc(S.player.name), 'user') : '') +
         (inGame() ? '<button class="set-row" data-x="reset">' + ic('refresh') + '<span>Novo jogo<small>Apaga o progresso e sorteia de novo</small></span></button>' : '') +
-        '<button class="set-row" data-x="logout">' + ic('logout') + '<span>Sair da conta</span></button>');
+        '<button class="set-row" data-x="logout">' + ic('logout') + '<span>Sair da conta</span></button>') +
+      card('Backup do progresso', '<p class="mute small">' + (window.Android && Android.backupWrite ? 'O jogo guarda uma cópia automática no próprio app. Ao atualizar o APK tudo continua: dinheiro, empresas, família e configurações.' : 'Seu progresso fica salvo neste aparelho.') + ' Você também pode copiar um código de backup e guardar onde quiser.</p>' +
+        '<button class="set-row" data-x="bkExport">' + ic('download') + '<span>Copiar código de backup<small>Guarde num bloco de notas ou mande pra você mesmo</small></span></button>' +
+        '<button class="set-row" data-x="bkImport">' + ic('upload') + '<span>Restaurar de um código<small>Cola o código copiado antes</small></span></button>');
     return '<div class="glass set-card about"><img src="icons/' + PREFS.icon + '.png" alt=""><div><b>FlowLabs Studio</b><small>Bilhão: E agora? · versão ' + VERSION + '<br>© ' + new Date().getFullYear() + ' FlowLabs Studio. Todos os direitos reservados.<br>Preços aproximados, apenas para simulação. Bancos do jogo são fictícios.</small></div></div>' +
       '<div class="auth-links in-set"><button class="link-pill" data-soon="Discord">' + ic('discord') + 'Discord<em>em breve</em></button><button class="link-pill" data-soon="Site FlowLabs">' + ic('globe') + 'Site<em>em breve</em></button></div>';
   }
@@ -320,6 +323,8 @@ function openSettings(tab) {
       if (k === 'ntest') { NATIVE.call('askNotif'); NATIVE.call('notify', 'Bilhão: E agora?', 'Notificações ligadas! Vamos te avisar quando o dinheiro render.'); }
       if (k === 'pinOn') newPin();
       if (k === 'pinOff') pinPad({ title: 'PIN atual', sub: 'Para remover', done: function (p) { if (!pinOk(p)) return false; PREFS.pin = null; after(); toast('PIN removido.'); } });
+      if (k === 'bkExport') { if (S) G.save(); bkExport(); }
+      if (k === 'bkImport') bkImport();
       if (k === 'logout') confirmBox({ title: 'Sair?', text: 'Seu progresso fica salvo.', okLabel: 'Sair', onOk: function () { closeSheet(w); logout(); } });
       if (k === 'reset') confirmBox({ title: 'Começar um novo jogo?', text: 'Todo o progresso será apagado.', danger: true, okLabel: 'Apagar e recomeçar', onOk: function () {
         const pl = S.player, pz = S.prize; stopGame(); if (pl.owner) ownerFresh(pl, pz); else G.fresh(pl, pz); closeSheet(w); screenLottery(); } });
@@ -338,4 +343,31 @@ function openSettings(tab) {
     } });
   }
   render();
+}
+
+function bkExport() {
+  const txt = btoa(unescape(encodeURIComponent(backupData())));
+  const w = sheet({ title: 'Código de backup', sub: Math.round(txt.length / 1024) + ' KB · guarde em lugar seguro', icon: 'download', color: '#6ee7a8', cls: 'dlg', pause: true,
+    body: '<textarea class="bk-txt" readonly>' + txt + '</textarea><p class="mute small">Quem tiver este código consegue ver seu jogo. Não compartilhe.</p>', foot: '<button class="btn primary" data-ok>' + ic('copy') + 'Copiar</button>' });
+  const ta = w.querySelector('textarea');
+  w.querySelector('[data-ok]').onclick = function () {
+    ta.select();
+    const done = function () { toast('Código copiado!'); SFX.play('success'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  };
+}
+function bkImport() {
+  const w = sheet({ title: 'Restaurar backup', sub: 'Substitui o progresso deste aparelho', icon: 'upload', color: '#ffc94d', cls: 'dlg', pause: true,
+    body: '<textarea class="bk-txt" placeholder="Cole aqui o código de backup"></textarea>', foot: '<button class="btn primary" data-ok>Restaurar</button>' });
+  w.querySelector('[data-ok]').onclick = function () {
+    let raw = w.querySelector('textarea').value.trim(), txt = '';
+    try { txt = decodeURIComponent(escape(atob(raw))); } catch (e) { txt = raw; }
+    confirmBox({ title: 'Restaurar este backup?', text: 'O progresso atual deste aparelho será trocado pelo do código.', danger: true, okLabel: 'Restaurar', onOk: function () {
+      if (typeof stopGame === 'function') stopGame();
+      if (!restoreData(txt, true)) return toast('Código inválido.', 'err');
+      try { if (window.Android && Android.backupWrite) Android.backupWrite(backupData()); } catch (e) {}
+      toast('Backup restaurado! Reiniciando...'); setTimeout(function () { location.reload(); }, 900);
+    } });
+  };
 }

@@ -1,6 +1,6 @@
 'use strict';
 /* Motor do jogo: estado, economia, tempo, eventos. Sem DOM aqui. */
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 let S = null; // estado do jogo atual
 
 const _fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -30,7 +30,7 @@ function newState(player, prize) {
     assets: [], lands: [], people: [], deals: [], log: [], hist: [], events: [],
     stats: { spent: 0, given: 0, taxes: 0, income: 0, fines: 0, charity: 0, scams: 0, invGain: 0 },
     seq: 1, priceOverride: {}, custom: [], coach: true, lastMonth: null, cart: [], memories: [],
-    sv: 5,
+    sv: 6, corps: [], fame: 0,
   };
 }
 
@@ -70,15 +70,16 @@ const G = {
         S.people.forEach(function (p) { if (p.wallet == null) { p.wallet = Math.round((p.received || 0) * 0.6); p.cashGiven = p.received || 0; } p.biz = p.biz || []; });
         S.sv = 5;
       }
+      if (S.sv < 6) { S.corps = S.corps || []; S.fame = S.fame || 0; S.sv = 6; } // v1.7: empresas proprias e fama (nada antigo e apagado)
       S.lastSeen = S.lastSeen || Date.now();
-      S.events = (S.events || []).filter(function (e) { return e.type !== 'ask' && e.type !== 'primo'; });
+      S.events = (S.events || []).filter(function (e) { return e.k && e.opts; });
       S.people = S.people || []; S.memories = S.memories || [];
-      S.people.forEach(function (p) { if (p.gen == null) p.gen = personGen(p); p.gifts = p.gifts || []; });
+      S.people.forEach(function (p) { if (p.gen == null) p.gen = personGen(p); p.gifts = p.gifts || []; }); S.corps = S.corps || [];
       autoLinkFamily();
     }
     return S;
   },
-  save: function () { if (S && this.key && S.started) S.lastSeen = Date.now(); if (S && this.key) try { localStorage.setItem('bilhao_save_' + this.key, JSON.stringify(S)); } catch (e) {} },
+  save: function () { if (S && this.key && S.started) S.lastSeen = Date.now(); if (S && this.key) try { localStorage.setItem('bilhao_save_' + this.key, JSON.stringify(S)); } catch (e) {} backupSoon(); },
   fresh: function (player, prize) { S = newState(player, prize); this.save(); return S; },
   wipe: function () { if (this.key) localStorage.removeItem('bilhao_save_' + this.key); S = null; },
 };
@@ -102,6 +103,7 @@ function assetsValue() {
   let t = 0;
   S.assets.forEach(function (a) { if (mine(a)) t += a.value; });
   S.lands.forEach(function (l) { if (!l.owner) t += landValue(l); });
+  (S.corps || []).forEach(function (c) { t += typeof corpValue === 'function' ? corpValue(c) : (c.invested || 0); });
   return t;
 }
 function netWorth() { return liquid() + assetsValue(); }
@@ -179,7 +181,7 @@ function buyCheck(it, to) {
   return null;
 }
 function buy(itemId, opt) {
-  const it = ITEMS[itemId], K = KINDS[it.kind], p = price(it);
+  const it = ITEMS[itemId], K = KINDS[it.kind], p = price(it) * (1 - (typeof saleOff === 'function' ? saleOff() : 0));
   const to = opt.to || null, reg = opt.reg || null;
   const err = buyCheck(it, to);
   if (err) return R(false, err);
@@ -521,65 +523,7 @@ function endMonth() {
   if (HOOKS.month) HOOKS.month(rep);
 }
 
-/* ---------- eventos aleatorios ---------- */
-const ASK_REASONS = [
-  ['quitar o aluguel atrasado', 3e3, 15e3], ['trocar de carro', 40e3, 150e3], ['pagar uma cirurgia', 20e3, 120e3],
-  ['abrir um salão de beleza', 50e3, 200e3], ['fazer intercâmbio', 60e3, 180e3], ['pagar a festa de 15 anos da filha', 30e3, 90e3],
-  ['quitar o cartão de crédito', 5e3, 40e3], ['dar entrada numa casa', 80e3, 300e3], ['comprar uma moto pra trabalhar', 15e3, 30e3],
-];
-function genEvent() {
-  const r = Math.random();
-  const ppl = S.people.filter(function (p) { return true; });
-  if (r < 0.22) {
-    const fake = pick(['sua mãe', 'sua irmã', 'seu primo', 'seu pai']), gamt = Math.round(rnd(3, 25)) * 1000;
-    return { id: uid(), type: 'golpe', title: 'Número desconhecido', icon: 'chat',
-      text: '"Oi, aqui é ' + fake + ', troquei de número! Tô numa emergência, me faz um Pix de ' + short(gamt) + ' agora?"',
-      amt: gamt };
-  }
-  if (false) {
-    const amt = Math.round(rnd(5, 60)) * 1000;
-    return { id: uid(), type: 'primo', title: 'Parente que você nem conhecia', icon: 'users',
-      text: 'Um "primo de terceiro grau" apareceu dizendo que sempre te amou e pediu ' + short(amt) + '.', amt: amt, nm: pick(['Josivaldo', 'Creuza', 'Edileusa', 'Valdisney', 'Rosicleide', 'Gilmar']) };
-  }
-  const fr = ppl.filter(function (p) { return p.group !== 'familia'; });
-  if (!fr.length) return null;
-  const p = pick(fr);
-  if (r < 0.55) {
-    const amt = Math.round(rnd(1, 20)) * 25000;
-    return { id: uid(), type: 'deal', pid: p.id, title: p.name + ' tem uma ideia de negócio', icon: 'briefcase',
-      text: p.name + ' quer abrir ' + pick(['uma hamburgueria', 'uma loja de roupas', 'um app de delivery', 'uma marca de açaí', 'uma barbearia', 'uma criacao de tilápia']) + ' e pede ' + short(amt) + ' de investimento. Pode dar lucro... ou não.', amt: amt };
-  }
-  return null;
-  return { id: uid(), type: 'ask', pid: p.id, title: p.name + ' pediu ajuda', icon: 'hand', text: p.name + ' (' + p.rel + ') pediu ' + short(amt) + ' para ' + rs[0] + '.', amt: amt };
-}
-function resolveEvent(e, yes) {
-  S.events = S.events.filter(function (x) { return x.id !== e.id; });
-  if (e.type === 'golpe') {
-    if (!yes) { log('Escapou de um golpe do Pix', 0, 'event'); return R(true, 'Boa! Era golpe. Nunca faça Pix sem confirmar por ligação.'); }
-    if (!chargeAuto(e.amt)) return R(false, 'Sem saldo... ainda bem.');
-    S.stats.scams += e.amt; log('Caiu no golpe do Pix', -e.amt, 'fine');
-    return R(false, 'Era golpe! Você perdeu ' + short(e.amt) + '.');
-  }
-  if (e.type === 'primo') {
-    if (!yes) return R(true, 'Você ignorou o primo. Ele postou indireta no Facebook.');
-    const p = addPerson({ name: e.nm, rel: 'Primo distante', group: 'familia' });
-    return pix(p.id, e.amt, 'conta');
-  }
-  const p = person(e.pid);
-  if (!p) return R(true, 'Ok.');
-  if (!yes) { p.happy = Math.max(0, p.happy - 15); return R(true, p.name + ' ficou chateado(a).'); }
-  if (e.type === 'ask') return pix(p.id, e.amt, 'conta');
-  if (e.type === 'deal') {
-    if (!chargeAuto(e.amt)) return R(false, 'Saldo insuficiente.');
-    const roll = Math.random();
-    const mult = roll < 0.35 ? rnd(1.5, 3) : roll < 0.7 ? rnd(0.3, 1) : 0;
-    S.deals.push({ who: p.name, amt: e.amt, mult: mult, until: S.day + S.cfg.monthDays * Math.round(rnd(2, 4)) });
-    p.happy = Math.min(100, p.happy + 20);
-    log('Investiu no negócio de ' + p.name, -e.amt, 'deal');
-    return R(true, 'Você virou sócio(a) de ' + p.name + '! Resultado em alguns meses.');
-  }
-  return R(true, 'Ok.');
-}
+/* eventos aleatorios: ver events.js */
 
 /* ---------- projecao (simulador) ---------- */
 function project(months, extraMonthly) {
@@ -830,4 +774,34 @@ function offlineCatchUp(maxMonths, minPerDay) {
   S.cfg.events = ev; Object.assign(HOOKS, h);
   S.lastSeen = Date.now();
   return { away: away, days: days, months: months, yields: yields, paid: paid, nw: netWorth() - before.nw, invNow: invested() };
+}
+
+/* ---------- copia de seguranca (atualizar o app nunca apaga o progresso) ---------- */
+function backupData() {
+  const k = {};
+  for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf('bilhao_') === 0) k[key] = localStorage.getItem(key); }
+  return JSON.stringify({ app: 'bilhao', v: 1, t: Date.now(), k: k });
+}
+let _bkT = 0, _bkTimer = null;
+function backupSoon() {
+  if (!(window.Android && Android.backupWrite)) return;
+  const now = Date.now();
+  if (now - _bkT > 5000) { _bkT = now; try { Android.backupWrite(backupData()); } catch (e) {} return; }
+  clearTimeout(_bkTimer); _bkTimer = setTimeout(function () { _bkT = Date.now(); try { Android.backupWrite(backupData()); } catch (e) {} }, 5000);
+}
+function restoreData(txt, force) {
+  let o; try { o = JSON.parse(txt); } catch (e) { return false; }
+  if (!o || o.app !== 'bilhao' || !o.k) return false;
+  Object.keys(o.k).forEach(function (key) { if (key.indexOf('bilhao_') === 0 && (force || localStorage.getItem(key) == null)) localStorage.setItem(key, o.k[key]); });
+  return true;
+}
+/* se o WebView perdeu os dados (reinstalacao, limpeza), recupera do arquivo do app */
+function restoreIfEmpty() {
+  try {
+    let has = false;
+    for (let i = 0; i < localStorage.length; i++) if ((localStorage.key(i) || '').indexOf('bilhao_save_') === 0) has = true;
+    if (has || !(window.Android && Android.backupRead)) return false;
+    const t = Android.backupRead();
+    return t ? restoreData(t, false) : false;
+  } catch (e) { return false; }
 }

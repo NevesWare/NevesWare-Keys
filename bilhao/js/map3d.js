@@ -614,10 +614,14 @@ function drawMap() {
   const list = mapList();
   if (!UI.mapSel || !list.some(function (x) { return x.k === UI.mapSel; })) UI.mapSel = list.length ? list[0].k : null;
   V.innerHTML = '<div class="m3-wrap"><div class="map-top glass" id="mtop"></div>' +
-    '<div class="m3-strip" id="mstrip"></div>' +
+    '<div class="m3-row"><div class="m3-strip" id="mstrip"></div><div class="m3-fix"><button class="m3-fb" id="m3new" style="--c:#ffc94d">' + ic('plus') + '<small>Terreno</small></button><button class="m3-fb" id="m3all" style="--c:#7cc4ff">' + ic('grid') + '<small>Todos</small></button><button class="m3-fb" id="m3emp" style="--c:#a78bfa">' + ic('building2') + '<small>Empresas</small></button></div></div>' +
     '<div class="m3-stage"><canvas id="m3"></canvas><div class="m3-tag" id="m3tag"></div><div class="m3-help">Arraste para girar · pinça para zoom · toque duplo centraliza</div></div>' +
     '<div class="m3-acts" id="m3acts"></div></div>';
   UI.m3 = new Scene3D($('#m3'), { spin: true, onTap: mapTap });
+  $('#m3new').onclick = function () { SFX.play('tap'); openBuyLand(); };
+  $('#m3all').onclick = function () { SFX.play('tap'); openAllProps(); };
+  $('#m3emp').onclick = function () { SFX.play('tap'); openPhone('empresas'); };
+  dragScroll($('#mstrip'));
   mapRefresh(true);
 }
 function drawMapSoft() { if ($('#m3') && UI.m3 && !UI.m3.dead) mapRefresh(false); }
@@ -629,11 +633,14 @@ function mapRefresh(first) {
     const E = ENV[x.env] || ENV.city;
     return '<button class="m3-card' + (x.k === UI.mapSel ? ' on' : '') + '" data-k="' + x.k + '"><i>' + ic(x.t === 'land' ? 'map' : 'home') + '</i><span><b>' + esc(x.n) + '</b><small>' + x.sub + '</small><em>' + ic(E.ic) + E.n + ' · ' + short(x.v) + '</em></span></button>';
   }).join('') + '<button class="m3-card add" data-k="new"><i>' + ic('plus') + '</i><span><b>Comprar terreno</b><small>escolha cidade, praia, serra...</small></span></button>';
+  const ab = $('#m3all'); if (ab) ab.querySelector('small').textContent = 'Todos · ' + list.length;
   $('#mstrip').onclick = function (e) {
+    if ($('#mstrip')._dragged) return;
     const b = e.target.closest('[data-k]'); if (!b) return; SFX.play('tap');
     if (b.dataset.k === 'new') return openBuyLand();
     UI.mapSel = b.dataset.k; UI.m3._first = true; mapRefresh(true);
   };
+  if (first) { const on = $('#mstrip .m3-card.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   const sc = UI.m3;
   if (!cur) {
     sceneEmpty(sc, 1000, 'Balneário Camboriú');
@@ -685,4 +692,30 @@ function open3D(title, sub, fill) {
   const sc = new Scene3D(w.querySelector('.m3c'), { spin: true });
   fill(sc, w.querySelector('.m3-info'));
   return w;
+}
+
+/* arrastar a faixa com o dedo ou o mouse (sem limite de cards) */
+function dragScroll(el) {
+  if (!el || el._ds) return; el._ds = true;
+  let st = null;
+  el.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') return; st = { x: e.clientX, l: el.scrollLeft, m: 0 }; el._dragged = false; });
+  el.addEventListener('pointermove', function (e) { if (!st) return; const dx = e.clientX - st.x; st.m = Math.max(st.m, Math.abs(dx)); if (st.m > 6) { el.scrollLeft = st.l - dx; el._dragged = true; } });
+  window.addEventListener('pointerup', function () { if (!st) return; st = null; setTimeout(function () { el._dragged = false; }, 30); });
+  el.addEventListener('wheel', function (e) { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+}
+/* todos os imoveis e terrenos numa grade */
+function openAllProps() {
+  const list = mapList();
+  const tot = list.reduce(function (s, x) { return s + (x.v || 0); }, 0);
+  const w = sheet({ title: 'Todos os seus imóveis', sub: list.length + ' no total · ' + short(tot), icon: 'grid', color: '#7cc4ff', cls: 'tall', pause: true,
+    body: '<div class="ap-grid">' + list.map(function (x) {
+      const E = ENV[x.env] || ENV.city;
+      return '<button class="ap-card" data-k="' + x.k + '" style="--c:' + (x.t === 'land' ? '#6ee7a8' : '#7cc4ff') + '"><i>' + ic(x.t === 'land' ? 'map' : 'home') + '</i><b>' + esc(x.n) + '</b><small>' + x.sub + '</small><em>' + ic(E.ic) + E.n + '</em><u class="hv">' + short(x.v) + '</u></button>';
+    }).join('') + '<button class="ap-card add" data-k="new" style="--c:#ffc94d"><i>' + ic('plus') + '</i><b>Comprar terreno</b><small>cidade, praia, serra, campo...</small></button></div>' });
+  w.body.onclick = function (e) {
+    const b = e.target.closest('[data-k]'); if (!b) return; SFX.play('tap'); closeSheet(w);
+    if (b.dataset.k === 'new') return openBuyLand();
+    UI.mapSel = b.dataset.k; if (UI.view !== 'map') return setView('map');
+    if (UI.m3) UI.m3._first = true; mapRefresh(true);
+  };
 }

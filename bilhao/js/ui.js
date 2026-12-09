@@ -7,6 +7,7 @@ function fmtInt(v) { return Math.round(v).toLocaleString('pt-BR'); }
 function parseAmt(s) { const d = String(s).replace(/\D/g, ''); return d ? parseInt(d, 10) : 0; }
 function initials(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); }
 
+restoreIfEmpty(); // recupera o progresso do arquivo do app se o WebView foi limpo
 const PREFS = window.PREFS = (function () {
   const d = { quality: 'alto', fps: false, particles: true, tilt: true, sound: true, haptics: true };
   try { return Object.assign(d, JSON.parse(localStorage.getItem('bilhao_prefs') || '{}')); } catch (e) { return d; }

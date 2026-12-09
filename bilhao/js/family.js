@@ -407,7 +407,7 @@ function giftMenu(assetId, after) {
   const m = sheet({ title: esc(a.name), sub: 'Presente de ' + esc(from ? from.name : '?'), icon: KINDS[a.kind].icon, color: NODE_COLOR(a.item), cls: 'dlg', pause: true,
     body: '<div class="stat-grid two"><div class="st glass"><small>Valor hoje</small><b>' + short(a.value) + '</b></div><div class="st glass"><small>Você pagou</small><b>' + short(a.paid) + '</b></div></div>' +
       '<button class="row-item btnish" data-g="back" style="--c:#ffc94d">' + ic('undo') + '<span>Pegar de volta<small>Volta pra você (ele(a) fica chateado(a))</small></span>' + ic('chevR') + '</button>' +
-      (S.people.length > 1 ? '<button class="row-item btnish" data-g="move" style="--c:#a78bfa">' + ic('swap') + '<span>Passar para outra pessoa<small>Ela vira a dona</small></span>' + ic('chevR') + '</button>' : '') });
+      '' });
   m.body.onclick = function (e) {
     const g = e.target.closest('[data-g]'); if (!g) return;
     if (g.dataset.g === 'back') { const r = takeBack(assetId); res(r); if (r.ok) { closeSheet(m); after(); } }

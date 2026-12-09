@@ -23,15 +23,16 @@ function seg(name, opts, cur, extra) { return '<div class="seg wide bz-seg">' + 
 function openBiz(key) {
   let r = bizRef(key); if (!r) return;
   const d0 = bzDef(r), who = r.pb ? r.p.name : r.owner ? pname(r.owner) : null;
-  const w = sheet({ title: d0.n, sub: (r.pb ? 'Negócio de ' + esc(who) : (r.l.city + (who ? ' · de ' + esc(who) : ' · seu'))), icon: d0.ic, color: d0.c, cls: 'tall bz', pause: true, body: '' });
+  const w = sheet({ title: r.c ? esc(r.c.name) : d0.n, sub: r.c ? d0.n + ' · ' + esc(r.c.city) : (r.pb ? 'Negócio de ' + esc(who) : (r.l.city + (who ? ' · de ' + esc(who) : ' · seu'))), icon: d0.ic, color: d0.c, cls: 'tall bz', pause: true, body: '' });
   function draw() {
     r = bizRef(key); if (!r) return closeSheet(w);
-    const o = r.pb || r.b, d = bzDef(r), m = bzM(o), c = bzCalc(d, m, {}), costs = c.cogs + c.staff + c.fixed + c.mkt + c.tax;
+    const o = bzObj(r), d = bzDef(r), m = bzM(o), c = bzCalc(d, m, {}), costs = c.cogs + c.staff + c.fixed + c.mkt + c.tax + (c.mgr || 0);
     const margin = c.rev ? c.profit / c.rev * 100 : 0;
     const mineShare = r.pb ? (r.pb.share || 0) : 100;
     let h = '<section class="bz-hero" style="--c:' + d.c + '"><small>Lucro previsto por mês</small><div class="bk-amt ' + (c.profit >= 0 ? '' : 'neg') + ' hv">' + (c.profit >= 0 ? '+' : '−') + money(Math.abs(c.profit)) + '</div>' +
       '<div class="iv-kpis"><span><small>' + ic('trend') + 'Vende</small><b class="hv">' + short(c.rev) + '</b></span><span><small>' + ic('cart') + 'Gasta</small><b class="down hv">' + short(costs) + '</b></span><span><small>Margem</small><b class="' + (margin >= 0 ? 'up' : 'down') + '">' + margin.toFixed(0) + '%</b></span></div>' +
-      '<div class="iv-kpis"><span><small>Mês passado</small><b class="' + ((o.last || 0) >= 0 ? 'up' : 'down') + ' hv">' + (o.last != null ? short(o.last) : '—') + '</b></span><span><small>Já lucrou</small><b class="up hv">' + short(o.earned || 0) + '</b></span><span><small>' + (r.pb ? 'Sua parte' : 'Equipe') + '</small><b>' + (r.pb ? mineShare + '%' : c.staffN + ' pessoas') + '</b></span></div>' +
+      '<div class="iv-kpis"><span><small>Mês passado</small><b class="' + ((o.last || 0) >= 0 ? 'up' : 'down') + ' hv">' + (o.last != null ? short(o.last) : '—') + '</b></span><span><small>Já lucrou</small><b class="up hv">' + short(o.earned || 0) + '</b></span><span><small>' + (r.pb ? 'Sua parte' : r.c ? 'Valor de mercado' : 'Equipe') + '</small><b class="hv">' + (r.pb ? mineShare + '%' : r.c ? short(corpValue(r.c)) : c.staffN + ' pessoas') + '</b></span></div>' +
+      (r.c ? '<div class="bz-tags"><span>' + ic('building2') + CORP_SIZE[m.lv - 1] + '</span><span>' + ic('users') + c.staffN + ' funcionários</span>' + (m.mgr ? '<span>' + ic('user') + 'Gerente</span>' : '') + (r.c.inv ? '<span>' + ic('briefcase') + 'Fundo tem ' + r.c.inv + '%</span>' : '') + (fame() > 5 ? '<span>' + ic('star') + 'Sua fama vende +' + Math.round(fame() / 4) + '%</span>' : '') + '</div>' : '') +
       '<div class="bz-chart">' + bars(o.hist) + '<small>Lucro dos últimos meses</small></div></section>';
     // capacidade x demanda
     const util = Math.round(c.util * 100), demPct = Math.round(c.demand / Math.max(0.01, c.cap) * 100);
@@ -46,21 +47,33 @@ function openBiz(key) {
       }).join('') + '</section>';
     // custos
     h += '<section class="bk-sec"><div class="bk-t"><b>Para onde vai o dinheiro</b><span class="mute small">' + short(costs) + '/mês</span></div>' +
-      [[d.fab ? 'Matéria-prima e fabricação' : 'Mercadoria / insumos', c.cogs, 'box'], ['Equipe · ' + c.staffN + ' pessoas × ' + short(c.sal), c.staff, 'users'], ['Energia, aluguel e manutenção', c.fixed, 'bolt'], ['Marketing', c.mkt, 'sparkle'], ['Impostos (' + Math.round(BZ_TAX * 100) + '% da venda)', c.tax, 'file']].filter(function (x) { return x[1] > 0.5; }).map(function (x) {
+      [[d.fab ? 'Matéria-prima e fabricação' : 'Mercadoria / insumos', c.cogs, 'box'], ['Equipe · ' + c.staffN + ' pessoas × ' + short(c.sal), c.staff, 'users'], ['Energia, aluguel e manutenção', c.fixed, 'bolt'], ['Marketing', c.mkt, 'sparkle'], ['Gerente', c.mgr || 0, 'user'], ['Impostos (' + Math.round(BZ_TAX * 100) + '% da venda)', c.tax, 'file']].filter(function (x) { return x[1] > 0.5; }).map(function (x) {
         return '<div class="bz-cost">' + ic(x[2]) + '<span>' + x[0] + '<em><u style="width:' + (costs ? x[1] / costs * 100 : 0).toFixed(0) + '%"></u></em></span><b class="hv">−' + short(x[1]) + '</b></div>';
       }).join('') + '</section>';
     // gestao
     h += '<section class="bk-sec"><div class="bk-t"><b>Gestão</b><span class="mute small">muda o lucro na hora</span></div>' +
       '<div class="lbl">Preço</div>' + seg('pr', BZ_PRICE, m.pr) +
       '<div class="lbl">Equipe</div>' + seg('st', BZ_STAFF, m.st) +
-      '<div class="lbl">Marketing</div>' + seg('mk', BZ_MKT, m.mk) + '</section>';
+      '<div class="lbl">Marketing</div>' + seg('mk', BZ_MKT, m.mk) +
+      '<div class="lbl">Qualidade dos produtos</div>' + seg('qu', BZ_QU, m.qu) +
+      '<div class="lbl">Salários</div>' + seg('sal', BZ_SAL, m.sal) +
+      (m.sal === 0 ? '<p class="mute small">' + ic('alert') + 'Salário abaixo do mercado aumenta a chance de greve.</p>' : '') +
+      '<button class="set-row" data-x="mgr">' + ic('user') + '<span>Gerente automático<small>Acerta preço, equipe e marketing sozinho todo mês · custa ' + short(15000 + 0.03 * d.inc * (1 + 0.4 * ((m.lv || 1) - 1))) + '/mês</small></span><i class="switch' + (m.mgr ? ' on' : '') + '"></i></button></section>';
     if (d.fab) {
       h += '<section class="bk-sec"><div class="bk-t"><b>Fábrica</b><span class="mute small">investimentos</span></div>' +
         '<div class="lbl">Produto · trocar custa ' + short(bzUpCost(r, 'prod')) + '</div><div class="chips wrap">' + Object.keys(FAB).map(function (k) { return '<button class="chip' + (k === (m.prod || 'roupas') ? ' on' : '') + '" data-prod="' + k + '" style="--c:' + FAB[k].c + '">' + ic(FAB[k].ic) + FAB[k].n + '</button>'; }).join('') + '</div>' +
         upRow('ln', 'Linhas de produção', m.ln + ' de ' + bzMax('ln'), 'Cada linha produz mais e contrata mais gente', 'layers') +
         upRow('au', 'Automação', 'nível ' + m.au + ' de ' + bzMax('au'), 'Menos funcionários e custo menor por peça', 'bolt') + '</section>';
     } else {
-      h += '<section class="bk-sec">' + upRow('lv', 'Ampliar o negócio', 'nível ' + m.lv + ' de ' + bzMax('lv'), 'Atende ~70% mais clientes (equipe e contas crescem)', 'crane') + '</section>';
+      h += '<section class="bk-sec">' + (r.c ? '<div class="bk-t"><b>Tamanho da empresa</b><span class="mute small">' + CORP_SIZE[m.lv - 1] + '</span></div><div class="bz-steps">' + CORP_SIZE.map(function (n, i) { return '<i class="' + (i < m.lv ? 'on' : '') + '"></i>'; }).join('') + '</div>' : '') +
+        upRow('lv', r.c ? (m.lv < 8 ? 'Crescer para ' + CORP_SIZE[m.lv] : 'Tamanho máximo') : 'Ampliar o negócio', r.c ? m.lv + ' de 8' : 'nível ' + m.lv + ' de ' + bzMax('lv', r), 'Atende ~70% mais clientes (equipe e contas crescem)', 'crane') + '</section>';
+    }
+    if (r.c) {
+      h += '<section class="bk-sec"><div class="bk-t"><b>Empresa</b><span class="mute small">aberta no mês ' + r.c.sm + '</span></div>' +
+        '<div class="lbl">O lucro cai no</div><div class="src-row">' + BANK_IDS.map(function (k) { return srcChip(k, k === (r.c.dest || 'roxo'), 'dest'); }).join('') + '</div>' +
+        '<p class="mute small">Você já investiu ' + short(r.c.invested || 0) + ' nesta empresa' + (r.c.inv ? ' · um fundo tem ' + r.c.inv + '% e leva essa parte do lucro' : '') + '.</p>' +
+        '<button class="set-row" data-x="rename">' + ic('edit') + '<span>Mudar o nome<small>' + esc(r.c.name) + '</small></span>' + ic('chevR') + '</button>' +
+        '<button class="btn glass danger-t" data-x="csell">' + ic('trash') + 'Vender a empresa · ~' + short(corpValue(r.c) * 0.95) + '</button></section>';
     }
     if (r.pb) {
       h += '<section class="bk-sec"><div class="bk-t"><b>Sociedade</b><span class="mute small">o resto do lucro fica com ' + esc(r.p.name) + '</span></div>' +
@@ -71,26 +84,30 @@ function openBiz(key) {
     w.setBody(h);
   }
   function upRow(k, t, cur, d, i) {
-    const mx = bzM(r.pb || r.b)[k] >= bzMax(k);
+    const mx = bzM(bzObj(r))[k] >= bzMax(k, r);
     return '<button class="row-item btnish bz-up" data-up="' + k + '"' + (mx ? ' disabled' : '') + '>' + ic(i) + '<span>' + t + ' · ' + cur + '<small>' + d + '</small></span><b>' + (mx ? 'Máximo' : short(bzUpCost(r, k))) + '</b></button>';
   }
   w.body.onclick = function (e) {
     const t = e.target.closest('button'); if (!t || t.disabled) return;
     const ds = t.dataset, before = bzExpect(r);
-    if (ds.pr != null || ds.st != null || ds.mk != null) {
-      const k = ds.pr != null ? 'pr' : ds.st != null ? 'st' : 'mk';
+    if (ds.pr != null || ds.st != null || ds.mk != null || ds.qu != null || ds.sal != null) {
+      const k = ds.pr != null ? 'pr' : ds.st != null ? 'st' : ds.mk != null ? 'mk' : ds.qu != null ? 'qu' : 'sal';
       bzSet(r, k, +ds[k]); SFX.play('tap');
       const after = bzExpect(r), dl = after - before;
       if (Math.abs(dl) > 1) toast('Lucro previsto: ' + (dl >= 0 ? '+' : '−') + short(Math.abs(dl)) + '/mês', dl >= 0 ? 'ok' : 'err');
       G.save(); draw(); drawMapSoft(); return;
     }
+    if (ds.x === 'mgr') { const m0 = bzM(bzObj(r)); m0.mgr = !m0.mgr; if (m0.mgr) bzAutoTune(r); SFX.play('tap'); toast(m0.mgr ? 'Gerente contratado: ele ajusta tudo sozinho todo mês.' : 'Gerente dispensado.', 'info'); G.save(); draw(); drawMapSoft(); return; }
+    if (ds.dest) { r.c.dest = ds.dest; SFX.play('tap'); G.save(); draw(); return; }
+    if (ds.x === 'rename') return askText({ title: 'Nome da empresa', value: r.c.name, max: 28, fieldIcon: 'building2', ok: function (v) { r.c.name = v; G.save(); w.querySelector('.sh-t b').textContent = v; draw(); if (PH) phoneRefresh(); } });
+    if (ds.x === 'csell') return confirmBox({ title: 'Vender ' + esc(r.c.name) + '?', text: 'Você recebe ~' + money(corpValue(r.c) * 0.95) + ' na conta. Não dá pra desfazer.', danger: true, okLabel: 'Vender', onOk: function () { res(corpSell(r.c.id)); closeSheet(w); refresh(); if (PH) phoneRefresh(); } });
     if (ds.sh != null) { r.pb.share = +ds.sh; SFX.play('tap'); G.save(); draw(); return; }
     if (ds.up) {
       const cost = bzUpCost(r, ds.up);
       return confirmBox({ title: ds.up === 'ln' ? 'Nova linha de produção?' : ds.up === 'au' ? 'Investir em automação?' : 'Ampliar o negócio?', text: 'Custa ' + money(cost) + '. Sai da sua conta.', okLabel: 'Investir', onOk: function () { if (res(bzUpgrade(r, ds.up))) { SFX.play('coin'); G.save(); draw(); refresh(); } } });
     }
     if (ds.prod) {
-      if (ds.prod === (bzM(r.b).prod || 'roupas')) return;
+      if (ds.prod === (bzM(bzObj(r)).prod || 'roupas')) return;
       return confirmBox({ title: 'Produzir ' + FAB[ds.prod].n + '?', text: 'Trocar as máquinas custa ' + money(bzUpCost(r, 'prod')) + '.', okLabel: 'Trocar', onOk: function () { if (res(bzUpgrade(r, 'prod', ds.prod))) { G.save(); draw(); refresh(); } } });
     }
     if (ds.x === 'sell') return confirmBox({ title: 'Vender o negócio?', text: esc(r.p.name) + ' recebe metade do valor do negócio.', danger: true, okLabel: 'Vender', onOk: function () { res(closeBizFor(r.p.id, r.pb.id)); closeSheet(w); refreshPeople(); } });

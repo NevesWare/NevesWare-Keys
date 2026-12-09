@@ -59,60 +59,64 @@ const BZ_TAX = 0.08;
 /* ---------- modelo economico ---------- */
 /* def: { inc, g:[[n,p,c,w]], staff:[n,sal], fx, mk?, season?, fab? } */
 function bzDef(ref) {
+  if (ref.c) { const T = CORPS[ref.c.t]; if (!T) return null; const cm = corpCityMul(ref.c.t, ref.c.ci); return { n: T.n, ic: T.ic, c: T.c, inc: T.inc, g: T.g, staff: T.staff, fx: T.fx, cost: T.cost * cm.cost, dm: cm.dem, risk: T.risk || 0, corp: true }; }
   if (ref.pb) { const P = PBIZ[ref.pb.t]; return { n: P.n, ic: P.ic, c: P.c, inc: P.inc, g: P.g, staff: P.staff, fx: P.fx, cost: P.cost }; }
   const b = ref.b, B = BUILD[b.t];
   if (b.t === 'fabrica') { const F = FAB[(b.m && b.m.prod) || 'roupas']; return { n: B.n + ' · ' + F.n, ic: F.ic, c: F.c, inc: B.inc, g: F.g, staff: FAB_STAFF, fx: FAB_FX, mk: F.mk, season: F.season, fab: true, cost: B.cost }; }
   const G0 = BIZ_GOODS[b.t]; if (!G0) return null;
   return { n: B.n, ic: B.icon, c: B.c, inc: B.inc, g: G0.g, staff: G0.staff, fx: G0.fx, cost: B.cost };
 }
-function bzM(o) { o.m = o.m || {}; const m = o.m; if (m.pr == null) m.pr = 1; if (m.st == null) m.st = 1; if (m.mk == null) m.mk = 0; if (!m.lv) m.lv = 1; if (!m.ln) m.ln = 1; if (m.au == null) m.au = 0; return m; }
+function bzM(o) { o.m = o.m || {}; const m = o.m; if (m.pr == null) m.pr = 1; if (m.st == null) m.st = 1; if (m.mk == null) m.mk = 0; if (!m.lv) m.lv = 1; if (!m.ln) m.ln = 1; if (m.au == null) m.au = 0; if (m.qu == null) m.qu = 1; if (m.sal == null) m.sal = 1; return m; }
 function bzCalc(def, m, opt) {
   opt = opt || {};
   const tax = BZ_TAX, F = def.staff[0] * def.staff[1] + def.fx * def.inc;
   const gm = def.g.reduce(function (s, g) { return s + g[3] * (g[1] * (1 - tax) - g[2]); }, 0);
   const kq = (def.inc + F) / Math.max(1, gm);
-  const P = BZ_PRICE[m.pr], ST = BZ_STAFF[m.st], MK = BZ_MKT[m.mk];
+  const P = BZ_PRICE[m.pr], ST = BZ_STAFF[m.st], MK = BZ_MKT[m.mk], QU = BZ_QU[m.qu == null ? 1 : m.qu], SA = BZ_SAL[m.sal == null ? 1 : m.sal];
+  const extra = QU.d * SA.sv * (m.mgr ? 1.03 : 1) * (1 + fame() / 400) * (def.dm || 1) * (opt.boost || 1);
   const mon = ((opt.month != null ? opt.month : month()) - 1) % 12 + 1;
   const season = def.season && def.season[mon] || 1;
   let cap, dem, staffMul, fixMul;
   if (def.fab) {
     cap = m.ln * ST.cap * (1 + 0.08 * m.au);
-    dem = def.mk * Math.pow(1 / P.m, 3) * MK.d * season * ST.sv;
+    dem = def.mk * Math.pow(1 / P.m, 3 * QU.el) * MK.d * season * ST.sv * extra;
     staffMul = (1 + 0.6 * (m.ln - 1)) * ST.cost * (1 - 0.18 * m.au); fixMul = 1 + 0.35 * (m.ln - 1);
   } else {
     const lv = 1 + 0.7 * (m.lv - 1);
     cap = 1.15 * lv * ST.cap;
-    dem = lv * Math.pow(1 / P.m, 1.8) * MK.d * season * ST.sv;
+    dem = lv * Math.pow(1 / P.m, 1.8 * QU.el) * MK.d * season * ST.sv * extra;
     staffMul = ST.cost * (1 + 0.6 * (m.lv - 1)); fixMul = 1 + 0.5 * (m.lv - 1);
   }
   if (opt.luck) dem *= opt.luck;
   const sold = Math.max(0, Math.min(dem, cap));
   const baseRev = def.g.reduce(function (s, g) { return s + g[3] * kq * g[1]; }, 0);
-  const uc = def.fab ? 1 - 0.03 * m.au : 1;
+  const uc = (def.fab ? 1 - 0.03 * m.au : 1) * QU.c;
   const items = def.g.map(function (g) {
     const q = g[3] * kq * sold, rev = q * g[1] * P.m, cogs = q * g[2] * uc;
     return { n: g[0], q: q, p: g[1] * P.m, c: g[2] * uc, rev: rev, cogs: cogs, prof: rev * (1 - tax) - cogs };
   });
   const rev = items.reduce(function (s, x) { return s + x.rev; }, 0), cogs = items.reduce(function (s, x) { return s + x.cogs; }, 0);
   const staffN = Math.max(1, Math.round(def.staff[0] * (def.fab ? (1 + 0.6 * (m.ln - 1)) * (1 - 0.18 * m.au) : (1 + 0.6 * (m.lv - 1))) * (m.st === 0 ? 0.75 : m.st === 2 ? 1.3 : 1)));
-  const staff = def.staff[0] * def.staff[1] * staffMul, fixed = def.fx * def.inc * fixMul, mkt = MK.c * baseRev, taxes = rev * tax;
-  return { items: items, rev: rev, cogs: cogs, staff: staff, staffN: staffN, sal: def.staff[1], fixed: fixed, mkt: mkt, tax: taxes, profit: rev - cogs - staff - fixed - mkt - taxes,
+  const staff = def.staff[0] * def.staff[1] * staffMul * SA.c, fixed = def.fx * def.inc * fixMul, mkt = MK.c * baseRev, taxes = rev * tax;
+  const mgr = m.mgr ? 15000 + 0.03 * def.inc * (1 + 0.4 * (m.lv - 1)) : 0;
+  return { items: items, rev: rev, cogs: cogs, staff: staff, staffN: staffN, sal: def.staff[1] * SA.c, fixed: fixed, mkt: mkt, tax: taxes, mgr: mgr, profit: rev - cogs - staff - fixed - mkt - taxes - mgr,
     util: cap > 0 ? sold / cap : 0, demand: dem, cap: cap, season: season, lost: Math.max(0, dem - cap) };
 }
-function bzExpect(ref) { const d = bzDef(ref); if (!d) return 0; return bzCalc(d, bzM(ref.pb || ref.b), {}).profit; }
+function bzObj(ref) { return ref.pb || ref.b || ref.c; }
+function bzExpect(ref) { const d = bzDef(ref); if (!d) return 0; return bzCalc(d, bzM(bzObj(ref)), {}).profit; }
 /* custos de melhorias */
 function bzUpCost(ref, what) {
-  const d = bzDef(ref), m = bzM(ref.pb || ref.b);
+  const d = bzDef(ref), m = bzM(bzObj(ref));
   if (what === 'lv') return d.cost * 0.5 * m.lv;
   if (what === 'ln') return d.cost * 0.35 * m.ln;
   if (what === 'au') return 6 * M * (m.au + 1);
   if (what === 'prod') return 1.5 * M;
   return 0;
 }
-function bzMax(what) { return what === 'lv' ? 5 : what === 'ln' ? 6 : what === 'au' ? 3 : 0; }
+function bzMax(what, ref) { return what === 'lv' ? (ref && ref.c ? 8 : 5) : what === 'ln' ? 6 : what === 'au' ? 3 : 0; }
 /* quem paga as melhorias: negocio de terreno seu = voce; negocio da pessoa = voce tambem (presente) */
 function bzUpgrade(ref, what, val) {
-  const m = bzM(ref.pb || ref.b);
+  const m = bzM(bzObj(ref));
   if (what === 'prod') {
     if (m.prod === val) return R(false, 'Já produz isso.');
     const c = bzUpCost(ref, 'prod');
@@ -120,57 +124,69 @@ function bzUpgrade(ref, what, val) {
     m.prod = val; log('Fábrica mudou para ' + FAB[val].n, -c, 'land');
     return R(true, 'Fábrica agora produz ' + FAB[val].n + '.');
   }
-  if (m[what] >= bzMax(what)) return R(false, 'Já está no máximo.');
+  if (m[what] >= bzMax(what, ref)) return R(false, 'Já está no máximo.');
   const c = bzUpCost(ref, what);
   if (!chargeAuto(c)) return R(false, 'Saldo insuficiente (' + short(c) + ').');
   m[what]++;
   const nm = what === 'lv' ? 'Ampliou ' : what === 'ln' ? 'Nova linha de produção · ' : 'Automação · ';
-  log(nm + bzDef(ref).n + (ref.pb ? ' (' + pname(ref.p.id) + ')' : ''), -c, ref.pb ? 'gift' : 'land');
+  log(nm + (ref.c ? ref.c.name : bzDef(ref).n) + (ref.pb ? ' (' + pname(ref.p.id) + ')' : ''), -c, ref.pb ? 'gift' : 'land');
+  if (ref.c) ref.c.invested = (ref.c.invested || 0) + c;
   if (ref.pb) { ref.pb.inv = (ref.pb.inv || 0) + c; ref.p.received += c; S.stats.given += c; }
-  return R(true, what === 'lv' ? 'Negócio ampliado para o nível ' + m.lv + '!' : what === 'ln' ? 'Agora são ' + m.ln + ' linhas de produção!' : 'Automação nível ' + m.au + '!');
+  return R(true, what === 'lv' ? (ref.c ? ref.c.name + ' agora é: ' + CORP_SIZE[m.lv - 1] + '!' : 'Negócio ampliado para o nível ' + m.lv + '!') : what === 'ln' ? 'Agora são ' + m.ln + ' linhas de produção!' : 'Automação nível ' + m.au + '!');
 }
-function bzSet(ref, k, v) { bzM(ref.pb || ref.b)[k] = v; }
+function bzSet(ref, k, v) { bzM(bzObj(ref))[k] = v; }
 function bzHist(o, v) { o.hist = o.hist || []; o.hist.push(Math.round(v)); if (o.hist.length > 24) o.hist.shift(); o.last = v; o.earned = (o.earned || 0) + v; }
 /* lista de todos os negocios (terrenos seus, terrenos doados e negocios das pessoas) */
 function allBiz() {
   const out = [];
   S.lands.forEach(function (l) { l.builds.forEach(function (b) { if (b.ready && BUILD[b.t].inc) out.push({ l: l, b: b, owner: l.owner || null }); }); });
+  (S.corps || []).forEach(function (c) { out.push({ c: c, owner: null }); });
   S.people.forEach(function (p) { (p.biz || []).forEach(function (pb) { out.push({ p: p, pb: pb, owner: p.id }); }); });
   return out;
 }
 function bizRef(key) {
   const s = key.split(':');
+  if (s[0] === 'C') { const c = corpById(s[1]); return c ? { c: c, owner: null } : null; }
   if (s[0] === 'L') { const l = S.lands.find(function (x) { return x.id === s[1]; }); const b = l && l.builds.find(function (x) { return x.id === s[2]; }); return b ? { l: l, b: b, owner: l.owner || null } : null; }
   const p = person(s[1]), pb = p && (p.biz || []).find(function (x) { return x.id === s[2]; });
   return pb ? { p: p, pb: pb, owner: p.id } : null;
 }
-function bizKey(r) { return r.pb ? 'P:' + r.p.id + ':' + r.pb.id : 'L:' + r.l.id + ':' + r.b.id; }
+function bizKey(r) { return r.c ? 'C:' + r.c.id : r.pb ? 'P:' + r.p.id + ':' + r.pb.id : 'L:' + r.l.id + ':' + r.b.id; }
 
 /* ---------- fechamento: negocios ---------- */
 function bizMonth(rep) {
-  rep.inc = 0; rep.bizLoss = 0; rep.share = 0;
+  rep.inc = 0; rep.bizLoss = 0; rep.share = 0; rep.landInc = 0;
+  if (S.fame) S.fame = Math.max(0, S.fame - 1.5);
   allBiz().forEach(function (r) {
     const d = bzDef(r); if (!d) return;
-    const luck = rnd(0.82, 1.18) * (Math.random() < 0.04 ? 0.5 : 1) * (Math.random() < 0.04 ? 1.5 : 1);
-    const c = bzCalc(d, bzM(r.pb || r.b), { luck: luck }), v = c.profit;
-    const o = r.pb || r.b;
+    const o = bzObj(r), m = bzM(o);
+    if (m.mgr) bzAutoTune(r);
+    const sp = 0.09 + (d.risk || 0) * 0.3;
+    const luck = Math.max(0.05, rnd(1 - sp, 1 + sp)) * (Math.random() < 0.04 ? 0.5 : 1) * (Math.random() < 0.04 ? 1.5 : 1);
+    const c = bzCalc(d, m, { luck: luck, boost: o.boost || 1 }), v = c.profit;
+    delete o.boost;
     bzHist(o, v); o.lastRev = c.rev;
+    if (r.c) {
+      const mineV = v > 0 ? v * (1 - (r.c.inv || 0) / 100) : v;
+      if (mineV >= 0) { bankAdd(r.c.dest || 'roxo', mineV); rep.inc += mineV; S.stats.income += mineV; log('Lucro de ' + r.c.name + ' → ' + BANKS[r.c.dest || 'roxo'].short, mineV, 'income'); }
+      else { rep.bizLoss += -mineV; if (!charge(-mineV, r.c.dest || 'roxo') && !chargeAuto(-mineV)) S.conta += mineV; log('Prejuízo · ' + r.c.name, mineV, 'cost'); }
+      return;
+    }
     if (r.pb) {
       const share = (r.pb.share || 0) / 100, mineV = v > 0 ? v * share : 0, his = v - mineV;
       if (mineV > 0) { S.conta += mineV; rep.share += mineV; r.pb.paid = (r.pb.paid || 0) + mineV; S.stats.income += mineV; log('Sua parte (' + r.pb.share + '%) · ' + d.n + ' de ' + r.p.name, mineV, 'income'); }
       pWallet(r.p, his, 'biz');
     } else if (r.owner) {
       pWallet(person(r.owner) || { wallet: 0 }, v, 'biz');
-    } else if (v >= 0) { rep.inc += v; }
+    } else if (v >= 0) { rep.inc += v; rep.landInc = (rep.landInc || 0) + v; }
     else { rep.bizLoss += -v; if (!chargeAuto(-v)) S.conta += v; log('Prejuízo · ' + d.n + ' (' + r.l.city + ')', v, 'cost'); }
   });
-  S.conta += rep.inc; S.stats.income += rep.inc;
-  if (rep.inc > 0) log('Lucro dos seus negócios', rep.inc, 'income');
+  if (rep.landInc > 0) { S.conta += rep.landInc; S.stats.income += rep.landInc; log('Lucro dos negócios nos seus terrenos', rep.landInc, 'income'); }
   if (rep.bizLoss) rep.notes.push('Algum negócio deu prejuízo este mês (' + short(rep.bizLoss) + '). Veja preço, equipe e marketing no mapa.');
 }
 function businessIncome() {
   let t = 0;
-  allBiz().forEach(function (r) { if (!r.owner) t += bzExpect(r); else if (r.pb && r.pb.share) t += Math.max(0, bzExpect(r)) * r.pb.share / 100; });
+  allBiz().forEach(function (r) { if (!r.owner) t += bzExpect(r) * (r.c && r.c.inv ? 1 - r.c.inv / 100 : 1); else if (r.pb && r.pb.share) t += Math.max(0, bzExpect(r)) * r.pb.share / 100; });
   return t;
 }
 
@@ -317,14 +333,6 @@ function personMonth(p, rep) {
         p.wallet -= PBIZ[t].cost; p.spentAi = (p.spentAi || 0) + PBIZ[t].cost;
         p.biz = p.biz || []; p.biz.push({ id: uid(), t: t, since: S.day, sm: month(), inv: 0, own: PBIZ[t].cost, earned: 0, paid: 0, share: 0, hist: [], m: { pr: 1, st: 1, mk: 0, lv: 1 }, byAi: true });
         pFeed(p, 'Abriu o próprio negócio: ' + PBIZ[t].n, -PBIZ[t].cost, 'store'); did.push(p.name + ' abriu um(a) ' + PBIZ[t].n);
-      }
-    }
-    // ajuda os filhos
-    if (p.wallet > 200 * k && Math.random() < P.give * 0.3) {
-      const kids = S.people.filter(function (q) { return q.parent === p.id || q.parent2 === p.id; });
-      if (kids.length) {
-        const q = kids[Math.floor(Math.random() * kids.length)], v = Math.round(p.wallet * 0.03 / 100) * 100;
-        if (v > 0) { p.wallet -= v; q.wallet = (q.wallet || 0) + v; pFeed(p, 'Deu um Pix para ' + q.name, -v, 'pix'); pFeed(q, 'Ganhou um Pix de ' + p.name, v, 'pix'); did.push(p.name + ' ajudou ' + q.name + ' com ' + short(v)); }
       }
     }
   }
