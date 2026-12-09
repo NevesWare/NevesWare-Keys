@@ -11,8 +11,7 @@ function payBox(o) {
     const ok = bankBal(st.src) >= o.cost;
     w.setBody('<div class="ev-amt">' + money(o.cost) + '</div>' + (o.html || '') +
       '<div class="lbl">Pagar com</div><div class="src-row">' + all.map(function (k) { return srcChip(k, k === st.src); }).join('') + '</div>' +
-      (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Saldo insuficiente em ' + srcName(st.src) + '</div>'));
-    w.querySelector('[data-ok]').disabled = !ok;
+      (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Falta ' + short(o.cost - bankBal(st.src)) + ' em ' + srcName(st.src) + '. Toque em pagar para juntar com outras contas.</div>'));
   }
   w.body.onclick = function (e) { const s = e.target.closest('[data-src]'); if (s) { st.src = s.dataset.src; SFX.play('tap'); dr(); } };
   w.querySelector('[data-ok]').onclick = function () {
@@ -20,8 +19,7 @@ function payBox(o) {
       if (!charge(o.cost, st.src)) return toast('Saldo insuficiente.', 'err');
       S.stats.spent += o.cost; closeSheet(w); SFX.play('buy'); o.ok(st.src); G.save(); drawHud(); if (UI.view === 'home') drawHome();
     };
-    if (typeof needPin === 'function' && needPin(o.cost)) return pinConfirm(o.cost, go);
-    go();
+    ensureFunds(o.cost, st.src, function () { if (typeof needPin === 'function' && needPin(o.cost)) return pinConfirm(o.cost, go); go(); }, { title: o.title });
   };
   dr();
   return w;
@@ -86,9 +84,9 @@ function openCorpFlow(t, after) {
       '<div class="lbl">Nome da empresa</div><button class="set-row" data-x="name">' + ic('edit') + '<span>' + esc(st.name) + '<small>Toque para mudar</small></span>' + ic('chevR') + '</button>' +
       '<div class="lbl">Cidade</div><div class="chips wrap">' + CITIES.map(function (C, i) { const cm = corpCityMul(t, i); return '<button class="chip' + (i === st.ci ? ' on' : '') + '" data-ci="' + i + '">' + C.n + (local ? ' <small>' + (cm.dem >= 1 ? '+' : '') + Math.round((cm.dem - 1) * 100) + '%</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="lbl">Pagar com</div><div class="src-row">' + BANK_IDS.concat(['cash']).map(function (k) { return srcChip(k, k === st.src); }).join('') + '</div>' +
-      (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Saldo insuficiente em ' + srcName(st.src) + '</div>') +
+      (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Falta ' + short(cost - bankBal(st.src)) + ' em ' + srcName(st.src) + '. Toque em Abrir para juntar com outras contas.</div>') +
       '<p class="mute small">Depois de aberta você controla preço, equipe, marketing, qualidade, salários, gerente e o tamanho (de Pequena até Gigante).</p>');
-    const okb = w.querySelector('[data-ok]'); okb.disabled = !ok; okb.textContent = 'Abrir empresa · ' + short(cost);
+    const okb = w.querySelector('[data-ok]'); okb.textContent = 'Abrir empresa · ' + short(cost);
   }
   w.body.onclick = function (e) {
     const ci = e.target.closest('[data-ci]'), s = e.target.closest('[data-src]'), x = e.target.closest('[data-x]');
@@ -99,8 +97,7 @@ function openCorpFlow(t, after) {
   w.querySelector('[data-ok]').onclick = function () {
     const cost = corpCost(t, st.ci);
     const go = function () { const r = corpOpen(t, st.ci, st.name, st.src); res(r); if (r.ok) { SFX.play('success'); closeSheet(w); G.save(); drawHud(); drawMapSoft(); after && after(r.c); } };
-    if (typeof needPin === 'function' && needPin(cost)) return pinConfirm(cost, go);
-    go();
+    ensureFunds(cost, st.src, function () { if (typeof needPin === 'function' && needPin(cost)) return pinConfirm(cost, go); go(); }, { title: T.n });
   };
   dr();
 }
@@ -148,6 +145,10 @@ function auction(id, after) {
   }
   function finish() {
     st.over = true; clearInterval(tm);
+    if (st.who === 'me' && banksTotal() + 1e-6 < st.bid && !st.tried) {
+      st.tried = true; L.done = 'lost'; st.log.unshift('Falta saldo para pagar o lote: junte contas ou resgate investimentos.'); G.save(); dr();
+      return ensureBanks(st.bid, function () { L.done = null; finish(); }, { title: L.n });
+    }
     if (st.who === 'me') {
       if (!chargeAuto(st.bid)) { L.done = 'lost'; st.log.unshift('Pagamento recusado: saldo insuficiente. O lote foi para o segundo lugar.'); toast('Saldo insuficiente para pagar o lote.', 'err'); }
       else {

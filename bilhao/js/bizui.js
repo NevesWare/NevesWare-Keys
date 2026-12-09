@@ -104,11 +104,11 @@ function openBiz(key) {
     if (ds.sh != null) { r.pb.share = +ds.sh; SFX.play('tap'); G.save(); draw(); return; }
     if (ds.up) {
       const cost = bzUpCost(r, ds.up);
-      return confirmBox({ title: ds.up === 'ln' ? 'Nova linha de produção?' : ds.up === 'au' ? 'Investir em automação?' : 'Ampliar o negócio?', text: 'Custa ' + money(cost) + '. Sai da sua conta.', okLabel: 'Investir', onOk: function () { if (res(bzUpgrade(r, ds.up))) { SFX.play('coin'); G.save(); draw(); refresh(); } } });
+      return confirmBox({ title: ds.up === 'ln' ? 'Nova linha de produção?' : ds.up === 'au' ? 'Investir em automação?' : 'Ampliar o negócio?', text: 'Custa ' + money(cost) + '. Sai da sua conta.', okLabel: 'Investir', onOk: function () { ensureBanks(cost, function () { if (res(bzUpgrade(r, ds.up))) { SFX.play('coin'); G.save(); draw(); refresh(); } }, { title: 'Investimento na empresa' }); } });
     }
     if (ds.prod) {
       if (ds.prod === (bzM(bzObj(r)).prod || 'roupas')) return;
-      return confirmBox({ title: 'Produzir ' + FAB[ds.prod].n + '?', text: 'Trocar as máquinas custa ' + money(bzUpCost(r, 'prod')) + '.', okLabel: 'Trocar', onOk: function () { if (res(bzUpgrade(r, 'prod', ds.prod))) { G.save(); draw(); refresh(); } } });
+      return confirmBox({ title: 'Produzir ' + FAB[ds.prod].n + '?', text: 'Trocar as máquinas custa ' + money(bzUpCost(r, 'prod')) + '.', okLabel: 'Trocar', onOk: function () { ensureBanks(bzUpCost(r, 'prod'), function () { if (res(bzUpgrade(r, 'prod', ds.prod))) { G.save(); draw(); refresh(); } }, { title: 'Trocar produção' }); } });
     }
     if (ds.x === 'sell') return confirmBox({ title: 'Vender o negócio?', text: esc(r.p.name) + ' recebe metade do valor do negócio.', danger: true, okLabel: 'Vender', onOk: function () { res(closeBizFor(r.p.id, r.pb.id)); closeSheet(w); refreshPeople(); } });
   };
@@ -136,8 +136,7 @@ function openBizCatalog(pid, after) {
         '<div class="lbl">Sua parte do lucro</div><div class="seg wide bz-seg">' + [0, 10, 30, 50].map(function (x) { return '<button class="' + (x === st.share ? 'on' : '') + '" data-sh="' + x + '">' + x + '%</button>'; }).join('') + '</div>' +
         '<p class="mute small">' + (st.share ? 'Todo mês ' + st.share + '% do lucro (~' + short(P.inc * st.share / 100) + ') cai na sua conta e o resto fica com ' + esc(p.name) + '.' : 'Todo o lucro (~' + short(P.inc) + '/mês) fica com ' + esc(p.name) + '.') + '</p>' +
         '<div class="lbl">Pagar com</div><div class="src-row">' + BANK_IDS.concat(['cash']).map(function (k) { return srcChip(k, k === st.src); }).join('') + '</div>' +
-        (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Saldo insuficiente em ' + srcName(st.src) + '</div>'));
-      c.querySelector('[data-ok]').disabled = !ok;
+        (ok ? '' : '<div class="kp-info err">' + ic('alert') + 'Falta ' + short(P.cost - bankBal(st.src)) + ' em ' + srcName(st.src) + '. Toque em Abrir para juntar com outras contas.</div>'));
     }
     c.body.onclick = function (ev) {
       const sh = ev.target.closest('[data-sh]'), sr = ev.target.closest('[data-src]');
@@ -146,8 +145,7 @@ function openBizCatalog(pid, after) {
     };
     c.querySelector('[data-ok]').onclick = function () {
       const go = function () { const r0 = openBizFor(pid, t, st.src, st.share); res(r0); if (r0.ok) { SFX.play('success'); closeSheet(c); closeSheet(w); refreshPeople(); after && after(); } };
-      if (typeof needPin === 'function' && needPin(P.cost)) return pinConfirm(P.cost, go);
-      go();
+      ensureFunds(P.cost, st.src, function () { if (typeof needPin === 'function' && needPin(P.cost)) return pinConfirm(P.cost, go); go(); }, { title: P.n });
     };
     dr();
   };

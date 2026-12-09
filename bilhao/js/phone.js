@@ -246,6 +246,10 @@ function openCart(after) {
   };
   w.querySelector('[data-clear]').onclick = function () { S.cart = []; G.save(); draw(); SFX.play('close'); };
   w.querySelector('[data-ok]').onclick = function () {
+    const need = S.cart.reduce(function (s, l) { const it = ITEMS[l.id], p = price(it) * (1 - saleOff()); return s + (p + (st.to && !KINDS[it.kind].consumable ? p * S.cfg.itcmd / 100 : 0)) * l.q; }, 0);
+    ensureFunds(need, st.pay, finish, { title: 'Sacola (' + cartCount() + ' itens)' });
+  };
+  function finish() {
     const n0 = cartCount();
     const r = checkout({ pay: st.pay, to: st.to });
     G.save(); refreshSoft(); if (after) after();
@@ -258,7 +262,7 @@ function openCart(after) {
       d.querySelector('[data-x]').onclick = function () { closeSheet(d); };
       d.querySelector('[data-inv]').onclick = function () { closeSheet(d); openInventory(); };
     } else { toast(r.msg, 'err'); draw(); }
-  };
+  }
   draw();
 }
 

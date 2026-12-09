@@ -112,7 +112,7 @@ function bankClick(e, bank) {
   if (t === 'dep') return askAmount({ title: 'Depositar no ' + B.n, sub: 'Do dinheiro na mão', icon: 'plus', color: B.c, max: S.cash, ok: function (v) { const r = deposit(v, bank); res(r); if (r.ok) phoneRefresh(); return r.ok; } });
   if (t === 'saq') return askAmount({ title: 'Sacar do ' + B.n, sub: 'Vira dinheiro na mão', icon: 'cash', color: B.c, max: bankBal(bank), presets: [1000, 10000, 100000, 'Tudo'], ok: function (v) { const r = withdraw(v, bank); res(r); if (r.ok) phoneRefresh(); return r.ok; } });
 }
-function phoneRefreshScrollTo(sel) { const el = PH && PH.querySelector(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function phoneRefreshScrollTo(sel) { const el = PH && PH.querySelector(sel), sc = PH && PH.querySelector('#ph-body'); if (el && sc) sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8, behavior: 'smooth' }); }
 function refreshAny() { if (PH) phoneRefresh(); else { drawHud(); if (UI.view === 'home') drawHome(); G.save(); } }
 
 /* ---------- transferencia entre os 3 bancos ---------- */

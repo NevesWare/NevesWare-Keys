@@ -440,8 +440,11 @@ function buyDialog(id, after) {
     SFX.play('tap'); draw();
   };
   w.querySelector('[data-ok]').onclick = function () {
-    const r = buy(id, st);
-    if (res(r)) { closeSheet(w); buzz(25); if (after) after(); refreshSoft(); }
+    const p = price(it) * (1 - saleOff()), tax = st.to && !K.consumable ? p * S.cfg.itcmd / 100 : 0;
+    ensureFunds(p + tax, st.pay, function () {
+      const r = buy(id, st);
+      if (res(r)) { closeSheet(w); buzz(25); if (after) after(); refreshSoft(); }
+    }, { title: it.name });
   };
   draw();
 }
@@ -515,8 +518,10 @@ function openBuyLand() {
     draw();
   };
   w.querySelector('[data-ok]').onclick = function () {
+    ensureFunds(landPrice(st.city, st.area), st.pay, function () {
     const r = buyLand(st.city, st.area, st.pay);
     if (res(r)) { closeSheet(w); UI.mapSel = 'L:' + r.land.id; refresh(); if (UI.view !== 'map') setView('map'); else drawMap(); }
+    }, { title: 'Terreno em ' + CITIES[st.city].n });
   };
   draw();
 }
@@ -556,7 +561,7 @@ function openBuild(l, after) {
     const B = BUILD[b.dataset.b];
     if (B.area > free) return toast('Não cabe: precisa de ' + fmtInt(B.area) + ' m².', 'err');
     confirmBox({ title: 'Construir ' + B.n + '?', text: 'Custo ' + money(B.cost) + ' · fica pronto em ' + B.days + ' dias' + (B.inc ? '. Lucro médio ~' + short(B.inc) + '/mês (varia).' : '.'), okLabel: 'Construir',
-      onOk: function () { if (res(build(l.id, b.dataset.b))) { closeSheet(w); after && after(); refresh(); drawMapSoft(); } } });
+      onOk: function () { ensureFunds(B.cost, 'roxo', function () { if (res(build(l.id, b.dataset.b))) { closeSheet(w); after && after(); refresh(); drawMapSoft(); } }, { title: B.n }); } });
   };
 }
 function openAsset(id) {

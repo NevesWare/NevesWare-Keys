@@ -282,7 +282,7 @@ function openSettings(tab) {
     if (rg) rg.oninput = function () { PREFS.volume = rg.value / 100; savePrefs(); rg.previousElementSibling.querySelector('b').textContent = rg.value + '%'; };
     if (rg) rg.onchange = function () { SFX.play('coin'); };
   }
-  tabsEl.onclick = function (e) { const t = e.target.closest('[data-tab]'); if (!t) return; st.tab = t.dataset.tab; SFX.play('tap'); w.body.scrollTop = 0; render(); t.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); };
+  tabsEl.onclick = function (e) { const t = e.target.closest('[data-tab]'); if (!t) return; st.tab = t.dataset.tab; SFX.play('tap'); w.body.scrollTop = 0; render(); scrollInto(tabsEl, t); };
   function after() { savePrefs(); if (S) G.save(); render(); drawHud && S && drawHud(); if (S && UI.view === 'home') drawHome(); syncNative(); }
   w.body.onclick = function (e) {
     function cl(sel) { const el = e.target.closest(sel); return el && w.body.contains(el) ? el : null; }

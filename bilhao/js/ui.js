@@ -234,6 +234,18 @@ function askAmount(o) {
   draw();
   return w;
 }
+/* rola so a lista (nunca a pagina inteira) ate deixar o item centralizado */
+function scrollInto(box, el) {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  box.scrollLeft += (r.left + r.width / 2) - (b.left + b.width / 2);
+}
+/* trava: a pagina nunca pode ficar deslocada para o lado (bug de layout "jogado pro lado") */
+(function lockX() {
+  function fix(t) { if (t && t.scrollLeft && (t === document.scrollingElement || t === document.body || t === document.documentElement || t.id === 'app' || t.id === 'view' || t.id === 'layer' || (t.classList && (t.classList.contains('m3-wrap') || t.classList.contains('home') || t.classList.contains('sheet') || t.classList.contains('sheet-body') || t.classList.contains('ph-screen') || t.id === 'ph-body')))) t.scrollLeft = 0; }
+  document.addEventListener('scroll', function (e) { fix(e.target === document ? document.scrollingElement : e.target); }, true);
+  window.addEventListener('resize', function () { fix(document.scrollingElement); fix(document.getElementById('app')); fix(document.getElementById('view')); });
+})();
 function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); buzz(30); SFX.play('err'); }
 
 /* ---------- navegacao de telas ---------- */

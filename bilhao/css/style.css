@@ -1014,3 +1014,20 @@ html.light .iv-hero .bk-amt, html.light .iv-hero { color: #fff; }
 .chip small { opacity: .7; font-size: 10px; margin-left: 3px; }
 
 .home > .sp-hub { flex: none; }
+
+/* v1.7.1: nada pode empurrar a tela pro lado */
+html, body, #app, #view, .home, .sheet-body, #ph-body { overflow-x: hidden; }
+.m3-wrap > *, .m3-row, .m3-strip { min-width: 0; max-width: 100%; }
+.m3-wrap { overflow: hidden; }
+/* v1.7.1: juntar contas */
+.fd-top { display: flex; gap: 6px; margin: 4px 0 8px; } .fd-top div { flex: 1 1 0; min-width: 0; padding: 8px 10px; border-radius: 14px; background: rgb(var(--ink) / .05); border: 1px solid var(--st); }
+.fd-top small { display: block; font-size: 10px; color: var(--mu); } .fd-top b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fd-top b.down { color: #ff8f8f; } .fd-top b.up { color: var(--green); }
+.fd-bar { height: 8px; border-radius: 9px; background: rgb(var(--ink) / .1); overflow: hidden; margin-bottom: 12px; } .fd-bar u { display: block; height: 100%; background: linear-gradient(90deg, #ffb020, #6ee7a8); transition: width .3s; }
+.fd-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.fd-src { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; text-align: left; background: rgb(var(--ink) / .05); border: 1.5px solid rgb(var(--ink) / .08); color: var(--tx); }
+.fd-src > i { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; color: var(--c); background: rgba(128,128,128,.18); /*fb*/ background: color-mix(in srgb, var(--c) 18%, transparent); }
+.fd-src span { flex: 1; min-width: 0; font-weight: 650; font-size: 14px; } .fd-src small { display: block; font-weight: 500; font-size: 11.5px; color: var(--mu); }
+.fd-ck { width: 24px; height: 24px; border-radius: 8px; border: 2px solid rgb(var(--ink) / .25); display: grid; place-items: center; flex: none; } .fd-ck .ic { width: 15px; height: 15px; }
+.fd-src.on { border-color: #6ee7a8; background: rgba(110,231,168,.1); } .fd-src.on .fd-ck { background: #6ee7a8; border-color: #6ee7a8; color: #0b0b12; }
+.fd-inv { margin-top: 8px; --c: #7cc4ff; }
+.funds .mute .ic { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
